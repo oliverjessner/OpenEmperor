@@ -214,13 +214,14 @@ void World::validate_original_market_state() const {
 }
 
 std::pair<CourierDispatchDecision,std::optional<original::Goods>> World::original_needs_market_selection(const CourierState& c) const {
+    if(complete_agriculture_reconfiguration_enabled()&&!building(c.owner).placed)return {{CourierDispatchStatus::Disabled,{}},{}};
     const auto* previous=row(*original_goods_,c.id);
     if(previous&&previous->transfer.sequence==UINT64_MAX)return {{CourierDispatchStatus::NoStock,{}},{}};
     bool stocked=false;
     for(unsigned g=0;g<original::goods_count;++g)stocked|=original_typed_stock(c.owner,static_cast<original::Goods>(g))>0;
     if(!stocked)return {{CourierDispatchStatus::NoStock,{}},{}};
     std::array<const BuildingState*,Rules::city_v10_household_limit> targets{};std::size_t count=0;
-    for(const auto& b:buildings_)if(courier_can_target(c.role,b)) {
+    for(const auto& b:buildings_)if(courier_can_target(c.role,b,profile_,rule_version_)) {
         if(count==targets.size())invalid("needs-aware target bound exceeded");targets[count++]=&b;
     }
     if(!count)return {{CourierDispatchStatus::NoTarget,{}},{}};
@@ -254,7 +255,8 @@ std::pair<CourierDispatchDecision,std::optional<original::Goods>> World::origina
     bool demand=false,room=false;
     for(std::size_t t=0;t<count;++t) {
         const auto& target=*targets[t];
-        if(!target.operating_enabled||building_on_fire(target.id))continue;
+        if((complete_agriculture_reconfiguration_enabled()&&(!target.placed||agriculture_draining(target.id)))||
+           !target.operating_enabled||building_on_fire(target.id))continue;
         for(unsigned g=0;g<original::goods_count;++g) {
             const auto good=static_cast<original::Goods>(g);std::optional<MarketNeed> need;
             if(c.role==CourierRole::MarketPotteryDistribution) {
@@ -295,6 +297,7 @@ std::pair<CourierDispatchDecision,std::optional<original::Goods>> World::origina
 }
 
 CourierDispatchDecision World::original_market_dispatch_status(const CourierState& c) const {
+    if(complete_agriculture_reconfiguration_enabled()&&!building(c.owner).placed)return {CourierDispatchStatus::Disabled,{}};
     if(original_market_selection_enabled()&&(c.role==CourierRole::MarketPotteryInbound||c.role==CourierRole::MarketPotteryDistribution))
         return original_needs_market_selection(c).first;
     const auto& source=building(c.owner);
@@ -310,7 +313,7 @@ CourierDispatchDecision World::original_market_dispatch_status(const CourierStat
     // access changes. The actual latest trip is the sole saved cursor over
     // (target, commodity); no second clock or per-frame mutation is needed.
     std::array<const BuildingState*,Rules::city_v10_household_limit> targets{};std::size_t count=0;
-    for (const auto& b:buildings_) if (courier_can_target(c.role,b)) {
+    for (const auto& b:buildings_) if (courier_can_target(c.role,b,profile_,rule_version_)) {
         if (count==targets.size()) invalid("typed target bound exceeded");
         targets[count++]=&b;
     }
@@ -327,6 +330,7 @@ CourierDispatchDecision World::original_market_dispatch_status(const CourierStat
     for (std::size_t offset=0;offset<pairs;++offset) {
         const auto index=(start+offset)%pairs;const auto& target=*targets[index/original::goods_count];
         const auto good=static_cast<original::Goods>(index%original::goods_count);
+        if(complete_agriculture_reconfiguration_enabled()&&(!target.placed||agriculture_draining(target.id)))continue;
         if (!carries(source.kind,c.role,good) || capacity(target.kind,good)<=0) continue;
         if (original_house_kind(target.kind)) {
             const auto& homes=original_economy_->houses;
@@ -348,6 +352,7 @@ CourierDispatchDecision World::original_market_dispatch_status(const CourierStat
 }
 
 std::optional<original::Goods> World::original_market_dispatch_good(const CourierState& c,BuildingId target) const {
+    if(complete_agriculture_reconfiguration_enabled()&&(!building(target).placed||agriculture_draining(target)))return {};
     if(original_market_selection_enabled()&&(c.role==CourierRole::MarketPotteryInbound||c.role==CourierRole::MarketPotteryDistribution)) {
         const auto selection=original_needs_market_selection(c);
         return selection.first.selected_target==target?selection.second:std::nullopt;
@@ -418,7 +423,8 @@ void World::arrive_original_market(CourierState& c) {
         const auto& target=building(c.target);
         const auto amount=cargo(*original_goods_,c.id);
         OriginalGoodsLedgerSnapshot candidate;
-        if (target.kind!=Object::OriginalPaperMaker45 && (!target.operating_enabled || building_on_fire(target.id)))
+        if ((complete_agriculture_reconfiguration_enabled()&&(!target.placed||agriculture_draining(target.id))) ||
+            (target.kind!=Object::OriginalPaperMaker45 && (!target.operating_enabled || building_on_fire(target.id))))
             candidate=original_goods_cancel(context.view(*original_goods_,original_economy_->houses),key);
         else candidate=original_goods_deliver(context.view(*original_goods_,original_economy_->houses),key,amount);
         original_goods_=std::move(candidate.goods);original_economy_->houses=std::move(candidate.houses);

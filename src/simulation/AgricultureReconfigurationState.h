@@ -31,6 +31,10 @@ inline const AgricultureReconfigurationEntry* agriculture_reconfiguration_entry(
     if(state) for(const auto& entry:state->entries) if(entry.building_id==id) return &entry;
     return nullptr;
 }
+inline bool agriculture_closed(const AgricultureReconfigurationState* state,BuildingId id) {
+    const auto* entry=agriculture_reconfiguration_entry(state,id);
+    return entry && entry->removed_tick.has_value();
+}
 inline std::uint64_t agriculture_retirement_tick(const AgricultureReconfigurationState* state,BuildingId id,std::uint64_t now) {
     const auto* entry=agriculture_reconfiguration_entry(state,id);
     return entry && entry->removed_tick ? *entry->removed_tick:now;

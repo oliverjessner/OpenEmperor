@@ -22,14 +22,15 @@ template<class Buildings> std::uint64_t travel(const Buildings& buildings,Buildi
 }
 template<class Buildings,class Couriers>
 void arrival(const FoodProcessingArrival& a,BuildingId target,std::size_t slot,const ProcessedFoodState& food,
-             const Buildings& buildings,const Couriers& couriers,std::uint64_t tick){
+             const Buildings& buildings,const Couriers& couriers,std::uint64_t tick,const AgricultureReconfigurationState* reconfiguration){
     const auto& source=exact(buildings,a.source,body_key);const auto& owner=exact(buildings,target,body_key);
     const auto& stock=exact(food.stocks,target,stock_key);
     const auto actor=std::find_if(couriers.begin(),couriers.end(),[&](const auto& c){return c.id==a.transfer.courier_id;});
     const auto trip=std::find_if(food.trips.begin(),food.trips.end(),[&](const auto& t){return t.transfer.courier_id==a.transfer.courier_id;});
     const auto expected=source.kind==Object::Warehouse ? CourierRole::OriginalWarehouseFood:
         source.kind==Object::OriginalMill53 ? CourierRole::OriginalMealsToShop:CourierRole::OriginalFoodToMarket;
-    if(a.source==target||!a.tick||a.tick>tick||a.tick<=source.placed_tick||a.tick<=owner.placed_tick||a.amount<1||a.amount>4||
+    if(a.source==target||!a.tick||a.tick>tick||a.tick>agriculture_retirement_tick(reconfiguration,target,tick)||
+       a.tick>agriculture_retirement_tick(reconfiguration,source.id,tick)||a.tick<=source.placed_tick||a.tick<=owner.placed_tick||a.amount<1||a.amount>4||
        !a.transfer.sequence||a.transfer.sequence>a.tick-source.placed_tick||static_cast<std::uint64_t>(a.amount)>stock.received[slot]||
        a.tick-source.placed_tick<travel(buildings,a.source,target)||a.tick-owner.placed_tick<travel(buildings,a.source,target)||
        actor==couriers.end()||actor->owner!=a.source||actor->role!=expected||actor->good!=Good::Food||
@@ -58,14 +59,14 @@ void raw_origin(const FoodProcessingArrival& a,BuildingId target,std::size_t g,c
 }
 template<class Buildings,class Couriers>
 void validate_warehouses(const FoodWarehousesState& state,const FoodProcessingState& processing,const ProcessedFoodState& food,
-              const Buildings& buildings,const Couriers& couriers,std::uint64_t tick){
+              const Buildings& buildings,const Couriers& couriers,std::uint64_t tick,const AgricultureReconfigurationState* reconfiguration){
     if(state.warehouses.size()>Rules::city_v10_warehouse_limit||state.markets.size()>Rules::city_v11_market_limit||
-       std::count_if(buildings.begin(),buildings.end(),[](const auto& b){return b.placed&&b.kind==Object::Warehouse;})!=static_cast<std::ptrdiff_t>(state.warehouses.size())||
+       std::count_if(buildings.begin(),buildings.end(),[](const auto& b){return b.kind==Object::Warehouse;})!=static_cast<std::ptrdiff_t>(state.warehouses.size())||
        std::count_if(buildings.begin(),buildings.end(),[](const auto& b){return b.placed&&b.kind==Object::Market;})!=static_cast<std::ptrdiff_t>(state.markets.size()))
         invalid("Rule35 must retain exactly one bounded provenance row per paid Warehouse and Market");
     for(std::size_t i=0;i<state.warehouses.size();++i){
         const auto& row=state.warehouses[i];const auto& b=exact(buildings,row.warehouse_id,body_key);const auto& stock=exact(food.stocks,b.id,stock_key);
-        if((i&&!(state.warehouses[i-1].warehouse_id<b.id))||!b.placed||b.kind!=Object::Warehouse||b.placed_tick>tick||stock.quality_witness||stock.missed_demands)
+        if((i&&!(state.warehouses[i-1].warehouse_id<b.id))||(!b.placed&&!agriculture_closed(reconfiguration,b.id))||b.kind!=Object::Warehouse||b.placed_tick>tick||stock.quality_witness||stock.missed_demands)
             invalid("Food Warehouse history requires a sorted paid non-House owner");
         const auto actors=std::count_if(couriers.begin(),couriers.end(),[&](const auto& c){return c.owner==b.id&&c.role==CourierRole::OriginalWarehouseFood;});
         if(actors!=1)invalid("Every Food Warehouse requires exactly one counted physical Food courier");
@@ -83,6 +84,7 @@ void validate_warehouses(const FoodWarehousesState& state,const FoodProcessingSt
                stock.received[g]+stock.returned[g]!=stock.departed[g]+static_cast<std::uint64_t>(stock.amounts[g])||
                std::int64_t(stock.amounts[g])+incoming+returning>food_warehouse_kind_intake)
                 invalid("Warehouse sole Food conservation or per-kind incoming and return capacity invalid");
+            if(!b.placed&&(stock.amounts[g]||incoming||returning))invalid("Retired Food Warehouse retains physical stock or an unsettled reservation");
             total+=stock.amounts[g]+incoming+returning;
             if(bool(stock.received[g])!=row.first_received[g].has_value())invalid("Warehouse reception requires its immutable first actual arrival");
             if(stock.departed[g]<stock.returned[g]||stock.departed[g]-stock.returned[g]<static_cast<std::uint64_t>(returning))
@@ -92,7 +94,7 @@ void validate_warehouses(const FoodWarehousesState& state,const FoodProcessingSt
             if(g==11&&(stock.amounts[g]||stock.received[g]||stock.departed[g]||stock.returned[g]||incoming||returning||row.first_received[g]||row.first_delivered[g]))
                 invalid("Unsupported grade5 cannot enter a Warehouse history or compartment");
             if(row.first_received[g]){
-                const auto& a=*row.first_received[g];arrival(a,b.id,g,food,buildings,couriers,tick);
+                const auto& a=*row.first_received[g];arrival(a,b.id,g,food,buildings,couriers,tick,reconfiguration);
                 if(g<7)raw_origin(a,b.id,g,food,buildings);
                 else{
                     const auto& mill=exact(processing.mills,a.source,[](const auto& m){return m.mill_id;});
@@ -107,7 +109,7 @@ void validate_warehouses(const FoodWarehousesState& state,const FoodProcessingSt
                    a.tick-row.first_received[g]->tick<travel(buildings,b.id,a.target)||
                    (g<7 ? target.kind!=Object::Market&&target.kind!=Object::OriginalMill53:target.kind!=Object::OriginalFoodShop66))
                     invalid("Warehouse accepted delivery lost its legal typed destination or earlier physical input");
-                arrival(FoodProcessingArrival{a.transfer,b.id,a.tick,a.amount},a.target,g,food,buildings,couriers,tick);
+                arrival(FoodProcessingArrival{a.transfer,b.id,a.tick,a.amount},a.target,g,food,buildings,couriers,tick,reconfiguration);
             }
         }
         if(total>food_warehouse_capacity)invalid("Warehouse shared Food compartment exceeds32 including incoming and physical return reservations");
@@ -119,7 +121,7 @@ void validate_warehouses(const FoodWarehousesState& state,const FoodProcessingSt
         for(std::size_t g=0;g<7;++g){
             if(bool(stock.received[g])!=row.first_received[g].has_value())invalid("Rule35 raw Market input requires its first actual physical arrival");
             if(!row.first_received[g])continue;
-            const auto& a=*row.first_received[g];arrival(a,b.id,g,food,buildings,couriers,tick);
+            const auto& a=*row.first_received[g];arrival(a,b.id,g,food,buildings,couriers,tick,reconfiguration);
             if(exact(buildings,a.source,body_key).kind==Object::Warehouse){
                 const auto& warehouse=exact(state.warehouses,a.source,[](const auto& w){return w.warehouse_id;});
                 if(!warehouse.first_received[g]||!warehouse.first_delivered[g]||a.tick<=warehouse.first_received[g]->tick||
@@ -162,12 +164,14 @@ void World::validate_food_warehouses_snapshot(const WorldSnapshot& s){
         if(s.food_warehouses)invalid("Historical generations reject Food Warehouse authority");return;
     }
     if(!s.food_warehouses||!s.food_processing||!s.processed_food)invalid("Rule35 requires exclusive Food Warehouse and processed Food authority");
-    validate_warehouses(*s.food_warehouses,*s.food_processing,*s.processed_food,s.buildings,s.couriers,s.ticks);
+    validate_warehouses(*s.food_warehouses,*s.food_processing,*s.processed_food,s.buildings,s.couriers,s.ticks,
+        simulation::complete_agriculture_reconfiguration_enabled(s.profile,s.rule_version)&&s.agriculture_reconfiguration ? &*s.agriculture_reconfiguration:nullptr);
 }
 void World::validate_food_warehouses_state() const{
     if(food_warehouses_enabled()){
         if(!food_warehouses_||!food_processing_||!processed_food_)invalid("Rule35 lost its sole Food authority");
-        validate_warehouses(*food_warehouses_,*food_processing_,*processed_food_,buildings_,couriers_,ticks_);
+        validate_warehouses(*food_warehouses_,*food_processing_,*processed_food_,buildings_,couriers_,ticks_,
+            complete_agriculture_reconfiguration_enabled()&&agriculture_reconfiguration_ ? &*agriculture_reconfiguration_:nullptr);
     }else if(food_warehouses_)invalid("Historical World rejects Food Warehouse state");
 }
 FoodWarehouseStatus World::food_warehouse_status(BuildingId id) const{

@@ -61,7 +61,9 @@ public:
         original_rule_version_==simulation::kFoodWarehousesRuleVersion ||
         original_rule_version_==simulation::kAgricultureReconfigurationRuleVersion ||
         original_rule_version_==simulation::kIrrigatedHarvestRuleVersion ||
-        original_rule_version_==simulation::kQualityAwareFoodDispatchRuleVersion; }
+        original_rule_version_==simulation::kQualityAwareFoodDispatchRuleVersion ||
+        original_rule_version_==simulation::kCompleteAgricultureReconfigurationRuleVersion; }
+    bool complete_agriculture_reconfiguration_setup() const { return original_rule_version_==simulation::kCompleteAgricultureReconfigurationRuleVersion; }
     bool quality_aware_food_dispatch_setup() const { return original_rule_version_==simulation::kQualityAwareFoodDispatchRuleVersion; }
     bool irrigated_harvest_setup() const { return original_rule_version_==simulation::kIrrigatedHarvestRuleVersion; }
     bool agriculture_reconfiguration_setup() const { return original_rule_version_==simulation::kAgricultureReconfigurationRuleVersion; }

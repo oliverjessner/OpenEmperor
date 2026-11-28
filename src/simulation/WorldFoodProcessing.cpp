@@ -15,6 +15,14 @@ template<class Rows,class Key> decltype(auto) find(Rows& rows,BuildingId id,Key 
 }
 const auto body_key=[](const auto& b){return b.id;};
 const auto stock_key=[](const auto& b){return b.building_id;};
+template<class Buildings,class Building>
+bool shop_closed_before(const Buildings& buildings,BuildingId previous,const Building& next,const AgricultureReconfigurationState* reconfiguration){
+    const auto& old=find(buildings,previous,body_key);
+    const auto* closed=agriculture_reconfiguration_entry(reconfiguration,previous);
+    const auto* later=agriculture_reconfiguration_entry(reconfiguration,next.id);
+    return !old.placed&&old.id<next.id&&closed&&closed->removed_tick&&closed->removed_sequence&&
+        *closed->removed_tick<=next.placed_tick&&(!later||*closed->removed_sequence<later->started_sequence);
+}
 std::optional<std::uint64_t> next_food_event(std::uint64_t tick){
     std::optional<std::uint64_t> result;
     for(const std::uint64_t offset:{40,397}){
@@ -34,11 +42,12 @@ std::uint64_t arrival_travel(const Buildings& buildings,BuildingId source,Buildi
     return static_cast<std::uint64_t>(std::max(2,gap))*5;
 }
 template<class Buildings>
-void validate_arrival(const FoodProcessingArrival& arrival,const ProcessedFoodState& food,const Buildings& buildings,BuildingId target,std::size_t slot,std::uint64_t tick){
+void validate_arrival(const FoodProcessingArrival& arrival,const ProcessedFoodState& food,const Buildings& buildings,BuildingId target,std::size_t slot,std::uint64_t tick,const AgricultureReconfigurationState* reconfiguration){
     const auto& owner=find(buildings,target,body_key);const auto& source=find(buildings,arrival.source,body_key);
     const auto& stock=find(food.stocks,target,stock_key);
     const auto trip=std::find_if(food.trips.begin(),food.trips.end(),[&](const auto& t){return t.transfer.courier_id==arrival.transfer.courier_id;});
-    if(!arrival.tick||arrival.tick>tick||arrival.tick<=owner.placed_tick||arrival.tick<=source.placed_tick||arrival.amount<1||arrival.amount>4||
+    if(!arrival.tick||arrival.tick>tick||arrival.tick>agriculture_retirement_tick(reconfiguration,target,tick)||
+       arrival.tick>agriculture_retirement_tick(reconfiguration,source.id,tick)||arrival.tick<=owner.placed_tick||arrival.tick<=source.placed_tick||arrival.amount<1||arrival.amount>4||
        !arrival.transfer.sequence||arrival.transfer.sequence>arrival.tick-source.placed_tick||
        static_cast<std::uint64_t>(arrival.amount)>stock.received[slot]||trip==food.trips.end()||trip->source!=arrival.source||
        arrival.transfer.sequence>trip->transfer.sequence||arrival.tick-source.placed_tick<arrival_travel(buildings,arrival.source,target)||arrival.tick-owner.placed_tick<arrival_travel(buildings,arrival.source,target))
@@ -102,7 +111,7 @@ void validate_first_transfer_keys(const FoodProcessingState& state,const FoodWar
     }
 }
 template<class Buildings>
-void validate_processing(const FoodProcessingState& state,const ProcessedFoodState& food,const Buildings& buildings,std::uint64_t tick,bool publication,const FoodWarehousesState* warehouses){
+void validate_processing(const FoodProcessingState& state,const ProcessedFoodState& food,const Buildings& buildings,std::uint64_t tick,bool publication,const FoodWarehousesState* warehouses,const AgricultureReconfigurationState* reconfiguration){
     const auto version=warehouses ? kFoodWarehousesRuleVersion:kFoodProcessingRuleVersion;
     if(buildings.size()>Rules::original_production_building_limit||food.stocks.size()>original_food_stock_limit(RulesProfile::CityV16,version)||
        food.trips.size()>original_food_trip_limit(RulesProfile::CityV16,version))invalid("Food processing publication exceeds its unchanged World bounds");
@@ -112,14 +121,16 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
         invalid("Food processing must bind every paid Mill and FoodShop exactly once");
     for(std::size_t i=0;i<state.mills.size();++i){
         const auto& m=state.mills[i];const auto& b=find(buildings,m.mill_id,body_key);const auto& stock=find(food.stocks,m.mill_id,stock_key);
-        if((i&&!(state.mills[i-1].mill_id<m.mill_id))||b.kind!=Object::OriginalMill53||!b.placed||b.placed_tick>tick||
+        const auto through=agriculture_retirement_tick(reconfiguration,b.id,tick);
+        if((i&&!(state.mills[i-1].mill_id<m.mill_id))||b.kind!=Object::OriginalMill53||
+           (!b.placed&&!agriculture_closed(reconfiguration,b.id))||through>tick||b.placed_tick>through||(!b.placed&&m.active)||
            m.requested_grade<1||m.requested_grade>4||m.completed>m.started||m.started-m.completed!=static_cast<unsigned>(m.active.has_value()) ||
-           m.productive_ticks>tick-b.placed_tick || (m.started && m.started>m.productive_ticks))
+           m.productive_ticks>through-b.placed_tick || (m.started && m.started>m.productive_ticks))
             invalid("Mill recipe identity, finite sequence or staffed-work age invalid");
         for(std::size_t g=0;g<7;++g){
             if(bool(stock.received[g])!=m.first_ingredients[g].has_value())invalid("Every actual Mill ingredient requires its immutable first physical arrival");
             if(!m.first_ingredients[g])continue;
-            const auto& arrival=*m.first_ingredients[g];validate_arrival(arrival,food,buildings,m.mill_id,g,tick);
+            const auto& arrival=*m.first_ingredients[g];validate_arrival(arrival,food,buildings,m.mill_id,g,tick,reconfiguration);
             const auto& source=find(buildings,arrival.source,body_key);const auto travel=arrival_travel(buildings,arrival.source,m.mill_id);
             if(arrival.amount>2)invalid("First raw Mill arrival exceeds its per-kind physical admission");
             if(warehouses&&source.kind==Object::Warehouse){
@@ -157,10 +168,10 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
             if(batch.sequence>UINT64_MAX/20||(batch.sequence-1)*20>batch.started_tick-b.placed_tick-1)
                 invalid("Mill batch sequence cannot precede its own prior staffed jobs");
         };
-        if(m.active){validate_batch(*m.active,false,tick);if(m.active->sequence!=m.started)invalid("Mill active recipe sequence is not its exact next job");}
+        if(m.active){validate_batch(*m.active,false,through);if(m.active->sequence!=m.started)invalid("Mill active recipe sequence is not its exact next job");}
         if(m.last_receipt){
             const auto& receipt=*m.last_receipt;validate_batch(receipt.batch,true,receipt.completed_tick);
-            if(!m.completed||receipt.batch.sequence!=m.completed||receipt.completed_tick>tick||
+            if(!m.completed||receipt.batch.sequence!=m.completed||receipt.completed_tick>through||
                !m.completed_by_grade[receipt.batch.grade-1]||
                (m.active && (m.active->sequence!=receipt.batch.sequence+1 || m.active->started_tick<=receipt.completed_tick)))
                 invalid("Mill completion receipt contradicts its actual latest batch");
@@ -169,7 +180,7 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
             if(bool(m.completed_by_grade[g])!=m.first_completions[g].has_value())invalid("Every produced grade requires its immutable first completed recipe");
             if(!m.first_completions[g])continue;
             const auto& receipt=*m.first_completions[g];validate_batch(receipt.batch,true,receipt.completed_tick);
-            if(receipt.batch.grade!=g+1||receipt.batch.sequence>m.completed||receipt.completed_tick>tick||
+            if(receipt.batch.grade!=g+1||receipt.batch.sequence>m.completed||receipt.completed_tick>through||
                (m.last_receipt&&(receipt.batch.sequence>m.last_receipt->batch.sequence||receipt.completed_tick>m.last_receipt->completed_tick))||
                (m.last_receipt&&receipt.batch.sequence==m.last_receipt->batch.sequence&&receipt!=*m.last_receipt))
                 invalid("First grade completion contradicts actual Mill sequence, grade or last receipt");
@@ -221,16 +232,18 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
     }
     for(std::size_t i=0;i<state.shops.size();++i){
         const auto& shop=state.shops[i];const auto& b=find(buildings,shop.shop_id,body_key);const auto& market=find(buildings,shop.market_id,body_key);
-        if((i&&!(state.shops[i-1].shop_id<shop.shop_id))||b.kind!=Object::OriginalFoodShop66||!b.placed||market.kind!=Object::Market||!market.placed||
+        if((i&&!(state.shops[i-1].shop_id<shop.shop_id))||b.kind!=Object::OriginalFoodShop66||(!b.placed&&!agriculture_closed(reconfiguration,b.id))||market.kind!=Object::Market||!market.placed||
            !(market.id<b.id)||market.placed_tick>b.placed_tick||b.placed_tick>tick||
            footprint_distance(b.cell,{2,2},market.cell,{1,1})!=1)
             invalid("FoodShop requires its exact earlier paid cardinal-adjacent parent Market");
-        for(std::size_t p=0;p<i;++p)if(state.shops[p].market_id==shop.market_id)invalid("A Market can bind only one paid FoodShop");
+        for(std::size_t p=0;p<i;++p)if(state.shops[p].market_id==shop.market_id&&
+            !shop_closed_before(buildings,state.shops[p].shop_id,b,reconfiguration))
+            invalid("A Market cannot bind overlapping paid FoodShop lifetimes");
         const auto& stock=find(food.stocks,b.id,stock_key);
         for(std::size_t g=0;g<4;++g){
             if(bool(stock.received[7+g])!=shop.first_meals[g].has_value())invalid("Every Shop meal grade requires its first actual physical Mill receipt");
             if(!shop.first_meals[g])continue;
-            const auto& arrival=*shop.first_meals[g];validate_arrival(arrival,food,buildings,b.id,7+g,tick);
+            const auto& arrival=*shop.first_meals[g];validate_arrival(arrival,food,buildings,b.id,7+g,tick,reconfiguration);
             if(warehouses&&find(buildings,arrival.source,body_key).kind==Object::Warehouse){
                 const auto& history=find(warehouses->warehouses,arrival.source,[](const auto& row){return row.warehouse_id;});
                 if(!history.first_received[7+g]||!history.first_delivered[7+g]||arrival.tick<=history.first_received[7+g]->tick||
@@ -246,7 +259,8 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
         std::optional<BuildingId> admitted_parent;
         for(const auto& candidate:buildings)if(candidate.placed&&candidate.kind==Object::Market&&candidate.id<b.id&&
             footprint_distance(b.cell,{2,2},candidate.cell,{1,1})==1){
-            bool bound=false;for(std::size_t p=0;p<i;++p)bound|=state.shops[p].market_id==candidate.id;
+            bool bound=false;for(std::size_t p=0;p<i;++p)bound|=state.shops[p].market_id==candidate.id&&
+                !shop_closed_before(buildings,state.shops[p].shop_id,b,reconfiguration);
             if(bound)continue;
             if(admitted_parent)invalid("Saved FoodShop had ambiguous unbound parents at its actual paid placement");
             admitted_parent=candidate.id;
@@ -274,7 +288,7 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
         for(std::size_t g=0;g<4;++g){
             if(bool(stock.received[7+g])!=row.first_by_grade[g].has_value())invalid("Every House meal grade requires its first actual Shop arrival");
             if(!row.first_by_grade[g])continue;
-            const auto& arrival=*row.first_by_grade[g];validate_arrival(arrival,food,buildings,b.id,7+g,tick);
+            const auto& arrival=*row.first_by_grade[g];validate_arrival(arrival,food,buildings,b.id,7+g,tick,reconfiguration);
             const auto& shop=find(state.shops,arrival.source,[](const auto& value){return value.shop_id;});
             if(!shop.first_meals[g]||arrival.tick<=shop.first_meals[g]->tick||
                arrival.tick-shop.first_meals[g]->tick<arrival_travel(buildings,arrival.source,b.id)||arrival.tick<witness.tick)
@@ -342,7 +356,10 @@ std::optional<BuildingId> World::food_shop_parent(Cell cell) const{
     if(!food_processing_enabled()||!food_processing_)return {};
     std::optional<BuildingId> result;
     for(const auto& b:buildings_)if(b.placed&&b.kind==Object::Market&&footprint_distance(cell,{2,2},b.cell,{1,1})==1){
-        if(std::any_of(food_processing_->shops.begin(),food_processing_->shops.end(),[&](const auto& shop){return shop.market_id==b.id;}))continue;
+        if(std::any_of(food_processing_->shops.begin(),food_processing_->shops.end(),[&](const auto& shop){
+            return shop.market_id==b.id&&(!complete_agriculture_reconfiguration_enabled()||
+                building(shop.shop_id).placed||!agriculture_closed(&*agriculture_reconfiguration_,shop.shop_id));
+        }))continue;
         if(result)return {};result=b.id;
     }
     return result;
@@ -355,9 +372,10 @@ int World::food_processing_output_reservation(BuildingId id) const{
 void World::advance_food_processing(){
     for(auto& m:food_processing_->mills){
         const auto& b=building(m.mill_id);
-        if(!b.operating_enabled||building_on_fire(b.id)||!building_staffed_for_tick(b.id)||building_entrances(b.id).empty())continue;
+        if(!b.placed||!b.operating_enabled||building_on_fire(b.id)||!building_staffed_for_tick(b.id)||building_entrances(b.id).empty())continue;
         auto& stock=find(processed_food_->stocks,b.id,stock_key);
         if(!m.active){
+            if(complete_agriculture_reconfiguration_enabled()&&agriculture_draining(b.id))continue;
             if(m.started==UINT64_MAX||m.productive_ticks==UINT64_MAX)continue;
             FoodProcessingBatch batch;batch.sequence=m.started+1;batch.started_tick=ticks_;batch.grade=m.requested_grade;
             unsigned count=0;
@@ -390,12 +408,14 @@ void World::validate_food_processing_snapshot(const WorldSnapshot& s){
     }
     if(!s.processed_food||!s.food_processing||s.hunting_food||s.fishing_food||s.agriculture)invalid("Rule34 requires its sole graded Food authority");
     if(s.food_warehouses.has_value()!=simulation::food_warehouses_enabled(s.profile,s.rule_version))invalid("Food Warehouse authority requires exact Rule35");
-    validate_processing(*s.food_processing,*s.processed_food,s.buildings,s.ticks,true,s.food_warehouses ? &*s.food_warehouses:nullptr);
+    validate_processing(*s.food_processing,*s.processed_food,s.buildings,s.ticks,true,s.food_warehouses ? &*s.food_warehouses:nullptr,
+        simulation::complete_agriculture_reconfiguration_enabled(s.profile,s.rule_version)&&s.agriculture_reconfiguration ? &*s.agriculture_reconfiguration:nullptr);
 }
 void World::validate_food_processing_state() const{
     if(food_processing_enabled()){
         if(food_warehouses_.has_value()!=food_warehouses_enabled())invalid("Food Warehouse authority requires exact Rule35");
-        validate_processing(*food_processing_,*processed_food_,buildings_,ticks_,false,food_warehouses_ ? &*food_warehouses_:nullptr);
+        validate_processing(*food_processing_,*processed_food_,buildings_,ticks_,false,food_warehouses_ ? &*food_warehouses_:nullptr,
+            complete_agriculture_reconfiguration_enabled()&&agriculture_reconfiguration_ ? &*agriculture_reconfiguration_:nullptr);
     }
     else if(food_processing_||processed_food_)invalid("Historical World rejects Food processing state");
 }

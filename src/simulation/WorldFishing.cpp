@@ -68,7 +68,7 @@ bool infrastructure(const World& world,Cell cell) {
         world.source_cell_ramp_claim(cell) || world.fixed_passage(cell);
 }
 bool quay_context(const World& world,const original::FishingQuayGeometry& shape,
-                  std::optional<BuildingId> owner={}) {
+                  std::optional<BuildingId> owner={},bool historical=false) {
     const auto permissions=world.map_permissions();const auto terrain=world.original_terrain_facts();
     if(!permissions || !terrain || !terrain->irrigation_complete()) return false;
     for(const auto cell:shape.water) if(!source_water(world,cell)) return false;
@@ -77,6 +77,7 @@ bool quay_context(const World& world,const original::FishingQuayGeometry& shape,
             permissions->cell_height(cell)!=0 || (terrain->raw_terrain(cell)&0x87375a6fU)!=0) return false;
     }
     for(const auto cell:shape.occupied) {
+        if(historical){if(!world.in_bounds(cell))return false;continue;}
         if(!world.in_bounds(cell) || infrastructure(world,cell)) return false;
         if(owner) {
             if(world.building_owner_at(cell)!=owner || world.object_at(cell)!=Object::OriginalFishingQuay) return false;
@@ -231,9 +232,9 @@ void World::advance_fishing() {
             site.regeneration_progress=0;++site.stock;++site.regenerated;
         }
     }
-    const auto eligible=[&](const FishingQuay& quay) {
+    const auto eligible=[&](const FishingQuay& quay,bool settling=false) {
         const auto& source=building(quay.quay_id);
-        return source.placed && source.operating_enabled && !building_on_fire(source.id) &&
+        return source.placed && (settling||!agriculture_draining(source.id)) && source.operating_enabled && !building_on_fire(source.id) &&
             building_staffed_for_tick(source.id) && !building_entrances(source.id).empty();
     };
     const auto plan=[&](FishingBoat& boat,Cell goal) {
@@ -289,7 +290,7 @@ void World::advance_fishing() {
         }
         if(boat.phase!=FishingBoatPhase::Unloading || boat.current!=dock) invalid("Fishing unload has no physical dock return");
         if(boat.cargo) {
-            if(!source_eligible) {++i;continue;}
+            if(!eligible(*quay,true)) {++i;continue;}
             if(++boat.work_progress<fishing_unload_ticks) {++i;continue;}
             const auto load=boat.cargo;
             if(load>original_food_headroom(quay->quay_id)+boat.reserved || quay->unloaded>UINT64_MAX-static_cast<std::uint64_t>(load))
@@ -359,11 +360,11 @@ void World::validate_fishing_snapshot(const WorldSnapshot& s) {
         const auto& q=f.quays[i];
         const auto b=std::lower_bound(s.buildings.begin(),s.buildings.end(),q.quay_id,[](const auto& row,BuildingId id){return row.id<id;});
         if((i && !(f.quays[i-1].quay_id<q.quay_id)) || q.orientation>3 || b==s.buildings.end() || b->id!=q.quay_id ||
-            b->kind!=Object::OriginalFishingQuay || !b->placed || b->placed_tick>s.ticks || q.unloaded>UINT64_MAX-unloaded ||
+            b->kind!=Object::OriginalFishingQuay || (!b->placed&&!agriculture_closed(s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr,b->id)) || b->placed_tick>s.ticks || q.unloaded>UINT64_MAX-unloaded ||
             std::count_if(s.couriers.begin(),s.couriers.end(),[&](const auto& c){return c.owner==q.quay_id && c.role==CourierRole::OriginalFoodToMarket;})!=1)
             invalid("Fishing Quay lost exact paid body, orientation, courier or identity");
         unloaded+=q.unloaded;
-        const auto age=s.ticks-b->placed_tick;
+        const auto age=agriculture_retirement_tick(s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr,b->id,s.ticks)-b->placed_tick;
         const auto earliest=static_cast<std::uint64_t>(fishing_unload_ticks)+2U*fishing_edge_ticks;
         if(q.unloaded>(age>=earliest ? (age-earliest)/fishing_catch_ticks:0))
             invalid("Fishing dock receipt precedes possible travel, catch and unloading work");
@@ -453,7 +454,7 @@ void World::validate_fishing_context() const {
         if(expected[i].cell!=fishing_->sites[i].cell || expected[i].source_marker!=fishing_->sites[i].source_marker)
             invalid("Fishing geographic identity or marker provenance differs from immutable source");
     for(const auto& q:fishing_->quays)
-        if(!quay_context(*this,original::fishing_quay_geometry(building(q.quay_id).cell,q.orientation),q.quay_id))
+        if(!quay_context(*this,original::fishing_quay_geometry(building(q.quay_id).cell,q.orientation),q.quay_id,agriculture_retired(q.quay_id)))
             invalid("Fishing Quay lost complete source shoreline or five occupied cells");
     for(const auto& boat:fishing_->boats) {
         if(!fishing_boat_cell_allowed(boat.current,boat.quay_id) ||

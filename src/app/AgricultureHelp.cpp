@@ -14,7 +14,7 @@ struct Topic {
     std::vector<std::string> lines;
 };
 
-std::array<Topic,9> topics(bool quality_aware) {
+std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration) {
     std::array<Topic,9> result{{
         {"Controls",{
             "5 Select: visible-pixel inspection; construction picks ground.",
@@ -95,6 +95,18 @@ std::array<Topic,9> topics(bool quality_aware) {
         result[7].lines.push_back("Raw Food deliveries consider an occupied House's quality needs.");
         result[7].lines.push_back("Read House quality and needs; Food still arrives by physical courier.");
     }
+    if(complete_reconfiguration) {
+        result[8].lines={
+            "Select a paid Farm, plantation shed, Quay, Tent, Mill,",
+            "Food Shop, Warehouse, Food Field, plant or Pump.",
+            "Choose Drain: stop new work; settle real cargo and deliveries.",
+            "Remove active child buildings before removing their source.",
+            "Read remaining stock, recipe, actor and delivery blockers.",
+            "When Safe to remove, confirm Demolish for that owner.",
+            "Stock that cannot leave physically prevents removal.",
+            "A rebuild pays full price and receives a new identity.",
+            "No refund; paid histories and lifetime limits remain."};
+    }
     return result;
 }
 
@@ -131,7 +143,7 @@ std::optional<AgricultureHelpAction> AgricultureHelp::button_at(double x,double 
     return std::nullopt;
 }
 
-AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware) {
+AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware,bool complete_reconfiguration) {
     AgricultureHelp out;
     out.scale_=std::clamp(scale,1,1024);
     if (!valid_bounds(available_map)) return out;
@@ -156,7 +168,7 @@ AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quali
     out.next_={x+pad+88*unit,button_y,80*unit,28*unit};
     out.close_={x+width-pad-80*unit,button_y,80*unit,28*unit};
     const auto columns=static_cast<std::size_t>(text_width/(10*unit));
-    for (auto& topic:topics(quality_aware)) {
+    for (auto& topic:topics(quality_aware,complete_reconfiguration)) {
         auto lines=wrap_text(topic.lines,columns);
         for (std::size_t first=0;first<lines.size();first+=static_cast<std::size_t>(rows)) {
             AgricultureHelpPage page;

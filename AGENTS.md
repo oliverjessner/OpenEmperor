@@ -424,6 +424,28 @@
   create/restore/Recovery and no53/54 overwrite. Rules1–37/schemas1–53, J37,
   all defaults and recommended Rule18 remain exact, without migration. See
   [quality-aware Food](docs/original-economy/agriculture.md#quality-aware-raw-food-dispatch-agri-mac14).
+- Complete Agriculture reconfiguration is a separate explicit Rule39/policy3/
+  schema55 successor, marker `authored-complete-agriculture-reconfiguration-v1`,
+  revision1, regular9 / `--complete-agriculture-reconfiguration`. Inherit Rule38.
+  Empty, settled Food Farm193, Tea237/Lacquer238/Silkworm239 source sheds, Quay31,
+  Tent33, Mill53, FoodShop66 and Food Warehouse owners may retire through the
+  existing paid Drain/Demolish commands. Retain typed source/stock/work/receipt
+  rows, historical references and idle courier channels as closed identities;
+  only actual placed footprints disappear. Farm/shed Drain requires already
+  draining children with their sealed initial-work observations; removal requires
+  those children retired. Stop new production and incoming loads, finish already
+  committed recipe work and physical cargo, and allow ordinary outbound stock
+  evacuation. Uncommitted Mill raw ingredients have no evacuation route: refuse
+  Drain until they are processed through ordinary operation. Never cancel cargo,
+  reservations or source relationships. Retain each immutable FoodShop-to-Market
+  row; a newly paid Shop may bind the same Market only after the earlier Shop is
+  physically closed, with nonoverlapping active lifetimes. No refund, stock discard, new origin, ID/channel reuse or free
+  capacity. Keep eight lifetime pending/closed journal rows, 82 bodies, 58 channels
+  and all per-kind lifetime quotas; exhausted capacity gives a precise refusal.
+  Require exact55 source-bound create/restore/Recovery and lineage markers. All
+  Rules1–38/schemas1–54, old owner refusals and defaults remain exact without
+  migration or cross-generation overwrite. See
+  [complete reconfiguration](docs/original-economy/agriculture.md#complete-agriculture-reconfiguration-agri-mac15).
 - Saves are OpenEmperor JSON, never original Emperor savegames. Validate complete
   identities, versions, source hashes, geometry, accounting, goods, paths and limits
   before atomic publication. Derived indexes/caches do not become saved authority.

@@ -24,7 +24,14 @@ void explicit_successor_preserves_defaults_and_exact_restore_selection(){
     for(std::uint32_t rule=1;rule<=36;++rule)
         check(!sim::irrigated_harvest_enabled(sim::RulesProfile::CityV16,rule),"Historical rule gained irrigated-harvest admission");
     check(!sim::irrigated_harvest_enabled(sim::RulesProfile::CityV11,37)&&
-        !sim::rule_version_supported(sim::RulesProfile::CityV16,39),"Rule37 widened another profile or future version");
+        !sim::rule_version_supported(sim::RulesProfile::CityV16,40),"Rule37 widened another profile or future version");
+    check(sim::rule_version_supported(sim::RulesProfile::CityV16,39)&&
+        sim::complete_agriculture_reconfiguration_enabled(sim::RulesProfile::CityV16,39)&&
+        sim::quality_aware_food_dispatch_enabled(sim::RulesProfile::CityV16,39)&&
+        !sim::irrigated_harvest_enabled(sim::RulesProfile::CityV16,38)&&
+        !sim::irrigated_harvest_enabled(sim::RulesProfile::CityV16,39)&&
+        !sim::complete_agriculture_reconfiguration_enabled(sim::RulesProfile::CityV16,37),
+        "Complete reconfiguration lost inherited admission or aliased exact Rule37");
     for(const auto object:{sim::Object::OriginalRiceField,sim::Object::OriginalCabbageField,sim::Object::OriginalSoybeanField,
         sim::Object::OriginalHuntersTent,sim::Object::OriginalFishingQuay,sim::Object::OriginalIrrigationPump,
         sim::Object::OriginalMill53,sim::Object::OriginalFoodShop66}) {

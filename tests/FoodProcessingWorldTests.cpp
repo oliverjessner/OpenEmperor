@@ -22,10 +22,10 @@ void explicit_paid_identity_and_atomic_refusals(){
     t::Fixture f;auto w=f.world();const auto initial=w.snapshot();
     check(w.rule_version()==34&&sim::rule_version_supported(w.profile(),34)&&sim::rule_version_supported(w.profile(),35)&&
           sim::rule_version_supported(w.profile(),36)&&sim::rule_version_supported(w.profile(),37)&&
-          sim::rule_version_supported(w.profile(),38)&&!sim::rule_version_supported(w.profile(),39),
+          sim::rule_version_supported(w.profile(),38)&&sim::rule_version_supported(w.profile(),39)&&!sim::rule_version_supported(w.profile(),40),
           "Processing selection changed supported-generation boundary");
     check(sim::food_processing_enabled(w.profile(),37)&&sim::food_processing_enabled(w.profile(),38)&&
-          !sim::food_processing_enabled(w.profile(),39),
+          sim::food_processing_enabled(w.profile(),39)&&!sim::food_processing_enabled(w.profile(),40),
           "Explicit Agriculture successors lost processing inheritance or admitted a future generation");
     check(sim::building_footprint(w.profile(),34,sim::Object::OriginalMill53)==sim::BuildingFootprint{5,5}&&
           sim::building_footprint(w.profile(),34,sim::Object::OriginalFoodShop66)==sim::BuildingFootprint{2,2},"Processing lost the complete source-registered footprint");

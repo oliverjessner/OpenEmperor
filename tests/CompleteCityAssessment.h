@@ -18,7 +18,7 @@ struct Totals {
     std::array<std::uint64_t,orig::goods_count> house_goods{};
 };
 inline Totals totals(const sim::World& world) {
-    l::check((world.rule_version()==36||world.rule_version()==37||world.rule_version()==38)&&world.processed_food_state()&&!world.hunting_food_state()&&!world.fishing_food_state()&&!world.original_agriculture_state(),"Single selected reconfiguration Food authority required");
+    l::check((world.rule_version()==36||world.rule_version()==37||world.rule_version()==38||world.rule_version()==39)&&world.processed_food_state()&&!world.hunting_food_state()&&!world.fishing_food_state()&&!world.original_agriculture_state(),"Single selected reconfiguration Food authority required");
     Totals result;
     for(const auto& field:world.agriculture_fields()) {
         const auto& receipts=world.physical_food_growers_state()->fields;
@@ -243,7 +243,7 @@ public:
             world.taxes_collected_total()==0&&world.construction_spent_total()==0&&world.maintenance_spent_total()==0&&
             world.processed_food_state()&&world.processed_food_state()->stocks.empty(),
             "Fresh complete-city assessment requires empty unpaid World0 with normal starting Funds");
-        const auto pristine=world.rule_version()==38?sim::World::create_quality_aware_food_dispatch(world.map_permissions(),world.original_rules_model(),world.original_terrain_facts()):sim::World::create_irrigated_harvest(world.map_permissions(),world.original_rules_model(),world.original_terrain_facts());
+        const auto pristine=world.rule_version()==39?sim::World::create_complete_agriculture_reconfiguration(world.map_permissions(),world.original_rules_model(),world.original_terrain_facts()):world.rule_version()==38?sim::World::create_quality_aware_food_dispatch(world.map_permissions(),world.original_rules_model(),world.original_terrain_facts()):sim::World::create_irrigated_harvest(world.map_permissions(),world.original_rules_model(),world.original_terrain_facts());
         l::check(world.snapshot()==pristine.snapshot(),
             "Fresh complete-city origin contains roads, Food, paid identities, history or other earned state");
         Assessment result(world);result.fresh_=true;result.fresh_rule_=world.rule_version();result.fresh_world_=&world;

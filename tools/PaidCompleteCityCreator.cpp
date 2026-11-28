@@ -1,4 +1,4 @@
-// A paid, deterministic Rule37/schema53 QA creator. The authored recipe below
+// A paid, deterministic explicitly selected Rule37/38/39 QA creator. The authored recipe below
 // contains ordinary player commands; World alone admits, prices and runs them.
 // No Original fixtures, saves, stocks, residents or work counters are imported.
 #include "../tests/LuxuryProgressionFixture.h"
@@ -7,6 +7,7 @@
 #include "../tests/CompleteCityAssessment.h"
 #include "simulation/IrrigatedHarvestContract.h"
 #include "simulation/QualityAwareFoodDispatchContract.h"
+#include "simulation/CompleteAgricultureReconfigurationContract.h"
 
 #include <charconv>
 #include <iostream>
@@ -28,7 +29,7 @@ constexpr const char* plan_format="openemperor-paid-complete-city-plan-v1";
 constexpr const char* recipe_id="paid-chengdu-complete-city-v7";
 constexpr const char* whole_format="openemperor-paid-complete-city-whole-v2";
 constexpr const char* source_map="Cities/Chengdu.map";
-constexpr const char* usage="openemperor-paid-complete-city-creator --data ABS --output FRESH_.local/agri-mac14/SUBDIR --ticks SEED_END [--whole-city-ticks 100000] [--replay PRIOR_CREATOR_DIR] [--quality-aware-food-dispatch] (default explicitly creates Rule37/policy3/schema53; --quality-aware-food-dispatch separately selects Rule38/policy3/schema54; it does not select or migrate Rule36; optional whole-city QA observes the real paid lifecycle from empty tick0 and continues the same city100000 ticks beyond the unchanged seed)";
+constexpr const char* usage="openemperor-paid-complete-city-creator --data ABS --output FRESH_.local/agri-mac14/SUBDIR --ticks SEED_END [--whole-city-ticks 100000] [--replay PRIOR_CREATOR_DIR] [--quality-aware-food-dispatch|--complete-agriculture-reconfiguration] (default explicitly creates Rule37/policy3/schema53; --quality-aware-food-dispatch separately selects Rule38/policy3/schema54; --complete-agriculture-reconfiguration separately selects Rule39/policy3/schema55; it does not select or migrate Rule36; optional whole-city QA observes the real paid lifecycle from empty tick0 and continues the same city100000 ticks beyond the unchanged seed)";
 
 sim::Command command(C type,int x,int y,unsigned owner=0,std::uint8_t orientation=0,
                      std::uint8_t grade=0,bool operating=true,P priority=P::Normal) {
@@ -301,18 +302,21 @@ struct Input {
             fs::last_write_time(path)==modified,"Creator input bytes, permissions or modification time changed");
     }
 };
-struct Options {fs::path data,output,replay;unsigned ticks=0,whole_city_ticks=0;bool quality_aware_food_dispatch=false;};
+struct Options {fs::path data,output,replay;unsigned ticks=0,whole_city_ticks=0;bool quality_aware_food_dispatch=false,complete_agriculture_reconfiguration=false;};
 Options options(int argc,char** argv) {
     std::map<std::string,std::string> args;
     for(int n=1;n<argc;++n) {
         const std::string key=argv[n];
+        if(key=="--complete-agriculture-reconfiguration"){l::check(args.emplace(key,"true").second,"Duplicate complete reconfiguration selection");continue;}
         if(key=="--quality-aware-food-dispatch"){l::check(args.emplace(key,"true").second,"Duplicate quality-aware Food selection");continue;}
         l::check(n+1<argc,usage);
         l::check(key=="--data"||key=="--output"||key=="--ticks"||key=="--replay"||key=="--whole-city-ticks",usage);
         l::check(args.emplace(key,argv[++n]).second,"Duplicate creator argument");
     }
     l::check(args.contains("--data")&&args.contains("--output")&&args.contains("--ticks"),usage);
-    Options result;result.quality_aware_food_dispatch=args.contains("--quality-aware-food-dispatch");l::no_symlinks(args.at("--data"));result.data=fs::canonical(args.at("--data"));
+    Options result;result.complete_agriculture_reconfiguration=args.contains("--complete-agriculture-reconfiguration");
+    l::check(!(result.complete_agriculture_reconfiguration&&args.contains("--quality-aware-food-dispatch")),"Choose one exact gameplay successor");
+    result.quality_aware_food_dispatch=args.contains("--quality-aware-food-dispatch");l::no_symlinks(args.at("--data"));result.data=fs::canonical(args.at("--data"));
     const auto& value=args.at("--ticks");const auto parsed=std::from_chars(value.data(),value.data()+value.size(),result.ticks);
     l::check(parsed.ec==std::errc{}&&parsed.ptr==value.data()+value.size()&&result.ticks>=4000&&result.ticks<=100000,
         "Require an explicit4000..100000 seed endpoint; no acceptance endpoint is inferred");
@@ -337,13 +341,14 @@ Options options(int argc,char** argv) {
 struct Context {
     l::q::Context map;std::shared_ptr<const orig::OriginalRulesModel> model;
     std::shared_ptr<const sim::OriginalTerrainFacts> terrain;unsigned rule,schema;
-    explicit Context(const fs::path& data,bool quality=false):map(oe_longplay_fixture::real_map_context(data,source_map)),
+    explicit Context(const fs::path& data,bool quality=false,bool complete=false):map(oe_longplay_fixture::real_map_context(data,source_map)),
         model(save::prepare_food_processing_rules_model(data)),
-        terrain(save::prepare_playable_hunting_terrain_facts(data,source_map)),rule(quality?38U:37U),schema(rule+16) {}
-    sim::World create()const {return rule==38?sim::World::create_quality_aware_food_dispatch(map.policy,model,terrain):sim::World::create_irrigated_harvest(map.policy,model,terrain);}
+        terrain(save::prepare_playable_hunting_terrain_facts(data,source_map)),rule(complete?39U:quality?38U:37U),schema(rule+16) {}
+    sim::World create()const {return rule==39?sim::World::create_complete_agriculture_reconfiguration(map.policy,model,terrain):rule==38?sim::World::create_quality_aware_food_dispatch(map.policy,model,terrain):sim::World::create_irrigated_harvest(map.policy,model,terrain);}
     save::SaveDocument document(const sim::World& world)const {return save::make_document(map.data,map.map_relative,map.mask,world);}
     sim::World restore(const save::SaveDocument& document)const {
         l::check(document.source_schema_version==schema&&document.world.rule_version==rule,"Exact explicitly selected Rule/Schema required");
+        if(rule==39)return save::restore_complete_agriculture_reconfiguration(document,map.data,map.mask,map.policy,model,terrain);
         if(rule==38)return save::restore_quality_aware_food_dispatch(document,map.data,map.mask,map.policy,model,terrain);
         return save::restore_irrigated_harvest(document,map.data,map.mask,map.policy,model,terrain);
     }
@@ -353,8 +358,8 @@ std::size_t channels(const sim::World& world) {
         3*world.hunting_state()->habitats.size();
 }
 void valid(const sim::World& world) {
-    l::check((world.rule_version()==37||world.rule_version()==38)&&world.map_permissions()&&world.map_permissions()->policy_version()==3,
-        "Creator lost its explicit Rule37/policy3");
+    l::check((world.rule_version()==37||world.rule_version()==38||world.rule_version()==39)&&world.map_permissions()&&world.map_permissions()->policy_version()==3,
+        "Creator lost its explicit playable Agriculture rule/policy3");
     l::check(!world.has_grower_navigation_session()&&world.grower_navigation_tracks().empty(),"No research navigation authority allowed");
     l::check(world.processed_food_state()&&!world.original_agriculture_state()&&!world.fishing_food_state()&&
         !world.hunting_food_state()&&world.original_production_state()->food==sim::OriginalFoodState{},
@@ -945,10 +950,10 @@ int main(int argc,char** argv) {
     fs::path output;std::vector<Input> sources;unsigned selected_rule=37;
     try {
         if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
-        const auto selected=options(argc,argv);selected_rule=selected.quality_aware_food_dispatch?38U:37U;
+        const auto selected=options(argc,argv);selected_rule=selected.complete_agriculture_reconfiguration?39U:selected.quality_aware_food_dispatch?38U:37U;
         sources.emplace_back(selected.data/"Model/EmperorBuildingModels.txt",64U*1024U*1024U);
         sources.emplace_back(selected.data/source_map,64U*1024U*1024U);
-        Context context(selected.data,selected.quality_aware_food_dispatch);Prior prior(selected,context);WholePrior whole_prior(selected,context,prior);
+        Context context(selected.data,selected.quality_aware_food_dispatch,selected.complete_agriculture_reconfiguration);Prior prior(selected,context);WholePrior whole_prior(selected,context,prior);
         auto world=context.create();valid(world);
         l::check(world.ticks()==0&&world.command_sequence()==0&&world.treasury()==12000&&world.total_population()==0&&
             world.buildings().empty()&&world.couriers().empty()&&world.processed_food_state()->stocks.empty(),
@@ -1010,8 +1015,8 @@ int main(int argc,char** argv) {
             homes.push_back({{"id",static_cast<unsigned>(row.building_id)},{"type",static_cast<unsigned>(row.house.type)},
                 {"occupants",row.house.occupants},{"food_quality",row.house.food_quality},{"influence",influence(world,row.building_id)}});
         l::write(output/"report.json",{{"format",creator_format},{"recipe",recipe_id},{"status",passed?"PASS":"FAIL"},
-            {"rule",context.rule},{"policy",3},{"schema",context.schema},{"contract",context.rule==38?sim::quality_aware_food_dispatch_contract:sim::irrigated_harvest_contract},
-            {"contract_revision",context.rule==38?sim::quality_aware_food_dispatch_revision:sim::irrigated_harvest_revision},{"map",source_map},
+            {"rule",context.rule},{"policy",3},{"schema",context.schema},{"contract",context.rule==39?sim::complete_agriculture_reconfiguration_contract:context.rule==38?sim::quality_aware_food_dispatch_contract:sim::irrigated_harvest_contract},
+            {"contract_revision",context.rule==39?sim::complete_agriculture_reconfiguration_revision:context.rule==38?sim::quality_aware_food_dispatch_revision:sim::irrigated_harvest_revision},{"map",source_map},
             {"model_sha256",context.model->provenance().sha256},{"map_sha256",context.terrain->source_map_sha256()},
             {"seed_tick",world.ticks()},{"construction_complete",complete},
             {"construction_complete_tick",result.construction_complete_tick?Json(*result.construction_complete_tick):Json(nullptr)},

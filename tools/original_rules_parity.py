@@ -121,9 +121,13 @@ HOUSING_SIMULATION_DEPENDENCIES = ("original-rules-model", "original-desirabilit
 # Rules37/38 add explicit earned harvest and raw-quality selection plus a
 # nonserialized dispatch diagnostic. Historical APIs, DTO layouts and numeric
 # vectors are unchanged; both authored contract headers are fingerprinted below.
+# AGRI-MAC15 adds explicit Rule39 factories/predicates, a nonserialized drain
+# diagnostic and a read-only closure helper. DTO fields, core component pins
+# and literal historical observations remain unchanged. The new contract is
+# fingerprinted with the reviewed runtime sources; fresh archives are required.
 REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalCultureState.h": "c577ef5b6111833508a718b967be649597dce55e",
-    "World.h": "23eb224d7652b5b91d7a5f8f2e276deaf61bf74f",
+    "World.h": "523ed8a9bc62762e69c9acb007d6d497f353af67",
     "GrowerNavigationState.h": "b08f36ade9f77e064936bbe247070d4ed52302ec",
     "GrowerLifecycleState.h": "ebd1494add1e99f72948a36df5d5eea5c45a4401",
     "GrowerSourceFacts.h": "c4bbdd4ab08d1eb41bfeb87fc20c576cf8df01d1",
@@ -134,7 +138,7 @@ REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalTerrainFacts.h": "b22d4fb214405dee9ce98cdfacc26d0092b5df6f",
     "MultiFieldAgricultureState.h": "8f0e0b59aa1196ceaaabaa74afbd5d8843c7b1bc",
     "FoodProcessingState.h": "d056d675dcfa6aca3e7ba67303f5c1edf4318f17",
-    "AgricultureReconfigurationState.h": "e05076575fa5c62fa3be3a4ca22e156c613bdaff",
+    "AgricultureReconfigurationState.h": "a21fde4adab91ccf763a668014cbdf2e5426257f",
     "FoodWarehousesState.h": "d4bf79e8230261a6aa6e51d71a50b4358df8400f",
     "IrrigationProductivityState.h": "02087bce419492bdfabf5c0414f23a2194f185de",
     "SeasonalAgricultureState.h": "f2c216c9b9303d9ed0d4b0cffbd43fdee3beadcb",
@@ -557,7 +561,7 @@ def current_source_hashes() -> dict[str,str]:
     sources.append(ROOT / "src/simulation/OriginalFireProtectionState.h")
     sources += [ROOT / "src/simulation" / name for name in (
         "World.cpp", "WorldGrowerNavigation.cpp", "WorldGrowerLifecycle.cpp", "WorldOriginalProduction.cpp", "WorldOriginalInfluence.cpp", "WorldIrrigation.cpp",
-        "WorldOriginalFood.cpp", "WorldPhysicalFoodGrowers.cpp", "WorldSeasonalAgriculture.cpp",
+        "WorldOriginalFood.cpp", "WorldOriginalMarket.cpp", "WorldPhysicalFoodGrowers.cpp", "WorldSeasonalAgriculture.cpp",
         "WorldSeasonalHemp.cpp", "SeasonalAgricultureRules.cpp", "WorldPlantations.cpp",
         "WorldOriginalHemp.cpp", "WorldIrrigationProductivity.cpp", "WorldFoodProcessing.cpp",
         "WorldFoodWarehouses.cpp", "WorldAgricultureReconfiguration.cpp", "WorldOriginalIndustry.cpp",
@@ -565,6 +569,7 @@ def current_source_hashes() -> dict[str,str]:
     sources.append(ROOT / "src/persistence/OriginalGrowerContext.cpp")
     sources.append(ROOT / "src/simulation/IrrigatedHarvestContract.h")
     sources.append(ROOT / "src/simulation/QualityAwareFoodDispatchContract.h")
+    sources.append(ROOT / "src/simulation/CompleteAgricultureReconfigurationContract.h")
     sources += [ROOT / "src/simulation" / name for name in REVIEWED_HOUSING_WORLD_API_GIT_BLOBS]
     return {str(path.relative_to(ROOT)):sha256(path) for path in sorted(sources)}
 

@@ -113,6 +113,17 @@ staffing, timing and82/58 budgets remain unchanged. J37 and all older modes reta
 their own rules and saves; Rule18 remains recommended play. See the
 [versioned architecture](docs/original-economy/architecture-map.md#versions-and-source-preparation).
 
+**9 Complete reconfiguration (39)** or
+`--complete-agriculture-reconfiguration` selects the separate Rule39/schema55
+successor. Settled empty Farms, plantation sheds, Quays, Hunter's Tents, Mills,
+FoodShops and Food Warehouses can now be removed through the existing confirmed
+paid command. Drain their actual work, cargo, deliveries and eligible stock
+first; retire child Fields/plants before their source. A stocked Mill must
+process uncommitted raw ingredients before Drain. Removal gives no refund;
+rebuilds pay full price and receive new identities. The eight-entry lifetime
+journal, 82-body/58-channel budgets and per-kind quotas remain finite. See the
+[complete reconfiguration guide](docs/original-economy/agriculture.md#complete-agriculture-reconfiguration-agri-mac15).
+
 The [human playtest checklist](HUMAN_PLAYTEST.md) and
 [technical checks](docs/testing.md#final-agriculture-integration-agri-mac14)
 keep their tested generations explicit. Frozen final05 passes451/451 tests in

@@ -86,7 +86,7 @@ bool World::fire_state_valid() const {
             return false;
         if(agriculture_reconfiguration_enabled() && !b.placed){
             const auto* entry=agriculture_reconfiguration_entry(agriculture_reconfiguration_ ? &*agriculture_reconfiguration_:nullptr,b.id);
-            if(!entry || !entry->removed_tick || b.kind!=Object::OriginalIrrigationPump || b.fire_until_tick>through) return false;
+            if(!entry || !entry->removed_tick || (b.kind!=Object::OriginalIrrigationPump&&!simulation::complete_agriculture_reconfiguration_enabled(profile_,rule_version_)) || b.fire_until_tick>through) return false;
         }
         // Expired deadlines remain historical values. Subtraction is performed
         // only for future deadlines, avoiding overflow near the integer limit.

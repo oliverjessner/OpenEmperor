@@ -1,4 +1,4 @@
-// Read-only observer for an explicitly supplied earned Rule36 or opt-in Rule37 city.
+// Read-only observer for an explicitly supplied earned Rule36/37/38/39 city.
 // Source-bound restore and ordinary World ticks remain the only authority.
 #include "../tests/LuxuryProgressionFixture.h"
 #include "../tests/OriginalLongplayFixture.h"
@@ -29,20 +29,21 @@ struct Guard {
     }
     void unchanged()const {l::check(l::q::f::read_text(path)==bytes&&fs::status(path).permissions()==mode&&fs::last_write_time(path)==modified,"Read-only input bytes/mode/mtime changed");}
 };
-struct Options {fs::path data,input,output,map,replay;unsigned ticks=100000;bool complete_city=false,irrigated_harvest=false,quality_aware_food_dispatch=false;};
-constexpr const char* usage="openemperor-agriculture-integration-acceptance --data ABS --input EXPLICIT_EARNED_SAVE --output FRESH_.local/agri-mac14/SUBDIR [--map Cities/NAME.map] [--ticks 100000] [--replay PRIOR_RUN_DIR] [--complete-city] [--irrigated-harvest] [--quality-aware-food-dispatch]";
+struct Options {fs::path data,input,output,map,replay;unsigned ticks=100000;bool complete_city=false,irrigated_harvest=false,quality_aware_food_dispatch=false,complete_agriculture_reconfiguration=false;};
+constexpr const char* usage="openemperor-agriculture-integration-acceptance --data ABS --input EXPLICIT_EARNED_SAVE --output FRESH_.local/agri-mac14/SUBDIR [--map Cities/NAME.map] [--ticks 100000] [--replay PRIOR_RUN_DIR] [--complete-city] [--irrigated-harvest] [--quality-aware-food-dispatch] [--complete-agriculture-reconfiguration]";
 Options options(int argc,char** argv) {
     Options o;std::map<std::string,std::string> args;
     for(int n=1;n<argc;++n) {
         const std::string key=argv[n];
         if(key=="--complete-city") {l::check(!o.complete_city,"Duplicate complete-city argument");o.complete_city=true;continue;}
+        if(key=="--complete-agriculture-reconfiguration"){l::check(!o.complete_agriculture_reconfiguration,"Duplicate complete reconfiguration selection");o.complete_agriculture_reconfiguration=true;continue;}
         if(key=="--quality-aware-food-dispatch"){l::check(!o.quality_aware_food_dispatch,"Duplicate quality-aware Food selection");o.quality_aware_food_dispatch=true;continue;}
         if(key=="--irrigated-harvest") {l::check(!o.irrigated_harvest,"Duplicate irrigated-harvest argument");o.irrigated_harvest=true;continue;}
         l::check(n+1<argc,usage);
         l::check(key=="--data"||key=="--input"||key=="--output"||key=="--map"||key=="--ticks"||key=="--replay",usage);
         l::check(args.emplace(key,argv[++n]).second,"Duplicate argument");
     }
-    l::check(!(o.irrigated_harvest&&o.quality_aware_food_dispatch),"Choose exactly one explicit successor");
+    l::check(unsigned(o.irrigated_harvest)+unsigned(o.quality_aware_food_dispatch)+unsigned(o.complete_agriculture_reconfiguration)<=1,"Choose exactly one explicit successor");
     l::check(args.contains("--data")&&args.contains("--input")&&args.contains("--output"),usage);
     l::no_symlinks(args.at("--data"));l::no_symlinks(args.at("--input"));
     o.data=fs::canonical(args.at("--data"));o.input=fs::canonical(args.at("--input"));
@@ -58,15 +59,16 @@ Options options(int argc,char** argv) {
 struct Context {
     l::q::Context map;std::shared_ptr<const orig::OriginalRulesModel> model;std::shared_ptr<const sim::OriginalTerrainFacts> terrain;
     unsigned rule,schema;
-    Context(const fs::path& data,const fs::path& selected,orig::Difficulty difficulty,bool irrigated_harvest,bool quality=false):
+    Context(const fs::path& data,const fs::path& selected,orig::Difficulty difficulty,bool irrigated_harvest,bool quality=false,bool complete=false):
         map(oe_longplay_fixture::real_map_context(data,selected)),
         model(l::save::prepare_food_processing_rules_model(data,difficulty)),
         terrain(l::save::prepare_playable_hunting_terrain_facts(data,selected)),
-        rule(quality?38U:irrigated_harvest?37U:36U),schema(rule+16){}
+        rule(complete?39U:quality?38U:irrigated_harvest?37U:36U),schema(rule+16){}
     l::save::SaveDocument document(const sim::World& world)const{return l::save::make_document(map.data,map.map_relative,map.mask,world);}
     sim::World restore(const l::save::SaveDocument& document)const {
         l::check(document.source_schema_version==schema&&document.world.rule_version==rule,
-            rule==38?"Exact opt-in Rule38/schema54 required":rule==37?"Exact opt-in Rule37/schema53 required":"Exact Rule36/schema52 required");
+            rule==39?"Exact opt-in Rule39/schema55 required":rule==38?"Exact opt-in Rule38/schema54 required":rule==37?"Exact opt-in Rule37/schema53 required":"Exact Rule36/schema52 required");
+        if(rule==39)return l::save::restore_complete_agriculture_reconfiguration(document,map.data,map.mask,map.policy,model,terrain);
         if(rule==38)return l::save::restore_quality_aware_food_dispatch(document,map.data,map.mask,map.policy,model,terrain);
         if(rule==37)return l::save::restore_irrigated_harvest(document,map.data,map.mask,map.policy,model,terrain);
         return l::save::restore_agriculture_reconfiguration(document,map.data,map.mask,map.policy,model,terrain);
@@ -131,13 +133,13 @@ int main(int argc,char** argv) {
     try {
         if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
         const auto o=options(argc,argv);output=o.output;Guard input(o.input);const auto document=l::save::read_save(o.input);
-        const unsigned selected_rule=o.quality_aware_food_dispatch?38U:o.irrigated_harvest?37U:36U,selected_schema=selected_rule+16;
+        const unsigned selected_rule=o.complete_agriculture_reconfiguration?39U:o.quality_aware_food_dispatch?38U:o.irrigated_harvest?37U:36U,selected_schema=selected_rule+16;
         l::check(document.source_schema_version==selected_schema&&document.world.rule_version==selected_rule&&document.world.original_economy&&document.world.original_economy->model_source,
-            o.quality_aware_food_dispatch?"Only explicit source-bound Rule38/schema54 city inputs":o.irrigated_harvest?"Only explicit source-bound Rule37/schema53 city inputs":"Only explicit source-bound Rule36/schema52 city inputs");
+            o.complete_agriculture_reconfiguration?"Only explicit source-bound Rule39/schema55 city inputs":o.quality_aware_food_dispatch?"Only explicit source-bound Rule38/schema54 city inputs":o.irrigated_harvest?"Only explicit source-bound Rule37/schema53 city inputs":"Only explicit source-bound Rule36/schema52 city inputs");
         const auto selected=o.map.empty()?document.map_relative:o.map;
         l::check(!selected.is_absolute()&&selected==selected.lexically_normal()&&selected.parent_path()=="Cities"&&selected.extension()==".map"&&selected==document.map_relative,"Exact supplied Cities map identity required");
         Guard model(o.data/"Model/EmperorBuildingModels.txt"),map(o.data/selected);
-        Context context(o.data,selected,document.world.original_economy->model_source->difficulty,o.irrigated_harvest,o.quality_aware_food_dispatch);
+        Context context(o.data,selected,document.world.original_economy->model_source->difficulty,o.irrigated_harvest,o.quality_aware_food_dispatch,o.complete_agriculture_reconfiguration);
         auto world=context.restore(document);auto restored=context.restore(document);
         std::optional<CompleteCity> complete;if(o.complete_city)complete.emplace(world);
         const auto observation=[&] {auto value=sample(world);if(complete)value["complete_city"]=complete->report(world);return value;};
@@ -229,7 +231,8 @@ int main(int argc,char** argv) {
             {"timing",{{"wall_seconds",duration},{"measured_primary_tick_mean_us",double(tick_total.count())/double(o.ticks)/1000.0},{"measured_primary_tick_max_us",double(tick_max.count())/1000.0},{"observer_and_independent_world_excluded_from_tick_timing",true}}},
             {"memory_peak","Measure externally; no frame/tick instrumentation added to game"},{"native_metal","NOT_RUN"},{"human_acceptance","NOT_RUN"},
             {"claim_scope","Technical continuation and source-bound persistence; gameplay coverage is reported separately. AUTHORED Rule36, no Original runtime parity or human acceptance"}};
-        if(o.quality_aware_food_dispatch)report["claim_scope"]="Technical continuation and source-bound persistence; gameplay coverage is reported separately. Explicit AUTHORED Rule38, no Original runtime parity or human acceptance";
+        if(o.complete_agriculture_reconfiguration)report["claim_scope"]="Technical continuation and source-bound persistence; gameplay coverage is reported separately. Explicit AUTHORED Rule39, no Original runtime parity or human acceptance";
+        else if(o.quality_aware_food_dispatch)report["claim_scope"]="Technical continuation and source-bound persistence; gameplay coverage is reported separately. Explicit AUTHORED Rule38, no Original runtime parity or human acceptance";
         else if(o.irrigated_harvest)report["claim_scope"]="Technical continuation and source-bound persistence; gameplay coverage is reported separately. Explicit AUTHORED Rule37, no Original runtime parity or human acceptance";
         if(complete) {
             const auto assessment=complete->report(world);const bool passed=assessment.at("status")=="PASS";

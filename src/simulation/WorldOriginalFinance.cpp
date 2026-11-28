@@ -343,10 +343,27 @@ bool World::original_finance_history_valid() const {
             for (const auto& entry:agriculture_reconfiguration_->entries) if(entry.removed_tick) {
                 const auto& body=building(entry.building_id);
                 if(body.placed || body.placed_tick>*entry.removed_tick || *entry.removed_tick>ticks_) return false;
-                if(body.kind!=Object::OriginalIrrigationPump) continue;
                 // Retirement releases current staffing, not already incurred
-                // installed invoices. Bind the closed rate to the same paid model.
-                const auto workers=original_rules_model_->building_value(original::ModelBuilding::IrrigationPump,original::BuildingField::Employees);
+                // installed invoices. The new owner contract preserves each
+                // source-model rate and the inherited two-worker Warehouse.
+                std::optional<original::ModelBuilding> model;
+                int workers=0;
+                if(body.kind==Object::OriginalIrrigationPump)model=original::ModelBuilding::IrrigationPump;
+                else if(complete_agriculture_reconfiguration_enabled()){
+                    switch(body.kind){
+                    case Object::Warehouse:workers=Rules::warehouse_workers;break;
+                    case Object::OriginalFoodFarm:model=original::ModelBuilding::Farmhouse;break;
+                    case Object::OriginalTeaCuringShed237:
+                    case Object::OriginalLacquerRefinery238:
+                    case Object::OriginalSilkwormShed239:model=original_industry_model(body.kind);break;
+                    case Object::OriginalFishingQuay:model=original::ModelBuilding::FishingQuay;break;
+                    case Object::OriginalHuntersTent:model=original::ModelBuilding::HuntersTent;break;
+                    case Object::OriginalMill53:model=original::ModelBuilding::Mill;break;
+                    case Object::OriginalFoodShop66:model=original::ModelBuilding::FoodShop;break;
+                    default:continue; // Historical zero-staff leaves retain no invoices.
+                    }
+                }else continue;
+                if(model)workers=original_rules_model_->building_value(*model,original::BuildingField::Employees);
                 if(workers<=0 || workers>INT16_MAX) return false;
                 const auto rate=multiply(static_cast<std::uint64_t>(workers),static_cast<std::uint64_t>(original_worker_upkeep_funds));
                 maintenance=add(maintenance,multiply((*entry.removed_tick-body.placed_tick)/original_worker_upkeep_interval(),rate));
@@ -515,6 +532,7 @@ void World::validate_original_fire_protection_snapshot(const WorldSnapshot& s) {
         invalid("Rule11 fire journal collection bound exceeded");
     if (state.travelled_cells!=fire_path_cells(state)) invalid("Rule11 travelled path counter does not reconcile");
     const bool reconfiguration=simulation::agriculture_reconfiguration_enabled(s.profile,s.rule_version);
+    const bool complete_reconfiguration=simulation::complete_agriculture_reconfiguration_enabled(s.profile,s.rule_version);
     if(reconfiguration && !s.agriculture_reconfiguration) invalid("Rule36 fire validation requires its exact drain/removal journal");
     const auto* retirement=reconfiguration ? &*s.agriculture_reconfiguration:nullptr;
     const bool safe=simulation::original_safe_demolition_enabled(s.profile,s.rule_version);
@@ -574,14 +592,15 @@ void World::validate_original_fire_protection_snapshot(const WorldSnapshot& s) {
         if (!actor || (!safe && actor>s.couriers.size()) || actor>=previous.size()) invalid("Rule11 fire trip has unknown actor");
         const auto& courier=safe ? actor_by_id(trip.courier_id):s.couriers[actor-1];
         const auto& owner=by_id(s.buildings,trip.owner);const auto& target=by_id(s.buildings,trip.target);
-        if(reconfiguration && target.kind==Object::OriginalIrrigationPump){
+        if(reconfiguration && (target.kind==Object::OriginalIrrigationPump||complete_reconfiguration)){
             const auto* drain=agriculture_reconfiguration_entry(retirement,target.id);
             if(drain && trip.dispatched_tick>drain->started_tick)
-                invalid("Inspector dispatched after its paid Pump began draining");
+                invalid("Inspector dispatched after its paid target began draining");
         }
         if(reconfiguration && (!target.placed || !owner.placed) &&
-           (!complete || !owner.placed || target.kind!=Object::OriginalIrrigationPump || through>agriculture_retirement_tick(retirement,target.id,s.ticks)))
-            invalid("Retired Pump permits only completed Inspector arrivals within its paid lifetime");
+           (!complete || !owner.placed || (target.kind!=Object::OriginalIrrigationPump&&!complete_reconfiguration) ||
+            !agriculture_closed(retirement,target.id) || through>agriculture_retirement_tick(retirement,target.id,s.ticks)))
+            invalid("Retired target permits only completed Inspector arrivals within its paid lifetime");
         if (courier.id!=trip.courier_id || courier.role!=CourierRole::FireInspector || courier.owner!=trip.owner ||
             owner.kind!=Object::FireWatch || trip.owner==trip.target || !fire_eligible(target.kind,s.profile,s.rule_version) ||
             !trip.dispatched_tick || trip.dispatched_tick<=owner.placed_tick || trip.dispatched_tick<=target.placed_tick ||
@@ -611,6 +630,12 @@ void World::validate_original_fire_protection_snapshot(const WorldSnapshot& s) {
         const auto edges=trip.travelled.size()-1;
         if (edges>(through-trip.dispatched_tick+1)/static_cast<std::uint64_t>(profile_rules(s.profile,s.rule_version).courier_edge_ticks) || (complete && edges<2))
             invalid("Rule11 Inspector arrival precedes actual edge travel");
+        if(complete_reconfiguration&&!target.placed){
+            const auto removed=agriculture_retirement_tick(retirement,target.id,s.ticks);
+            const auto return_edges=static_cast<std::uint64_t>(std::max(2,footprint_distance(s,target,owner)));
+            if(return_edges>(removed-through)/static_cast<std::uint64_t>(profile_rules(s.profile,s.rule_version).courier_edge_ticks))
+                invalid("Retired target preceded its actual Inspector's possible physical return");
+        }
         if (previous[actor]) {
             const auto& old=*previous[actor];
             const auto minimum=static_cast<std::uint64_t>(std::max(2,footprint_distance(s,
@@ -653,7 +678,9 @@ void World::validate_original_fire_protection_snapshot(const WorldSnapshot& s) {
         } else if (const auto* last=previous[id]) {
             if (actor.target!=last->trip.target || actor.last_dispatched_target!=last->trip.target)
                 invalid("Rule11 returning/idle Inspector target differs from its actual latest arrival");
-            const auto elapsed=s.ticks-last->tick;
+            const auto return_through=complete_reconfiguration ? agriculture_retirement_tick(retirement,last->trip.target,s.ticks):s.ticks;
+            if(return_through<last->tick)invalid("Inspector return postdates its target's retained lifetime");
+            const auto elapsed=return_through-last->tick;
             const auto edge_ticks=static_cast<std::uint64_t>(profile_rules(s.profile,s.rule_version).courier_edge_ticks);
             const auto arrival_cell=last->trip.travelled.back();
             if (actor.phase==CourierPhase::Returning) {
@@ -774,7 +801,7 @@ void World::validate_original_fire_protection_snapshot(const WorldSnapshot& s) {
         if(through<body.placed_tick || through>s.ticks) invalid("Closed fire clock has an impossible paid lifetime");
         const auto fire=replay(body,through);
         if(reconfiguration && !body.placed && fire.incident>through)
-            invalid("Pump was retired during its actual natural fire");
+            invalid("Paid building was retired during its actual natural fire");
         if (body.fire_risk!=fire.risk || body.fire_until_tick!=fire.incident || body.fire_protection_until_tick!=fire.protection)
             invalid("Rule11 fire state differs from paid-body natural clocks and actual arrivals");
     }

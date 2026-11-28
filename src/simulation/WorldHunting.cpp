@@ -248,9 +248,9 @@ void World::advance_hunting() {
             state.animals.push_back(animal);++habitat.births;habitat.regeneration_progress=0;break;
         }
     }
-    const auto eligible=[&](const HuntingTent& tent) {
+    const auto eligible=[&](const HuntingTent& tent,bool settling=false) {
         const auto& source=building(tent.tent_id);
-        return source.placed && source.operating_enabled && !building_on_fire(source.id) &&
+        return source.placed && (settling||!agriculture_draining(source.id)) && source.operating_enabled && !building_on_fire(source.id) &&
             building_staffed_for_tick(source.id) && !building_entrances(source.id).empty();
     };
     const auto plan=[&](HuntingHunter& hunter,Cell goal) {
@@ -330,7 +330,7 @@ void World::advance_hunting() {
         }
         if(hunter.phase!=HuntingHunterPhase::Unloading || hunter.current!=home)invalid("Meat unload lacks physical owning Tent return");
         if(hunter.cargo) {
-            if(!active){++i;continue;}
+            if(!eligible(*tent,true)){++i;continue;}
             if(++hunter.work_progress<hunting_unload_ticks){++i;continue;}
             const auto load=hunter.cargo;
             if(load>original_food_headroom(tent->tent_id)+hunter.reserved || tent->unloaded==UINT64_MAX)
@@ -429,9 +429,9 @@ void World::validate_hunting_snapshot(const WorldSnapshot& s) {
     for(std::size_t i=0;i<state.tents.size();++i) {
         const auto& tent=state.tents[i];const auto body=actor_at(s.buildings,tent.tent_id);
         if((i && !(state.tents[i-1].tent_id<tent.tent_id)) || body==s.buildings.end() || body->id!=tent.tent_id ||
-            body->kind!=Object::OriginalHuntersTent || !body->placed || body->placed_tick>s.ticks || tent.unloaded>UINT64_MAX-unloaded ||
+            body->kind!=Object::OriginalHuntersTent || (!body->placed&&!agriculture_closed(s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr,body->id)) || body->placed_tick>s.ticks || tent.unloaded>UINT64_MAX-unloaded ||
             std::count_if(s.couriers.begin(),s.couriers.end(),[&](const auto& c){return c.owner==tent.tent_id && c.role==CourierRole::OriginalFoodToMarket;})!=1 ||
-            tent.unloaded>(s.ticks-body->placed_tick)/(hunting_work_ticks+hunting_unload_ticks))
+            tent.unloaded>(agriculture_retirement_tick(s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr,body->id,s.ticks)-body->placed_tick)/(hunting_work_ticks+hunting_unload_ticks))
             invalid("Hunter Tent lost exact paid body, output courier, receipt chronology or identity");
         unloaded+=tent.unloaded;
         if(std::count_if(state.hunters.begin(),state.hunters.end(),[&](const auto& h){return h.tent_id==tent.tent_id;})!=(tent.hunter ? 1:0))
@@ -523,8 +523,8 @@ void World::validate_hunting_context() const {
         const auto& body=building(tent.tent_id);const auto level=permissions_->cell_height(body.cell);
         for(const auto cell:building_footprint_cells(profile_,rule_version_,body.kind,body.cell))
             if(!in_bounds(cell) || !permissions_->building_allowed(cell) || permissions_->protected_original(cell) ||
-                permissions_->cell_height(cell)!=level || building_owner_at(cell)!=tent.tent_id ||
-                object_at(cell)!=Object::OriginalHuntersTent || infrastructure(*this,cell))
+                permissions_->cell_height(cell)!=level || (!agriculture_retired(tent.tent_id)&&(building_owner_at(cell)!=tent.tent_id ||
+                object_at(cell)!=Object::OriginalHuntersTent || infrastructure(*this,cell))))
                 invalid("Hunter Tent lost its complete permitted level2x2 paid footprint");
     }
     for(const auto& animal:hunting_->animals) {
