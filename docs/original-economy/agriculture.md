@@ -20,6 +20,94 @@ keep their exact contracts; the new gameplay supplies no raw Harvest parity.
 **X Irrigation yields, Rule33/schema49**, separately adds authored water-driven
 productive work; see [AGRI-MAC08](#irrigation-productivity-agri-mac08).
 
+## Complete Agriculture reconfiguration (AGRI-MAC15)
+
+Explicit **Rule39/policy3/schema55**, marker
+`authored-complete-agriculture-reconfiguration-v1`, revision1, inherits Rule38's
+sole Food/Goods/Aux accounts, earned irrigation, physical actors, processing,
+seasons, source prices and staffing. Select **9 Complete reconfiguration (39)**
+or `--complete-agriculture-reconfiguration`. Rules1–38/schemas1–54, Rule18
+recommended play and general defaults remain exact. Old saves never migrate;
+a schema55 writer may replace only its own exact generation.
+
+Use the existing selected-building **Drain** action and, once actually settled,
+the separately confirmed **Demolish** action. An already empty, settled owner
+can be removed directly. Drain records a persistent paid-identity commitment;
+it stops new source work, production and incoming loads. Already committed
+recipes finish through normal staffed work; real loaded actors and couriers
+must return or deliver through their existing routes and reservations. Existing
+outbound deliveries may physically evacuate eligible stock. Drain grants no
+inventory, resource transfer, arrival, route repair, timer or refund.
+
+| Paid owner | Closure required before final removal |
+| --- | --- |
+| Food Farm193 | All paid child Fields retired; no pending field assignment, loaded Grower, Farm Food, incoming reservation or outgoing Food delivery |
+| Tea Curing Shed237, Lacquer Refinery238, Silkworm Shed239 | All paid plants retired; settled physical Grower and outgoing Goods/Aux deliveries; zero actual material/product stock and committed recipe work |
+| Fishing Quay31 | Boat and dock unload settled, no cargo, reserved docking/return room, Food stock or unsettled courier delivery; complete oriented dock claims are released together |
+| Hunter's Tent33 | Hunter retired from the live trip, prey reservation released through real settlement, no carried Meat, unload work, Food stock or unsettled courier delivery |
+| Mill53 | No active recipe, uncommitted raw input, finished meals, incoming load/reservation or unsettled outbound cargo |
+| FoodShop66 | No Food stock, incoming load/reservation or unsettled House delivery; its immutable Market binding remains as history |
+| Food Warehouse | No Food/Goods/Aux inventory, incoming load/reservation, outbound cargo or unsettled physical return |
+
+A Farm or shed may enter Drain only after each active child has its own sealed
+Drain commitment. Drain each child first, allow its actual current cycle or
+seasonal expiry and physical return, then explicitly remove it. The parent
+cannot disappear while an active child still owns its source relationship.
+A Mill's uncommitted raw ingredients have no existing physical evacuation
+route. Its Drain request therefore gives an actionable refusal: keep ordinary
+operation enabled and process those ingredients first. An already committed
+batch can finish during Drain; only real outgoing meal deliveries empty it.
+No stock or partial work is deleted to obtain readiness.
+
+Fire, broken road access, full receivers or other unsettled obligations retain
+precise blockers. Restore access, extinguish through existing services or allow
+normal consumption and physical deliveries; a blocked request preserves the
+entire World. The inspector distinguishes **Ready to remove**, **Draining**,
+**Waiting for cargo**, **Waiting for delivery**, **Stock remains**, **Child
+buildings remain**, **Actor still active**, **Safe to remove** and **Unsupported
+context** from actual World status. Confirmation revalidates the same paid
+command path; rendering and inspection grant no removal authority.
+
+Final removal closes the paid body with `placed=false`; it retains its typed
+source, account, recipe/work, actual receipt and lifetime actor records and idle
+movement channels. Historical target/cursor references remain historical;
+none authorizes a new trip to a closed owner. Removal releases only that
+owner's complete physical footprint, including a Quay's dock cell. It does not
+recycle an ID, erase source ownership, free a lifetime channel or create storage
+headroom by cancelling an obligation. A legal rebuild pays the normal source
+price and receives a distinct monotone BuildingId and distinct new channels.
+The old FoodShop/Market row stays immutable. A new paid Shop may bind the same
+Market only after the earlier Shop is physically closed; the two active
+ownership lifetimes cannot overlap.
+
+The **Rule39/schema55 capacity policy, revision1**, belongs to the separately
+selected `authored-complete-agriculture-reconfiguration-v1` contract and its
+revision1 marker; historical Rules1–38 retain their own exact policies. This
+policy preserves **eight lifetime pending plus closed journal rows**, **82
+lifetime paid bodies**, **58 channels**, and all existing per-kind
+source/field/plant quotas. Each child and owner retirement consumes
+its own journal row. Completed retirements never free these budgets. Once a
+journal or lifetime quota is exhausted, further reconfiguration/construction
+refuses with its actual reason; no expanded capacity policy is admitted.
+This supports bounded city changes rather than unlimited demolition/rebuild.
+For example, closing eight Fields consumes every journal row and therefore
+refuses the later Farm removal with `HistoryCapacity`; a city already using all
+58 lifetime channels also refuses a new courier owner. The nine-owner acceptance
+uses separate admitted Worlds and does not claim a full-city reconstruction.
+The revision1 policy is tested both by positive full-price/new-identity rebuilds
+below the limits and by atomic full-journal/full-channel refusals that retain
+exact state. It introduces no slot reclamation or larger limit.
+
+Schema55 requires the new marker/revision plus every inherited lineage marker,
+exact source/model/terrain binding and terminal closure validation. Pending
+Drain, physical return, settlement, removal and rebuild retain the same exact
+save/Recovery authority. Schema54 and older canonical forms retain their
+historical owner refusal and cannot be overwritten or reinterpreted as55.
+Rule39's new gameplay, persistence and native validation must be reported for
+their own tested source; the Rule38 results below do not establish Rule39
+acceptance. Original demolition/runtime parity and human acceptance remain
+separate evidence gates.
+
 ## Quality-aware raw Food dispatch (AGRI-MAC14)
 
 Explicit **Rule38/policy3/schema54**, marker

@@ -44,6 +44,132 @@ documented with the affected feature, for example
 [joined ramp rendering](rendering/multi-ramp-integration.md). A finite scripted
 scenario does not prove every layout, long-play outcome or original-game parity.
 
+## Complete Agriculture reconfiguration (AGRI-MAC15)
+
+The explicit successor is **Rule39/policy3/schema55**, marker
+`authored-complete-agriculture-reconfiguration-v1`, revision1, regular **9** /
+`--complete-agriculture-reconfiguration`. It inherits38, preserves the sole Food/Goods/Aux accounts, all
+historical save generations and normal defaults. Paid Farm, plantation sheds, Quay, Tent, Mill, FoodShop
+and Warehouse owners may retire only after their actual work, children, stock and physical returns
+settle. See the [owner lifecycle and
+limits](original-economy/agriculture.md#complete-agriculture-reconfiguration-agri-mac15).
+
+The World suite earns partial/loaded Grower, material, Boat, Hunter, recipe and delivery states before
+Drain/removal; it covers incoming reservations, road cuts and repair/seasonal expiry, natural fire,
+closed upkeep, child-first provenance, all nine empty owner types, paid/new-ID rebuilds, journal
+capacity and hostile post-Drain allocations. Save tests cover before/during/loaded/settled/closed/
+rebuilt states, paired continuation, real Recovery payloads, atomic hostile refusal and exact
+schema54/55 separation. Scripted SDL covers the600×400 regular and retained menus, key9, Help,
+confirmation/cancellation, paid owner removal/ rebuild and F5/F9. It does not establish human mouse
+acceptance.
+
+Actual-data acceptance has two scopes. The nine-owner companion uses nine separate admitted Worlds with
+zero earned stock/work, four canonical/manual/ Recovery checkpoints, same-footprint paid rebuilds and64
+restored continuation ticks; two processes must produce identical saves. The independent launcher checks
+each actual Recovery manifest, file, tick/sequence, full payload and SHA before normalizing only its
+random filename nonce. The mixed-city successor uses the existing235-command,65-body/58-channel plan and
+unchanged14 criteria, physical production/consumption, independent replay and Recovery comparisons. It
+does not prove owner reconstruction in a city already at58 lifetime channels. Historical
+`restoredSliceV1` remains **PARTIAL** with nine failed criteria and exact diagnosis/replay. The separate
+fresh Rule39 `freshV2` city earns all14 criteria through120000 ticks.
+
+The explicit Rule39/schema55 capacity policy, revision1, retains **eight** pending/closed journal
+entries, **82** paid body biographies, **58** lifetime channels and every per-kind quota; historical
+Rules1–38 retain their policies. Full-price/new-ID rebuilding requires remaining capacity. Eight closed
+Fields can fill the journal before their Farm closes: removal then atomically refuses `HistoryCapacity`.
+No slot reclamation, refund or limit increase occurs. Raw Mill ingredients must be processed before
+Drain; they have no reverse route. Pause/fire, road cuts or full/unsupported receivers can retain actual
+stock and cargo indefinitely with a refusal reason; cancellation cannot discard them.
+
+### Cold Alpha04 matrix and independent checks
+
+The current934-file freeze is `.local/agri-mac15/final-04/frozen-source.json`, SHA
+`53ec763a629c4b2801dabe51e0317e0d958b3d07178d025b7e3229de4129b7dd`. The complete cold Alpha04 matrix is
+**PASS**. All934 source bytes/modes, the toolchain, complete case selection and individual deadlines
+remain exact.
+
+| Alpha04 stage | Actual result |
+| --- | --- |
+| Debug registered cases | 458/458 PASS;0 skipped;2069.451s |
+| Release registered cases | 458/458 PASS;0 skipped;1666.898s |
+| ASan/UBSan registered cases | 458/458 PASS;0 skipped;11658.035s |
+| Historical-profile endurance | PASS:100,000 ticks and12 full JSON roundtrips in each configuration |
+| Render stress and session lifecycles | PASS:3000 frames in Debug/San,100 sessions;owned texture counters zero |
+| Read-only Original inputs and final source guards | PASS:9 used files unchanged;934 source paths/toolchain exact |
+| Complete matrix | PASS;17960.725s wall time |
+
+The report is `.local/agri-mac15/alpha-final-04.json`, SHA
+`7e434b1b3e6966c2dee0aeae35b94664dce0cc20932d171077220318fb24c339`; `final-04/verification.json` under
+the same private root has SHA `6f2e8fe0245bb4a72e3d3b5ccd2528fe738b2502f5b3d03e19916a3d46033c71`. The
+runner's `full_data` scope covers its configured file/adapter/render checks; it does not establish
+Original-gameplay parity.
+
+Recorded cold native arm64 command; choose fresh destination suffixes to rerun:
+
+```sh
+CMAKE_GENERATOR=Ninja \
+CMAKE_TOOLCHAIN_FILE="$PWD/.local/agri-mac15/native-validation.cmake" \
+python3 tools/alpha_check.py --system-sdl --jobs 8 \
+  --data .local/gog-extracted/app \
+  --build-dir .local/agri-mac15/alpha04-debug \
+  --release-build-dir .local/agri-mac15/alpha04-release \
+  --sanitize-build-dir .local/agri-mac15/alpha04-sanitize \
+  --report .local/agri-mac15/alpha-final-04.json
+```
+
+The isolated Ninja toolchain uses assertion-enabled `-g1 -O1` for Debug and sanitizer, normal Release
+`-O3 -DNDEBUG`, native arm64 dependencies/deployment and separate visual outputs. Its SHA is
+`cbc62d119e0aac1a6936b06b595cdc33ccdbe06d3b138fb1caedb5fa22b62392`; all cases and individual deadlines
+remain unchanged, with no build reuse.
+
+Matching independent **Debug, Release and ASan/UBSan each PASS74/74**, with complete portable equality
+to `docs/original-economy/core-parity.json`, SHA
+`6180a7a7cd093a21c65ce8be4098f99e348ee379ceb183c6645800cb5edcdbbf`; 46 parity /18 corrected /6
+unverified /4 unsupported classifications stay exact. `historical-debug-05` reproduces **246 artifacts
+/137 paid saves** for Rules24–35 and Rule36's **24,000 ticks /20 checkpoints /40 canonical and roundtrip
+files / 6 Recovery payloads**, with literal plan/trace/final equality. Only ordinary random Recovery
+filename metadata is normalized after payload verification. All source/library/baseline/Original-input
+guards are unchanged. The aggregate `.local/agri-mac15/final-04/independent-core-historical-agent.json`,
+SHA `5c096e465c5f8e31117ad75d7402403943316824f10e7dc7eb96017cae64f94c`, records actual commands,
+including historical `--execute`, and all report hashes.
+
+Prior01/02/03 failed or interrupted attempts retain actual reports/logs/guards privately under
+`.local/agri-mac15/`:01 stopped during compilation with unsuitable full-debug defaults;02 stopped before
+matrix tests at an omitted39 QA selector; 03 completed builds, then its Debug QA gate still expected
+Rule39/policy0 and was deliberately stopped after451 recorded results before the assertion fix. Only QA
+selectors/assertions changed; production, cases and deadlines did not. Earlier historical
+preflights/setup failures retain their own statuses. None is relabelled as a completed matrix PASS or as
+the current matching evidence.
+
+### Bounded native keyboard, Help and persistence smoke
+
+The actual macOS smoke is **PASS_BOUNDED_KEYBOARD_SMOKE**, using the retained
+`alpha02-release/openemperor`, SHA `0f500dc7974717afa6832c3ab7734cf84d9ab68c572cc49e076fb743263234a1`.
+Three isolated apps contain only our executable, launcher, plist and17 official compatibility JSONs;
+Original assets and earned source saves remain external and read-only. All126 input records report
+actual Cocoa/Metal with no stderr. Key9 opens Rule39 setup, Empty city on Cities/Chengdu.map shows
+schema55, the nine-page Help includes owner guidance, and native F5 saves normally.
+
+The earned loaded-Grower save at tick3343 reproduces its full source bytes, SHA
+`0524970e44f1a8037c1d05db14f8ad61c2fd07fab1494ee60743f4456d94d2fb`. A real period step/F5 earns3344, SHA
+`8c1fc79d679f07397970bbccfaf957967dfe323dbcc48e83ad20df71a8c9a488`; unsaved3345 then F9/F5 restores
+those full3344 bytes. Paused pan/zoom/Help leave that save exact. All three apps quit normally;
+screenshots were inspected. The native receipt is `native-01/session-01/native-observation.json`, SHA
+`ea34bd0cb1f841b3e63b6bce739f0dec7bf0dd9c1cb7acdb689ae9cc87321f91`, under `.local/agri-mac15/`. Post-QA
+preservation in `native-01/post-qa04-preservation.json`, SHA
+`81002083fa0f535479136d8939fad4a836ae3124544a86ebd7dc7d5b0ce064bd`, binds unchanged production, binary,
+bundles, inputs/outputs and prior Native06 evidence to final04 with the explicit single QA-assertion
+delta; it is no new native run or whole-matrix proof. The final seal
+`native-01/final-preservation.json`, SHA
+`e1c8b44458f563ace3c4f0bafaa6a3c077785b61688aaf035e69e35d593c75d4`, binds those guards to the completed
+Alpha04 PASS with that expected QA delta. It is no new GUI run or standard preparation whole-source
+PASS. Historical Rule38 Native06 keeps its own scope.
+
+Native owner pointer selection remains **NOT_VERIFIED**: observed SDL button positions were `[0,0]` and
+`[57.80078125,0]`, selected-building ID stayed0, and no native Drain/removal/rebuild occurred. This
+establishes no coordinate fix. Scripted SDL and World lifecycle tests remain separate. Human and
+distribution package acceptance remain **NOT_RUN**.
+
 ## Final Agriculture integration (AGRI-MAC14)
 
 ### Current Rule38 closure: automated and scoped native checks PASS

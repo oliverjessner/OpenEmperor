@@ -71,7 +71,7 @@ void print_usage(const char* executable) {
               << " [--multi-tile-preview [--footprint-policy isolated|edge-byte|edge-byte-4x4]]"
               << " --render-check --report-json\n";
     std::cerr << "       " << executable << " --data <directory> --sandbox <relative.map>"
-              << " [--sandbox-rules sandbox-logistics-v1|sandbox-production-v2|sandbox-household-v3|sandbox-settlement-v4|sandbox-industry-v5|sandbox-city-v6|sandbox-city-v7|sandbox-city-v8|sandbox-city-v9|sandbox-city-v10|sandbox-city-v11|sandbox-city-v12|sandbox-city-v13|sandbox-city-v14|sandbox-city-v15|sandbox-city-v16] [--sandbox-bridges|--sandbox-ramps|--authored-source-cell-ramps|--authored-land-trade|--original-fire-protection|--original-sustainable-economy|--original-market-logistics|--original-cardinal-water|--original-inspector-coordination|--original-deadline-fire-dispatch|--original-deadline-service-dispatch|--original-deadline-food-dispatch|--original-safe-demolition|--original-music-venues|--original-venue-house-service|--original-agriculture|--original-irrigation|--playable-agriculture|--playable-fishing|--playable-hunting|--multi-field-agriculture|--physical-food-growers|--seasonal-agriculture|--irrigation-productivity|--food-processing|--food-warehouses|--agriculture-reconfiguration|--irrigated-harvest|--quality-aware-food-dispatch] [--authored-terrain-sides]"
+              << " [--sandbox-rules sandbox-logistics-v1|sandbox-production-v2|sandbox-household-v3|sandbox-settlement-v4|sandbox-industry-v5|sandbox-city-v6|sandbox-city-v7|sandbox-city-v8|sandbox-city-v9|sandbox-city-v10|sandbox-city-v11|sandbox-city-v12|sandbox-city-v13|sandbox-city-v14|sandbox-city-v15|sandbox-city-v16] [--sandbox-bridges|--sandbox-ramps|--authored-source-cell-ramps|--authored-land-trade|--original-fire-protection|--original-sustainable-economy|--original-market-logistics|--original-cardinal-water|--original-inspector-coordination|--original-deadline-fire-dispatch|--original-deadline-service-dispatch|--original-deadline-food-dispatch|--original-safe-demolition|--original-music-venues|--original-venue-house-service|--original-agriculture|--original-irrigation|--playable-agriculture|--playable-fishing|--playable-hunting|--multi-field-agriculture|--physical-food-growers|--seasonal-agriculture|--irrigation-productivity|--food-processing|--food-warehouses|--agriculture-reconfiguration|--irrigated-harvest|--quality-aware-food-dispatch|--complete-agriculture-reconfiguration] [--authored-terrain-sides]"
               << " [--sandbox-demo] [--sandbox-visuals <walker-profile.json>]"
               << " [--building-visuals <building-profile.json>]"
               << " [--road-visuals <road-profile.json>]"
@@ -166,6 +166,7 @@ int main(int argc, char* argv[]) {
     bool agriculture_reconfiguration = false;
     bool irrigated_harvest = false;
     bool quality_aware_food_dispatch = false;
+    bool complete_agriculture_reconfiguration = false;
     bool authored_terrain_sides=false;
     bool sandbox_save_supplied = false;
     bool load_sandbox_supplied = false;
@@ -247,6 +248,8 @@ int main(int argc, char* argv[]) {
             agriculture_reconfiguration=true;
         } else if (argument == "--irrigated-harvest" && !irrigated_harvest) {
             irrigated_harvest=true;
+        } else if (argument == "--complete-agriculture-reconfiguration" && !complete_agriculture_reconfiguration) {
+            complete_agriculture_reconfiguration=true;
         } else if (argument == "--quality-aware-food-dispatch" && !quality_aware_food_dispatch) {
             quality_aware_food_dispatch=true;
         } else if (argument == "--food-warehouses" && !food_warehouses) {
@@ -501,7 +504,7 @@ int main(int argc, char* argv[]) {
             sandbox_save_supplied || load_sandbox_supplied || sandbox_bridges || sandbox_ramps || source_cell_ramps ||
             sandbox_visuals_supplied || building_visuals_supplied || road_visuals_supplied ||
             great_wall_supplied || authored_terrain_sides || app_root_supplied)) ||
-        ((original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses || agriculture_reconfiguration || irrigated_harvest || quality_aware_food_dispatch) &&
+        ((original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses || agriculture_reconfiguration || irrigated_harvest || quality_aware_food_dispatch || complete_agriculture_reconfiguration) &&
             (!data_supplied || !sandbox_supplied || !sandbox_rules_supplied ||
             sandbox_rules!=openemperor::simulation::RulesProfile::CityV16 || sandbox_demo ||
             sandbox_check || sandbox_resume_check || sandbox_routing_check || sandbox_original_economy_check ||
@@ -517,6 +520,7 @@ int main(int argc, char* argv[]) {
         (original_venue_house_service && (original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues)) ||
         (original_agriculture && (original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service)) ||
         (original_irrigation && (original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture)) ||
+        (complete_agriculture_reconfiguration && (original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses || agriculture_reconfiguration || irrigated_harvest || quality_aware_food_dispatch)) ||
         (quality_aware_food_dispatch && (original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses || agriculture_reconfiguration || irrigated_harvest)) ||
         (irrigated_harvest && (original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses || agriculture_reconfiguration)) ||
         (agriculture_reconfiguration && (original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water || original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch || original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses)) ||
@@ -534,7 +538,7 @@ int main(int argc, char* argv[]) {
             sandbox_rules!=openemperor::simulation::RulesProfile::CityV16 || sandbox_bridges || sandbox_ramps || source_cell_ramps ||
             original_fire_protection || original_sustainable_economy || original_market_logistics || original_cardinal_water ||
             original_inspector_coordination || original_deadline_fire_dispatch || original_deadline_service_dispatch ||
-            original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses || agriculture_reconfiguration || irrigated_harvest || quality_aware_food_dispatch || authored_terrain_sides || sandbox_demo ||
+            original_deadline_food_dispatch || original_safe_demolition || original_music_venues || original_venue_house_service || original_agriculture || original_irrigation || playable_agriculture || playable_fishing || playable_hunting || multi_field_agriculture || physical_food_growers || seasonal_agriculture || irrigation_productivity || food_processing || food_warehouses || agriculture_reconfiguration || irrigated_harvest || quality_aware_food_dispatch || complete_agriculture_reconfiguration || authored_terrain_sides || sandbox_demo ||
             sandbox_check || sandbox_resume_check || sandbox_routing_check || sandbox_original_economy_check || load_sandbox_supplied)) ||
         (source_cell_ramps && (!data_supplied || !sandbox_supplied || !sandbox_rules_supplied ||
             sandbox_rules!=openemperor::simulation::RulesProfile::CityV16 || sandbox_bridges || sandbox_ramps ||
@@ -677,6 +681,7 @@ int main(int argc, char* argv[]) {
             const auto active_rule_version=initial ? initial->world.rule_version:
                 authored_land_trade ? openemperor::simulation::kAuthoredLandTradeRuleVersion:
                 source_cell_ramps ? openemperor::simulation::kAuthoredSourceCellRampRuleVersion:
+                complete_agriculture_reconfiguration ? openemperor::simulation::kCompleteAgricultureReconfigurationRuleVersion:
                 quality_aware_food_dispatch ? openemperor::simulation::kQualityAwareFoodDispatchRuleVersion:
                 irrigated_harvest ? openemperor::simulation::kIrrigatedHarvestRuleVersion:
                 agriculture_reconfiguration ? openemperor::simulation::kAgricultureReconfigurationRuleVersion:
@@ -710,6 +715,8 @@ int main(int argc, char* argv[]) {
                     openemperor::simulation::original_cardinal_terrain_enabled(sandbox_rules,active_rule_version));
             if (active_rule_version==openemperor::simulation::kAuthoredLandTradeRuleVersion)
                 sandbox_view=openemperor::SandboxView::create_authored_land_trade(std::move(session));
+            else if (openemperor::simulation::complete_agriculture_reconfiguration_enabled(sandbox_rules,active_rule_version))
+                sandbox_view=openemperor::SandboxView::create_complete_agriculture_reconfiguration(std::move(session),std::nullopt,!initial);
             else if (openemperor::simulation::quality_aware_food_dispatch_enabled(sandbox_rules,active_rule_version))
                 sandbox_view=openemperor::SandboxView::create_quality_aware_food_dispatch(std::move(session),std::nullopt,!initial);
             else if (openemperor::simulation::irrigated_harvest_enabled(sandbox_rules,active_rule_version))

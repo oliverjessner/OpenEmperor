@@ -161,7 +161,7 @@ void validate_industry(const OriginalIndustryState& state,const Buildings& build
         owners+=auxiliary_owner(b.kind);smelters+=b.kind==Object::OriginalBronzeSmelter39;
         if (original_industry_source(b.kind) || original_industry_plant(b.kind)) {
             const auto* entry=agriculture_reconfiguration_entry(reconfiguration,b.id);
-            const bool retired=entry&&entry->removed_tick&&!b.placed&&original_industry_plant(b.kind);
+            const bool retired=entry&&entry->removed_tick&&!b.placed&&(original_industry_plant(b.kind)||plant_for(b.kind)!=Object::Empty);
             if(retired&&(*entry->removed_tick>tick||*entry->removed_tick<b.placed_tick))invalid("Retired industry plant has impossible paid chronology");
             bounded_body(b,width,height,retired);
         }
@@ -191,7 +191,9 @@ void validate_industry(const OriginalIndustryState& state,const Buildings& build
                 invalid("industry plant must uniquely adjoin its paid matching orchard");
             assigned[linked++]=p.id;start=p.placed_tick;
         } else if (plant_for(b.kind)!=Object::Empty && (s.completed || s.progress)) invalid("orchard has no purchased plant origin");
-        const auto age=tick-start;
+        const auto through=agriculture_retirement_tick(reconfiguration,b.id,tick);
+        if(through>tick||through<start)invalid("Industry source work leaves its retained paid lifetime");
+        const auto age=through-start;
         if (!physical && (s.completed>age/80 || (s.completed==age/80 && static_cast<std::uint64_t>(s.progress)>age%80)))
             invalid("industry completed output exceeds productive paid age");
         for (std::size_t g=0;g<original::goods_count;++g)
@@ -277,6 +279,9 @@ void validate_industry(const OriginalIndustryState& state,const Buildings& build
         if ((i && !(state.auxiliary[i-1].building_id<stock.building_id)) || !auxiliary_owner(b.kind)) invalid("auxiliary owner identity invalid");
         for (std::size_t g=0;g<original_aux_material_count;++g) {
             const auto material=static_cast<OriginalAuxMaterial>(g);
+            if(!b.placed&&agriculture_closed(reconfiguration,b.id)&&
+               (stock.amounts[g]||incoming(state,b.id,material)||return_room(state,b.id,material)))
+                invalid("Retired auxiliary owner retains actual stock, incoming or return cargo");
             if (stock.amounts[g]<0 || stock.amounts[g]>capacity(b.kind,material) ||
                 std::int64_t(stock.amounts[g])+incoming(state,b.id,material)+return_room(state,b.id,material)>capacity(b.kind,material))
                 invalid("auxiliary inventory/incoming/return room exceed physical compartment");
@@ -314,6 +319,11 @@ void validate_industry(const OriginalIndustryState& state,const Buildings& build
             (actor->role==CourierRole::OriginalAuxToWarehouse ? output(source.kind)!=trip.material || target.kind!=Object::Warehouse:
                 actor->role!=CourierRole::OriginalAuxSupplier || source.kind!=Object::Warehouse || !input(target.kind,trip.material)))
             invalid("auxiliary latest trip is not its actual fixed-domain loaded actor");
+        const auto source_through=agriculture_retirement_tick(reconfiguration,source.id,tick);
+        const auto target_through=agriculture_retirement_tick(reconfiguration,target.id,tick);
+        if(source_through>tick||target_through>tick||trip.dispatched_tick>source_through||trip.dispatched_tick>target_through||
+           ((!source.placed||!target.placed)&&actor->phase!=CourierPhase::IdleAtWorkshop))
+            invalid("Auxiliary trip extends beyond a retired owner's terminal physical lifetime");
         const auto amount=remaining(trip);
         if (trip.phase==OriginalGoodsTransferPhase::Loaded) {
             if (trip.delivered || trip.returned || trip.arrival_tick || actor->phase!=CourierPhase::ToWarehouse)
@@ -330,11 +340,11 @@ void validate_industry(const OriginalIndustryState& state,const Buildings& build
                 invalid("auxiliary returned trip does not conserve its full load");
         } else invalid("auxiliary intermediate reservation/partial delivery is unsupported");
         if (trip.arrival_tick) {
-            if (*trip.arrival_tick<=trip.dispatched_tick || *trip.arrival_tick>tick ||
+            if (*trip.arrival_tick<=trip.dispatched_tick || *trip.arrival_tick>source_through || *trip.arrival_tick>target_through ||
                 *trip.arrival_tick-trip.dispatched_tick<travel(source,target)-1)
                 invalid("auxiliary arrival predates physical paid trip");
             const auto required=actor->phase==CourierPhase::IdleAtWorkshop ? travel(target,source):moved(target,*actor);
-            if (tick-*trip.arrival_tick<required) invalid("auxiliary return predates physical arrival");
+            if (source_through-*trip.arrival_tick<required) invalid("auxiliary return predates physical arrival or its owner retirement");
         }
         if (account(state.auxiliary,source.id).departed[g]<static_cast<std::uint64_t>(trip.loaded) ||
             account(state.auxiliary,target.id).received[g]<static_cast<std::uint64_t>(trip.delivered) ||
@@ -486,6 +496,7 @@ int World::original_auxiliary_cargo(CourierId id) const {
     (void)courier(id);const auto* trip=trip_for(original_production_->industry.aux_trips,id);return trip ? remaining(*trip):0;
 }
 CourierDispatchDecision World::original_auxiliary_dispatch_status(const CourierState& c) const {
+    if(complete_agriculture_reconfiguration_enabled()&&!building(c.owner).placed)return {CourierDispatchStatus::Disabled,{}};
     const auto& state=original_production_->industry;const auto& stock=account(state.auxiliary,c.owner);
     const auto* previous=trip_for(state.aux_trips,c.id);
     if (previous && previous->transfer.sequence==UINT64_MAX) return {CourierDispatchStatus::NoStock,{}};
@@ -505,6 +516,7 @@ CourierDispatchDecision World::original_auxiliary_dispatch_status(const CourierS
         for (std::size_t i=0;i<count;++i) if (c.last_dispatched_target==targets[i]->id) start=(i+1)%count;
         for (std::size_t i=0;i<count;++i) {
             const auto& target=*targets[(start+i)%count];
+            if(complete_agriculture_reconfiguration_enabled()&&(!target.placed||agriculture_draining(target.id)))continue;
             if (headroom(state,target.id,target.kind,material)<=0) continue;
             room=true;
             const auto at=std::lower_bound(c.dynamic_target_routes.begin(),c.dynamic_target_routes.end(),target.id,
@@ -549,10 +561,16 @@ void World::arrive_original_auxiliary(CourierState& c) {
     if (!trip) throw std::logic_error("auxiliary arrival lost latest actual trip");
     if (c.phase==CourierPhase::ToWarehouse) {
         const auto amount=remaining(*trip);const auto g=column(trip->material);auto& target=account(candidate.auxiliary,trip->target);
-        // Reserved physical inputs remain receivable while their recipe or
-        // Academy is paused/burning; actual production and new tours stay gated.
-        target.amounts[g]+=amount;add(target.received[g],static_cast<std::uint64_t>(amount));
-        trip->delivered=amount;trip->arrival_tick=ticks_;trip->phase=OriginalGoodsTransferPhase::Completed;
+        // Paused/burning recipients keep their historical receiving semantics.
+        // A Rule39 drain instead returns the still-physical load through the
+        // existing movement channel; it never credits a retiring recipient.
+        if(complete_agriculture_reconfiguration_enabled()&&
+           (!building(trip->target).placed||agriculture_draining(trip->target))) {
+            trip->phase=OriginalGoodsTransferPhase::Returning;
+        } else {
+            target.amounts[g]+=amount;add(target.received[g],static_cast<std::uint64_t>(amount));
+            trip->delivered=amount;trip->arrival_tick=ticks_;trip->phase=OriginalGoodsTransferPhase::Completed;
+        }
         original_production_->industry=std::move(candidate);c.phase=CourierPhase::Returning;
         if (valid_return_path(c)) {std::reverse(c.path.begin(),c.path.end());c.path_vertex=0;}
         else {c.path={c.path.back()};c.path_vertex=0;c.route_pending=true;c.route_checked_revision.reset();reroute_v2(c);}
@@ -615,7 +633,7 @@ void World::update_original_industry() {
     for (std::size_t i=0;i<original_production_->industry.sources.size();++i) {
         auto& live=original_production_->industry.sources[i];const auto& source_body=building(live.building_id);
         if(original_plantations_enabled() && plant_for(source_body.kind)!=Object::Empty) continue;
-        if (!source_body.operating_enabled || building_on_fire(source_body.id) || !building_staffed_for_tick(source_body.id) ||
+        if (!source_body.placed || !source_body.operating_enabled || building_on_fire(source_body.id) || !building_staffed_for_tick(source_body.id) ||
             building_entrances(source_body.id).empty() || (plant_for(source_body.kind)!=Object::Empty && !live.plant_id)) continue;
         const auto aux=output(source_body.kind);const auto good=original_industry_goods::output(source_body.kind);
         const bool room=aux ? headroom(original_production_->industry,source_body.id,source_body.kind,*aux)>0:

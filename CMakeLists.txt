@@ -823,6 +823,13 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-quality-aware-food-dispatch-view-tests)
     add_test(NAME quality-aware-food-dispatch-view COMMAND openemperor-quality-aware-food-dispatch-view-tests)
     set_tests_properties(quality-aware-food-dispatch-view PROPERTIES TIMEOUT 600)
+    add_executable(openemperor-complete-agriculture-reconfiguration-view-tests
+        tests/CompleteAgricultureReconfigurationViewTests.cpp ${original_menu_test_sources})
+    target_link_libraries(openemperor-complete-agriculture-reconfiguration-view-tests PRIVATE
+        openemperor-recovery SDL3::SDL3 openemperor-version Threads::Threads ZLIB::ZLIB OpenSSL::Crypto)
+    openemperor_enable_warnings(openemperor-complete-agriculture-reconfiguration-view-tests)
+    add_test(NAME complete-agriculture-reconfiguration-view COMMAND openemperor-complete-agriculture-reconfiguration-view-tests)
+    set_tests_properties(complete-agriculture-reconfiguration-view PROPERTIES TIMEOUT 600)
     add_executable(openemperor-food-warehouses-presentation-tests
         tests/FoodProcessingPresentationTests.cpp ${original_menu_test_sources})
     target_compile_definitions(openemperor-food-warehouses-presentation-tests PRIVATE OPENEMPEROR_FOOD_WAREHOUSES_ACCEPTANCE=1)
@@ -1468,6 +1475,18 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-food-processing-save-tests)
     add_test(NAME food-processing-save COMMAND openemperor-food-processing-save-tests)
     set_tests_properties(food-processing-save PROPERTIES TIMEOUT 600)
+    foreach(complete_reconfiguration_layer world save)
+        if(complete_reconfiguration_layer STREQUAL "world")
+            set(complete_reconfiguration_test tests/CompleteAgricultureReconfigurationWorldTests.cpp)
+        else()
+            set(complete_reconfiguration_test tests/CompleteAgricultureReconfigurationSaveTests.cpp)
+        endif()
+        add_executable(openemperor-complete-agriculture-reconfiguration-${complete_reconfiguration_layer}-tests ${complete_reconfiguration_test})
+        target_link_libraries(openemperor-complete-agriculture-reconfiguration-${complete_reconfiguration_layer}-tests PRIVATE openemperor-recovery ZLIB::ZLIB)
+        openemperor_enable_warnings(openemperor-complete-agriculture-reconfiguration-${complete_reconfiguration_layer}-tests)
+        add_test(NAME complete-agriculture-reconfiguration-${complete_reconfiguration_layer} COMMAND openemperor-complete-agriculture-reconfiguration-${complete_reconfiguration_layer}-tests)
+        set_tests_properties(complete-agriculture-reconfiguration-${complete_reconfiguration_layer} PROPERTIES TIMEOUT 600)
+    endforeach()
     foreach(reconfiguration_layer world edge save)
         if(reconfiguration_layer STREQUAL "world")
             set(reconfiguration_test tests/AgricultureReconfigurationWorldTests.cpp)
@@ -1733,6 +1752,9 @@ if(BUILD_TESTING)
         add_test(NAME quality-aware-food-dispatch-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_quality_aware_food_dispatch_cli.py --executable $<TARGET_FILE:openemperor>)
         set_tests_properties(quality-aware-food-dispatch-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME complete-agriculture-reconfiguration-cli COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_complete_agriculture_reconfiguration_cli.py --executable $<TARGET_FILE:openemperor>)
+        set_tests_properties(complete-agriculture-reconfiguration-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-reconfiguration-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/AgricultureReconfigurationCliTests.py $<TARGET_FILE:openemperor>)
         set_tests_properties(agriculture-reconfiguration-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
@@ -2460,6 +2482,11 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-food-processing-acceptance)
     add_test(NAME food-processing-acceptance-cli COMMAND openemperor-food-processing-acceptance --help)
     set_tests_properties(food-processing-acceptance-cli PROPERTIES TIMEOUT 30)
+    add_executable(openemperor-complete-agriculture-reconfiguration-acceptance tools/CompleteAgricultureReconfigurationAcceptance.cpp)
+    target_link_libraries(openemperor-complete-agriculture-reconfiguration-acceptance PRIVATE openemperor-original-longplay-view-support openemperor-recovery)
+    openemperor_enable_warnings(openemperor-complete-agriculture-reconfiguration-acceptance)
+    add_test(NAME complete-agriculture-reconfiguration-acceptance-cli COMMAND openemperor-complete-agriculture-reconfiguration-acceptance --help)
+    set_tests_properties(complete-agriculture-reconfiguration-acceptance-cli PROPERTIES TIMEOUT 30)
     add_executable(openemperor-agriculture-reconfiguration-acceptance tools/AgricultureReconfigurationAcceptance.cpp)
     target_link_libraries(openemperor-agriculture-reconfiguration-acceptance PRIVATE openemperor-original-longplay-view-support openemperor-recovery)
     openemperor_enable_warnings(openemperor-agriculture-reconfiguration-acceptance)
@@ -2639,6 +2666,19 @@ if(BUILD_TESTING)
         # Two paid creator children and the unchanged three100k observer
         # continuations retain their own600/1800s limits, with audit headroom.
         set_tests_properties(agriculture-paid-complete-city-real PROPERTIES TIMEOUT 6720 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME complete-agriculture-reconfiguration-owners-real COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_complete_agriculture_reconfiguration_replay.py
+            --executable $<TARGET_FILE:openemperor-complete-agriculture-reconfiguration-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
+        set_tests_properties(complete-agriculture-reconfiguration-owners-real PROPERTIES TIMEOUT 1260 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME agriculture-paid-complete-reconfiguration-city-real COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_paid_complete_city.py
+            --creator-executable $<TARGET_FILE:openemperor-paid-complete-city-creator>
+            --observer-executable $<TARGET_FILE:openemperor-agriculture-integration-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}" --seed-ticks 20000 --complete-agriculture-reconfiguration)
+        set_tests_properties(agriculture-paid-complete-reconfiguration-city-real PROPERTIES TIMEOUT 6720 RUN_SERIAL TRUE
             SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME original-food-warehouses-real COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_food_warehouses_replay.py

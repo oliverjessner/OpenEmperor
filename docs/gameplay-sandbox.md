@@ -490,3 +490,24 @@ For visual inspection, `Z` cycles the sandbox camera through 1×, 2× and 4× ar
 The first alpha froze the authored `sandbox-industry-v5` scope: two Clay sources, two Pottery works, one warehouse, four households, five couriers, roads with live rerouting/removal, and OpenEmperor schema-5 save/load. City-v6 layers its schema-6 economy rules over that stable simulation without changing Industry-v5. City-v7 adds only its schema-7 Food and House-development rules without changing City-v6. Neither profile claims compatibility with Emperor's simulation or savegames.
 
 The long acceptance test uses ordinary commands and the production `World::tick()` path for 100,000 ticks. Two independently constructed Worlds receive the same fixed command schedule, including road removals and replacements, and are compared throughout. Checkpoints cover direct snapshots, immediate `World::restore`, real JSON serialization, exact pre-tick equality, deterministic save bytes, and continued execution. Existing conservation and navigation validation is supplemented in the driver with bounded stock, reservations, IDs, courier roles, paths, positions, phases, and target checks. See [automated checks](testing.md#build-and-automated-checks).
+
+### Complete Agriculture owner reconfiguration (Rule39)
+
+Select regular **9 Complete reconfiguration** or
+`--complete-agriculture-reconfiguration` for explicit Rule39/policy3/schema55,
+marker `authored-complete-agriculture-reconfiguration-v1`, revision1. It inherits
+Rule38 and adds empty/settled owner retirement through the existing paid Drain
+and Demolish commands. Fields/plants must drain and close before their Farm/shed;
+boats, Hunters, cargo, recipes, incoming reservations and stock must physically
+settle. Mill raw ingredients require ordinary processing before Drain because
+there is no existing raw evacuation route. There are no refunds or stock resets.
+
+Closed owners retain their typed histories and idle channels. Rebuilding pays
+the normal source-model price and uses a new ID; the eight-row journal and all
+82-body/58-channel/per-kind lifetime budgets remain bounded. A full-budget city
+cannot recover those lifetime slots by demolition. Schema55 requires the exact
+new and inherited markers, source identities, closed footprint/receipt/fire/upkeep
+history and its own save/Recovery generation. Rules1–38/schemas1–54 and defaults
+remain exact without migration or cross-generation overwrite. See the
+[complete contract](original-economy/agriculture.md#complete-agriculture-reconfiguration-agri-mac15)
+and [validation evidence](testing.md).

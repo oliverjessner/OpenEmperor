@@ -4,13 +4,13 @@ All human checks below are **NOT_RUN**. Mark each **PASS / FAIL / NOT_RUN**
 only after you perform it. Automated World tests, scripted SDL and native Metal
 captures have separate results in the [technical acceptance](docs/testing.md).
 
-The final automated matrix passes 451/451 tests in each of Debug, Release and
+The retained Rule38 automated matrix passes 451/451 tests in each of Debug, Release and
 ASan/UBSan, independent 74-case core comparisons and historical persistence.
 The real paid Rule38 city passes all 14 whole-city gates through 120000 ticks,
 including ten complete post-maturity years. Native Metal/Cocoa keyboard and
 full-byte F5/F9 checks pass. The resource-complete native probe also passes
 with qualified Original graphics at 1×/2×/4× and unchanged input guards.
-Automated mouse selection remains **NOT_VERIFIED** after the desktop
+That Rule38 automated mouse selection remains **NOT_VERIFIED** after the desktop
 tool returned `noWindowsAvailable`. These results do not complete any human row.
 House retention uses actual source-row needs; uninterrupted Elite17 is not required.
 
@@ -143,3 +143,33 @@ Exact steps to reproduce:
 Private save/Recovery path and screenshot:
 Human observation or automation; raw events if available:
 ```
+
+## Optional Rule39 owner reconfiguration
+
+This is a separate explicit successor; the Rule38 instructions and their old
+owner refusals above stay exact. Choose regular **9 Complete reconfiguration**
+or `--complete-agriculture-reconfiguration` and verify rule39/schema55 before
+using owner Drain/Demolish. The complete cold Alpha03 matrix is still **RUNNING**;
+its final result must be recorded separately from the existing Rule38 matrix.
+
+The bounded Rule39 native smoke observes actual Cocoa/Metal menu9, an empty
+Chengdu start, the owner Help guidance and exact loaded-cargo F5/F9. Its selected
+Alpha02 Release binary has unchanged production source for the Alpha03 candidate.
+Native pointer selection remains **NOT_VERIFIED**: visible cursor motion reached
+the requested owner locations, while SDL button events arrived at `[0,0]` and
+`[57.80078125,0]` with no selected building. No native owner Drain, removal or
+rebuild was performed. That smoke does not complete any user observation below;
+see the [exact evidence scope](docs/testing.md#scoped-rule39-native-keyboard-help-and-persistence-smoke).
+
+For your own owner test, select a genuinely empty owner first, cancel its
+confirmation once, then remove and rebuild at the normal price with a new ID.
+For a productive owner, use the inspector's actual child/cargo/recipe/stock
+reason, drain each child first where applicable, and wait for physical settlement.
+Verify F5/F9 before Drain, during a real return and after removal/rebuild. Record
+any stuck route or incompatible remaining stock as observed; do not discard it.
+
+The eight-row journal includes children and owners, and removal retains all
+lifetime body/channel quotas. Use a session with remaining journal and
+construction capacity. A full58-channel city cannot reclaim those lifetime
+channels by demolition. Mill raw ingredients require ordinary processing before
+Drain. All user observations in this section remain **NOT_RUN** until performed.

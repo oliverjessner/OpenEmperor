@@ -54,7 +54,7 @@ void validate_physical_state(const PhysicalFoodGrowersState& state,const Food& f
         // Harvest work, its five waiting ticks and completed physical trips
         // share one source timeline. The first return microstep may coincide
         // with the last work tick, hence nine additional ticks per retirement.
-        const auto age=tick-farm.placed_tick;
+        const auto age=agriculture_retirement_tick(reconfiguration,farm.id,tick)-farm.placed_tick;
         if(earned_work>age||harvested>(age-earned_work)/physical_food_grower_wait_ticks||
            source.retired>(age-earned_work-harvested*physical_food_grower_wait_ticks)/9)
             invalid("Physical Grower work/wait/return histories exceed source lifetime");
@@ -225,7 +225,7 @@ bool World::physical_food_grower_stationary(const CourierState& c)const{
 CourierDispatchDecision World::physical_food_grower_dispatch_status(const CourierState& c)const{
     if(!physical_food_growers_enabled()||!c.enabled)return {CourierDispatchStatus::Disabled,{}};
     if(c.phase!=CourierPhase::IdleAtWorkshop)return {c.route_pending?CourierDispatchStatus::NoRoad:CourierDispatchStatus::AlreadyMoving,c.target};
-    const auto& source=building(c.owner);if(!source.operating_enabled)return {CourierDispatchStatus::OperationPaused,{}};
+    const auto& source=building(c.owner);if(!source.placed||!source.operating_enabled)return {CourierDispatchStatus::OperationPaused,{}};
     if(building_on_fire(source.id))return {CourierDispatchStatus::OnFire,{}};
     if(!building_staffed_for_tick(source.id))return {CourierDispatchStatus::Unstaffed,{}};
     if(c.cached_revision!=road_revision_||building_entrances(source.id).empty())return {CourierDispatchStatus::NoRoad,{}};
@@ -235,7 +235,7 @@ CourierDispatchDecision World::physical_food_grower_dispatch_status(const Courie
     bool eligible=false;
     for(int pass=0;pass<2;++pass)for(const auto& f:agriculture_fields()){
         if(f.farm_id!=source.id||!building(f.field_id).placed||!building(f.field_id).operating_enabled||building_on_fire(f.field_id)||
-           (agriculture_draining(f.field_id)&&agriculture_field_progress(f.field_id)==0)||
+           ((agriculture_draining(f.field_id)||agriculture_draining(source.id))&&agriculture_field_progress(f.field_id)==0)||
            (c.last_dispatched_target&&(pass==0?f.field_id<=*c.last_dispatched_target:f.field_id>*c.last_dispatched_target))||(!c.last_dispatched_target&&pass==1))continue;
         if(seasonal_agriculture_enabled()){
             const auto& cycle=row(seasonal_agriculture_->fields,f.field_id,field_key);
@@ -297,7 +297,7 @@ void World::advance_physical_food_growers(){
         if(t.phase==PhysicalFoodGrowerPhase::Returning)continue;
         const auto& farm=building(source.farm_id);const auto& field=building(t.field_id);
         const bool eligible=farm.placed&&field.placed&&
-            (!agriculture_draining(field.id)||agriculture_field_progress(field.id)!=0)&&farm.operating_enabled&&!building_on_fire(farm.id)&&building_staffed_for_tick(farm.id)&&!building_entrances(farm.id).empty()&&field.operating_enabled&&!building_on_fire(field.id);
+            (!(agriculture_draining(field.id)||agriculture_draining(farm.id))||agriculture_field_progress(field.id)!=0)&&farm.operating_enabled&&!building_on_fire(farm.id)&&building_staffed_for_tick(farm.id)&&!building_entrances(farm.id).empty()&&field.operating_enabled&&!building_on_fire(field.id);
         bool crop_eligible=true;
         if(seasonal_agriculture_enabled()){
             const auto& cycle=row(seasonal_agriculture_->fields,t.field_id,field_key);

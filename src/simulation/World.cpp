@@ -312,6 +312,12 @@ bool courier_can_target(CourierRole role,const BuildingState& target) {
 
 bool courier_can_target(CourierRole role,const BuildingState& target,
                         RulesProfile profile,std::uint32_t rule_version) {
+    if(!target.placed && complete_agriculture_reconfiguration_enabled(profile,rule_version)) {
+        // Only retained cursor/type checks use this path. Dispatch and cached
+        // routes still require a live paid recipient; closure validates no trip.
+        auto historical=target;historical.placed=true;
+        return courier_can_target(role,historical,profile,rule_version);
+    }
     if(!target.placed && agriculture_reconfiguration_enabled(profile,rule_version)) {
         if(role==CourierRole::OriginalFoodGrower) return target.kind==Object::OriginalWheatField || target.kind==Object::OriginalMilletField || target.kind==Object::OriginalRiceField || target.kind==Object::OriginalCabbageField || target.kind==Object::OriginalSoybeanField;
         if(role==CourierRole::OriginalPlantationGrower) return original_industry_plant(target.kind);
@@ -567,6 +573,8 @@ const ProfileRules& profile_rules(RulesProfile profile,std::uint32_t version) {
     static constexpr ProfileRules city_v16_v26{26,32,64,32,5,800};
     static constexpr ProfileRules city_v16_v27{27,32,64,32,5,800};
     static constexpr ProfileRules city_v16_v28{28,32,64,32,5,800};
+    static constexpr ProfileRules city_v16_v39{39,32,64,32,5,800};
+    if (complete_agriculture_reconfiguration_enabled(profile,version)) return city_v16_v39;
     static constexpr ProfileRules city_v16_v38{38,32,64,32,5,800};
     if (quality_aware_food_dispatch_enabled(profile,version)) return city_v16_v38;
     static constexpr ProfileRules city_v16_v37{37,32,64,32,5,800};
@@ -1575,6 +1583,8 @@ CommandResult World::validate_impl(Command command,bool check_irrigation_crossin
         const auto row=food_processing_ ? std::find_if(food_processing_->mills.begin(),food_processing_->mills.end(),[&](const auto& m){return m.mill_id==command.building_id;}):std::vector<MillProcessing>::const_iterator{};
         if(!food_processing_enabled() || !food_processing_ || row==food_processing_->mills.end() || command.recipe_grade<1 || command.recipe_grade>4)
             return {false,false,"Recipe requires a paid Rule34 Mill and grade1–4",command_sequence_,ticks_};
+        if(complete_agriculture_reconfiguration_enabled()&&!building(command.building_id).placed)
+            return {false,false,"Retired Mill settings are closed; construct a new paid Mill",command_sequence_,ticks_};
         if(command_sequence_==UINT64_MAX)return {false,false,"Command counter exhausted",command_sequence_,ticks_};
         return {true,row->requested_grade!=command.recipe_grade,"Mill recipe selection",command_sequence_,ticks_};
     }
@@ -1829,8 +1839,8 @@ CommandResult World::validate_impl(Command command,bool check_irrigation_crossin
         result.reason="Warehouse already exists"; return result;
     }
     if (command.type==CommandType::PlaceWarehouse && scalable(profile_) &&
-        std::count_if(buildings_.begin(),buildings_.end(),[](const BuildingState& b) {
-            return b.placed && b.kind==Object::Warehouse;
+        std::count_if(buildings_.begin(),buildings_.end(),[&](const BuildingState& b) {
+            return (b.placed||simulation::complete_agriculture_reconfiguration_enabled(profile_,rule_version_)) && b.kind==Object::Warehouse;
         })>=static_cast<std::ptrdiff_t>(Rules::city_v10_warehouse_limit)) {
         result.reason="Warehouse limit reached"; return result;
     }
@@ -5738,7 +5748,7 @@ World World::restore_impl(const WorldSnapshot& s,std::vector<std::uint8_t> mask,
                 const auto q=std::find_if(s.fishing->quays.begin(),s.fishing->quays.end(),[&](const auto& row){return row.quay_id==b.id;});
                 if(q==s.fishing->quays.end()) fail("Saved Quay lost orientation");
                 const auto shape=original::fishing_quay_geometry(b.cell,q->orientation);
-                put(shape.dock,b.kind,b.id);
+                put(shape.dock,b.kind,b.id,b.placed);
             }
             w.buildings_.push_back({b.id,b.kind,b.cell,b.placed,b.input_clay,b.output,
                 b.pottery_stock,b.reserved_incoming,b.progress,b.active_recipe_clay,

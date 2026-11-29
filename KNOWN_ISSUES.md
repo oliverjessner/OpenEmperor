@@ -47,13 +47,28 @@ complete original-game compatibility.
   overlays. Earlier modes retain their historical visuals. See the
   [provenance matrix](docs/building-visual-profile.md#rule36-agriculture-state-presentation-agri-mac12).
 
-- **Agriculture reconfiguration is bounded.** Explicit Rule36/schema52 supports
-  Food-field, plantation-plant and Pump retirement after real drainage. It keeps
-  eight pending/closed entries and all lifetime purchase budgets. Farmhouses,
-  sheds, Quays, Tents, Mills, FoodShops and Warehouses remain refused, including
-  empty owners; their stock/channel/source closure is not implemented. Existing
-  Road/Ditch removal remains separate. No refund, cargo cancellation or automatic
-  removal is provided. See the [matrix](docs/original-economy/agriculture.md#safe-agriculture-reconfiguration-agri-mac11).
+- **Historical Agriculture reconfiguration keeps its owner refusals.** Explicit
+  Rule36/schema52 and its Rule37/38 successors support only Food-field,
+  plantation-plant and Pump retirement. Farmhouses, sheds, Quays, Tents, Mills,
+  FoodShops and Warehouses remain refused in those generations, even if empty.
+  The separate Rule39/schema55 selection adds settled-owner closure; historical
+  saves never migrate. See the
+  [historical matrix](docs/original-economy/agriculture.md#safe-agriculture-reconfiguration-agri-mac11).
+
+- **Complete owner reconfiguration retains finite lifetime capacity.** Rule39
+  keeps eight total pending/closed journal entries, 82 body purchases, 58 channels
+  and inherited per-kind quotas. A retired owner and its idle channels remain in
+  those lifetime budgets; rebuilding pays full price and receives new identities.
+  A stocked Mill cannot enter Drain until uncommitted raw ingredients are
+  processed because its raw stock has no physical outbound path. Other stock,
+  active children, cargo, deliveries, recipes, fire and broken routes must settle
+  through existing World mechanisms before final removal. FoodShop-to-Market
+  rows remain immutable; a new paid Shop may use that Market only after the
+  prior Shop is physically closed. No cancellation, stock discard,
+  refund, automatic removal or expanded capacity policy is provided. Rule39
+  validation and native acceptance are tracked separately from the completed
+  Rule38 evidence. See the
+  [owner contract](docs/original-economy/agriculture.md#complete-agriculture-reconfiguration-agri-mac15).
 
 - **Further production chains remain research-only.** The existing Wheat/Millet,
   Hemp, Clay/Ceramics, Tea, Silk, Bronzeware, Lacquerware and Paper paths include
@@ -102,7 +117,8 @@ complete original-game compatibility.
   extends the sole Food account with paid Warehouse owners, a bounded separate
   Food compartment and physical redistribution. Its capacities, extra courier
   and routing policy are authored, with no native Warehouse reproduction claim.
-  Warehouse demolition remains refused. Rules1–34/schemas1–50 and defaults stay
+  Warehouse demolition remains refused in Rule35–38; Rule39 is a separate
+  explicit owner-retirement contract. Rules1–34/schemas1–50 and defaults stay
   exact. See [the contract](docs/original-economy/agriculture.md#food-warehouses-agri-mac10).
 - **Irrigation productivity is a separate authored successor.** Rule33/schema49
   adds bounded+25% earned growth work on actual wet eligible crop ticks for all

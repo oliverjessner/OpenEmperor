@@ -19,7 +19,13 @@ void explicit_generation_and_bounded_physical_chooser(){
     for(std::uint32_t version=1;version<=37;++version)
         check(!sim::quality_aware_food_dispatch_enabled(world.profile(),version),"Historical generation gained quality-aware selection");
     check(!sim::quality_aware_food_dispatch_enabled(sim::RulesProfile::CityV11,38)&&
-        !sim::rule_version_supported(world.profile(),39),"Quality-aware selection widened another profile/future generation");
+        !sim::rule_version_supported(world.profile(),40),"Quality-aware selection widened another profile/future generation");
+    check(sim::rule_version_supported(world.profile(),39)&&sim::quality_aware_food_dispatch_enabled(world.profile(),39)&&
+        sim::complete_agriculture_reconfiguration_enabled(world.profile(),39)&&
+        !sim::complete_agriculture_reconfiguration_enabled(world.profile(),38)&&
+        !sim::irrigated_harvest_enabled(world.profile(),39)&&
+        !sim::quality_aware_food_dispatch_enabled(world.profile(),40),
+        "Complete reconfiguration lost Rule38 dispatch inheritance or changed exact version selection");
     auto projected=world.snapshot();projected.rule_version=37;
     check(projected==old.snapshot()&&fixture.restore(world.snapshot()).snapshot()==world.snapshot(),
         "Fresh38 altered inherited empty gameplay or exact restore");

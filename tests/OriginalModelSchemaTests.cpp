@@ -375,9 +375,9 @@ void functional_mapping_checks() {
           quay.mechanics_identity==Status::AuthoredFallback && quay.presentation_identity==Status::Unknown,
           "Explicit Quay mapping lost its identity or claimed unproved Original runtime graphics");
     for(const auto& [object,model]:std::array{std::pair{Object::OriginalMill53,ModelBuilding::Mill},std::pair{Object::OriginalFoodShop66,ModelBuilding::FoodShop}}) {
-        for(const auto version:{0U,18U,24U,25U,27U,28U,29U,30U,31U,32U,33U,39U})
+        for(const auto version:{0U,18U,24U,25U,27U,28U,29U,30U,31U,32U,33U,40U})
             check(!original::functional_model_candidate(object,version).candidate,"Historical or future mode gained a processing model mapping");
-        for (const auto version:{34U,35U,36U,37U,38U}) {
+        for (const auto version:{34U,35U,36U,37U,38U,39U}) {
             const auto candidate=original::functional_model_candidate(object,version);
             check(candidate.candidate==model&&candidate.functional==Status::AuthoredFallback&&candidate.mechanics_identity==Status::AuthoredFallback&&candidate.presentation_identity==Status::Unknown,
                   "Explicit processing mapping lost its identity or claimed unproved runtime/artwork");
@@ -390,13 +390,13 @@ void functional_mapping_checks() {
         check(previous.candidate&&successor.candidate==previous.candidate&&successor.functional==previous.functional&&
             successor.mechanics_identity==previous.mechanics_identity&&successor.presentation_identity==previous.presentation_identity,
             "Food Warehouse successor lost or overstated an inherited source model mapping");
-        for (const auto version:{37U,38U}) {
+        for (const auto version:{37U,38U,39U}) {
             const auto inherited=original::functional_model_candidate(object,version);
             check(previous.candidate&&inherited.candidate==previous.candidate&&inherited.functional==previous.functional&&
                 inherited.mechanics_identity==previous.mechanics_identity&&inherited.presentation_identity==previous.presentation_identity,
                 "Explicit Agriculture successors lost or overstated an inherited source model mapping");
         }
-        check(!original::functional_model_candidate(object,39).candidate,"Future rule gained an inherited Food Warehouse mapping");
+        check(!original::functional_model_candidate(object,40).candidate,"Future rule gained an inherited Food Warehouse mapping");
     }
     constexpr auto first_invalid = static_cast<Object>(static_cast<unsigned>(Object::OriginalFoodShop66) + 1U);
     for (const auto bad : {first_invalid, static_cast<Object>(255)})

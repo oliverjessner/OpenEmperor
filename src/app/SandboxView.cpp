@@ -920,6 +920,16 @@ std::unique_ptr<SandboxView> SandboxView::create_quality_aware_food_dispatch(
     result->original_requested_difficulty_=difficulty;result->original_paid_starter_=paid_starter;return result;
 }
 
+std::unique_ptr<SandboxView> SandboxView::create_complete_agriculture_reconfiguration(
+        maps::StoredMapSession session,std::optional<original::Difficulty> difficulty,bool paid_starter) {
+    if (difficulty && static_cast<std::size_t>(*difficulty)>=original::difficulty_count)
+        throw std::invalid_argument("Invalid complete Agriculture reconfiguration difficulty");
+    if (session.input_sha256.empty()) throw std::invalid_argument("Rule39 requires a source-bound map session");
+    auto result=std::unique_ptr<SandboxView>(new SandboxView(std::move(session),false,
+        simulation::RulesProfile::CityV16,simulation::kCompleteAgricultureReconfigurationRuleVersion,true));
+    result->original_requested_difficulty_=difficulty;result->original_paid_starter_=paid_starter;return result;
+}
+
 std::unique_ptr<SandboxView> SandboxView::create_food_warehouses(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty,bool paid_starter) {
     if (difficulty && static_cast<std::size_t>(*difficulty)>=original::difficulty_count)
@@ -1161,7 +1171,8 @@ void SandboxView::load_now() {
         throw std::runtime_error("Saved original difficulty differs from this running session");
     auto replacement=world_->authored_land_trade_enabled() ?
         persistence::restore_authored_land_trade(document,data_root_,buildable_mask_) : world_->source_cell_ramps_supported() ?
-        persistence::restore_authored_source_cell_ramps(document,data_root_,buildable_mask_) : quality_aware_food_dispatch() ?
+        persistence::restore_authored_source_cell_ramps(document,data_root_,buildable_mask_) : complete_agriculture_reconfiguration() ?
+        persistence::restore_complete_agriculture_reconfiguration(document,data_root_,buildable_mask_) : quality_aware_food_dispatch() ?
         persistence::restore_quality_aware_food_dispatch(document,data_root_,buildable_mask_) : irrigated_harvest() ?
         persistence::restore_irrigated_harvest(document,data_root_,buildable_mask_) : agriculture_reconfiguration() ?
         persistence::restore_agriculture_reconfiguration(document,data_root_,buildable_mask_) : food_warehouses() ?
@@ -1300,7 +1311,9 @@ void SandboxView::initialize(SDL_Window* window,SDL_Renderer* renderer) {
             persistence::restore_authored_land_trade(*initial_save_,data_root_,buildable_mask_,std::move(permissions)) :
             simulation::source_cell_ramps_enabled(rules_,active_version) ?
             persistence::restore_authored_source_cell_ramps(*initial_save_,data_root_,buildable_mask_,
-                std::move(permissions)) : quality_aware_food_dispatch() ?
+                std::move(permissions)) : complete_agriculture_reconfiguration() ?
+            persistence::restore_complete_agriculture_reconfiguration(*initial_save_,data_root_,buildable_mask_,
+                std::move(permissions),nullptr,std::move(terrain)) : quality_aware_food_dispatch() ?
             persistence::restore_quality_aware_food_dispatch(*initial_save_,data_root_,buildable_mask_,
                 std::move(permissions),nullptr,std::move(terrain)) : irrigated_harvest() ?
             persistence::restore_irrigated_harvest(*initial_save_,data_root_,buildable_mask_,
@@ -1374,6 +1387,11 @@ void SandboxView::initialize(SDL_Window* window,SDL_Renderer* renderer) {
             persistence::prepare_land_trade_boundary_facts(data_root_,map_relative_)));
         clock_.pause_and_reset();
         last_message_="Authored finite trade: buy two Warehouses; select city Warehouse; G bind / I import / E export.";
+    } else if (complete_agriculture_reconfiguration()) {
+        world_=std::make_unique<simulation::World>(simulation::World::create_complete_agriculture_reconfiguration(
+            std::move(permissions),persistence::prepare_food_processing_rules_model(data_root_,
+                original_requested_difficulty_.value_or(original::Difficulty::Normal)),std::move(terrain)));
+        last_message_="Complete reconfiguration: select a paid owner; Drain settles real commitments; remove only when safely empty.";
     } else if (quality_aware_food_dispatch()) {
         world_=std::make_unique<simulation::World>(simulation::World::create_quality_aware_food_dispatch(
             std::move(permissions),persistence::prepare_food_processing_rules_model(data_root_,
@@ -1561,7 +1579,8 @@ void SandboxView::update_window_title() {
     if (world_->map_permissions()) title+=" | rule "+std::to_string(world_->rule_version())+
         " | map policy "+std::to_string(world_->map_permissions()->policy_version());
     if (rules_==simulation::RulesProfile::CityV16 && world_->rule_version()==4) title+=" | save schema 20";
-    if(quality_aware_food_dispatch())title+=" | save schema 54 | Quality-aware Food (AUTHORED)";
+    if(complete_agriculture_reconfiguration())title+=" | save schema 55 | Complete agriculture reconfiguration (AUTHORED)";
+    else if(quality_aware_food_dispatch())title+=" | save schema 54 | Quality-aware Food (AUTHORED)";
     else if(irrigated_harvest())title+=" | save schema 53 | Irrigated harvest (AUTHORED)";
     else if(agriculture_reconfiguration())title+=" | save schema 52 | Agriculture reconfiguration (AUTHORED)";
     else if(food_warehouses())title+=" | save schema 51 | Food warehouses (AUTHORED)";
@@ -7490,9 +7509,20 @@ std::vector<std::string> SandboxView::demolition_hint_lines() const {
     if (!id) return {};
     const auto status=inspection_demolition_status(*id);
     if (agriculture_reconfiguration()) {
-        std::vector<std::string> rows{status.allowed ? "Ready: confirm no-refund removal":status.draining ?
-            "Draining: wait for physical settlement":status.drain_supported ? "Drain available: finish earned work and returns":"Blocked: removal refused",
-            status.reason};
+        std::string headline=status.allowed ? "Ready: confirm no-refund removal":status.draining ?
+            "Draining: wait for physical settlement":status.drain_supported ? "Drain available: finish earned work and returns":"Blocked: removal refused";
+        if(complete_agriculture_reconfiguration()) {
+            using Blocker=simulation::DemolitionBlocker;
+            if(status.allowed)headline=status.draining ? "Safe to remove":"Ready to remove";
+            else if(status.blocker==Blocker::IncomingDelivery || status.blocker==Blocker::IncomingReservation)headline="Waiting for delivery";
+            else if(status.blocker==Blocker::OwnedPayload)headline="Waiting for cargo";
+            else if(status.blocker==Blocker::StoredGoods)headline="Stock remains";
+            else if(status.blocker==Blocker::DependentField)headline="Child buildings remain";
+            else if(status.blocker==Blocker::OwnedActiveCourier)headline="Actor still active";
+            else if(status.blocker==Blocker::UnsupportedKind || status.blocker==Blocker::UnsupportedProfile)headline="Unsupported context";
+            else if(status.draining)headline="Draining";
+        }
+        std::vector<std::string> rows{std::move(headline),status.reason};
         if (!status.drain_reason.empty()) rows.push_back(status.drain_reason);
         rows.push_back("Active channels "+std::to_string(status.active_couriers)+" | incoming deliveries "+std::to_string(status.incoming_deliveries));
         if (!status.stored_goods_summary.empty()) rows.push_back("Stored: "+status.stored_goods_summary);
@@ -9670,7 +9700,8 @@ bool SandboxView::draw_hud() {
         overview=profile+" v"+std::to_string(world_->rule_version());
         if (rules_==simulation::RulesProfile::CityV16 && world_->rule_version()==4)
             overview+=" | Policy 2 | Save 20";
-        if(quality_aware_food_dispatch())overview+=" | Policy3 | Save54 | Quality-aware Food";
+        if(complete_agriculture_reconfiguration())overview+=" | Policy3 | Save55 | Complete agriculture reconfiguration";
+        else if(quality_aware_food_dispatch())overview+=" | Policy3 | Save54 | Quality-aware Food";
         else if(irrigated_harvest())overview+=" | Policy3 | Save53 | Irrigated harvest";
         else if(agriculture_reconfiguration())overview+=" | Policy3 | Save52 | Safe agriculture reconfiguration";
         else if(food_warehouses())overview+=" | Policy3 | Save51 | Food Warehouses | Physical redistribution";
@@ -10413,7 +10444,7 @@ bool SandboxView::draw_walker_diagnostic() {
 }
 void SandboxView::prepare_agriculture_help(bool reset_page) {
     const auto old_page=reset_page ? 0U:agriculture_help_.page_index();
-    agriculture_help_=sandbox_ui::prepare_agriculture_help(layout_.map,layout_.scale,quality_aware_food_dispatch());
+    agriculture_help_=sandbox_ui::prepare_agriculture_help(layout_.map,layout_.scale,quality_aware_food_dispatch(),complete_agriculture_reconfiguration());
     if (!agriculture_help_.pages().empty())
         (void)agriculture_help_.select_page(std::min(old_page,agriculture_help_.pages().size()-1));
     ++agriculture_help_prepare_count_;
@@ -10497,6 +10528,7 @@ bool SandboxView::draw_help_overlay() {
             original_fire_protection() ? "F Watch: $80; 2 workers (2W)":"Actual arrivals supply Houses",
             original_fire_protection() ? "Inspector arrival:2400 ticks protection":"Water is evaluated on phase28",
             "PageUp/Down: sections | F10: overlays", "Plain needs Water/Food/Ancestor",
+            complete_agriculture_reconfiguration() ? "Select owner -> Drain -> settled -> confirm Demolish":
             agriculture_reconfiguration() ? "Select leaf -> Drain -> settled -> confirm Demolish":
             food_warehouses() ? "4 Warehouse: Food32 + separate Goods/materials":
             food_processing() ? "Ingredients -> staffed Mill -> Shop -> House meals":

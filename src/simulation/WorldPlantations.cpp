@@ -66,7 +66,9 @@ void validate_plantations(const PlantationsState& state,const Buildings& buildin
     std::uint64_t spawned=0,latest=0;
     for(std::size_t i=0;i<state.sources.size();++i) {
         const auto& row=state.sources[i];const auto& source=body(buildings,row.building_id);const auto& c=body(couriers,row.courier_id);
-        if((i && !(state.sources[i-1].building_id<row.building_id)) || !source_kind(source.kind) || !source.placed || source.placed_tick>tick ||
+        const auto source_through=agriculture_retirement_tick(reconfiguration,source.id,tick);
+        if((i && !(state.sources[i-1].building_id<row.building_id)) || !source_kind(source.kind) ||
+            (!source.placed&&!agriculture_closed(reconfiguration,source.id)) || source_through>tick || source.placed_tick>source_through ||
             c.owner!=source.id || c.role!=CourierRole::OriginalPlantationGrower || !c.enabled || c.good!=Good::Goods || c.cargo || c.reserved || c.last_dispatched_pottery)
             invalid("plantation worker has no unique paid source or exclusive channel");
         if(c.phase!=CourierPhase::IdleAtWorkshop && c.phase!=CourierPhase::ToWarehouse && c.phase!=CourierPhase::Returning)
@@ -75,8 +77,13 @@ void validate_plantations(const PlantationsState& state,const Buildings& buildin
         std::uint64_t returned=0,harvested=0;
         for(const auto& p:state.plants) if(p.source_id==source.id) {add(returned,p.returned);add(harvested,p.harvested);}
         const auto& recipe=account(industry.sources,source.id);
-        if(recipe.plant_id || recipe.progress || returned!=recipe.completed || harvested>row.spawned || row.spawned>tick-source.placed_tick)
+        if(recipe.plant_id || recipe.progress || returned!=recipe.completed || harvested>row.spawned || row.spawned>source_through-source.placed_tick)
             invalid("plantation output lacks actual plant pickup/return history");
+        if(!source.placed){
+            if(c.phase!=CourierPhase::IdleAtWorkshop)invalid("Retired plantation source retains a physical Grower");
+            for(const auto& p:state.plants)if(p.source_id==source.id&&body(buildings,p.plant_id).placed)
+                invalid("Retired plantation source retains an active paid child");
+        }
         if(!row.latest_trip) {
             if(row.spawned || c.target!=source.id || c.last_dispatched_target || c.phase!=CourierPhase::IdleAtWorkshop ||
                 !c.path.empty() || c.path_vertex || c.edge_progress || c.route_pending || c.route_checked_revision || c.reroute_attempts)
@@ -89,7 +96,7 @@ void validate_plantations(const PlantationsState& state,const Buildings& buildin
         if(!plant.placed&&(!trip.returned_tick||*trip.returned_tick>through))invalid("Retired plant owns a live or later worker assignment");
         if(!row.spawned || !id || id>=state.next_grower_id || id<row.spawned || p.source_id!=source.id ||
             c.target!=plant.id || c.last_dispatched_target!=plant.id || trip.dispatched_tick<=plant.placed_tick ||
-            trip.dispatched_tick<=source.placed_tick || trip.dispatched_tick>tick || trip.delivered>1 ||
+            trip.dispatched_tick<=source.placed_tick || trip.dispatched_tick>source_through || trip.delivered>1 ||
             (trip.delivered && !trip.picked_tick)) invalid("plantation trip lost its monotone lifetime or paid target");
         latest=std::max(latest,id);
         observations[observation_count++]={id,source.id,plant.id,c.id,trip.dispatched_tick,trip.picked_tick,trip.returned_tick};
@@ -98,10 +105,10 @@ void validate_plantations(const PlantationsState& state,const Buildings& buildin
         const auto dy=std::max({std::int64_t{0},std::int64_t(source.cell.y)-plant.cell.y,std::int64_t(plant.cell.y)-source.cell.y-1});
         const auto minimum=static_cast<std::uint64_t>(dx+dy)*5;
         if(!minimum) invalid("plant overlaps its production building");
-        if(trip.picked_tick && (*trip.picked_tick<=trip.dispatched_tick || *trip.picked_tick>tick ||
+        if(trip.picked_tick && (*trip.picked_tick<=trip.dispatched_tick || *trip.picked_tick>source_through ||
             *trip.picked_tick-trip.dispatched_tick+1<minimum || !p.harvested)) invalid("plantation pickup predates physical arrival or readiness");
         if(trip.returned_tick) {
-            if(*trip.returned_tick<=trip.dispatched_tick || *trip.returned_tick>tick ||
+            if(*trip.returned_tick<=trip.dispatched_tick || *trip.returned_tick>source_through ||
                 *trip.returned_tick-trip.dispatched_tick+1<2*minimum || c.phase!=CourierPhase::IdleAtWorkshop ||
                 trip.delivered!=static_cast<unsigned>(trip.picked_tick.has_value()) ||
                 !c.path.empty() || c.path_vertex || c.edge_progress || c.route_pending || c.route_checked_revision ||
@@ -129,6 +136,7 @@ void validate_plantations(const PlantationsState& state,const Buildings& buildin
         const auto& worker=account(state.sources,source.id);
         const auto through=agriculture_retirement_tick(reconfiguration,p.plant_id,tick);
         const auto* retired=agriculture_reconfiguration_entry(reconfiguration,p.plant_id);
+        if(!source.placed&&plant.placed)invalid("Live plantation child lost its paid source lifetime");
         if(through>tick||through<plant.placed_tick||(!plant.placed&&(!retired||!retired->removed_tick||p.growth||p.harvested!=p.returned)))invalid("Retired plant lacks terminal closed history");
         if((i && !(state.plants[i-1].plant_id<p.plant_id)) || plant.kind!=plant_kind(source.kind) || plant.kind==Object::Empty ||
             (!plant.placed&&!reconfiguration) || !(source.id<plant.id) || plant.placed_tick<source.placed_tick || plant.placed_tick>tick ||
@@ -149,7 +157,7 @@ void validate_plantations(const PlantationsState& state,const Buildings& buildin
             const auto minimum=static_cast<std::uint64_t>(dx+dy)*5;
             if(!id || id<p.returned || id>=state.next_grower_id || !worker.latest_trip || w.courier_id!=worker.courier_id ||
                 w.dispatched_tick<=plant.placed_tick || w.picked_tick<=w.dispatched_tick ||
-                w.returned_tick<=w.picked_tick || w.returned_tick>through ||
+                w.returned_tick<=w.picked_tick || w.returned_tick>through || w.returned_tick>agriculture_retirement_tick(reconfiguration,source.id,tick) ||
                 !minimum || w.picked_tick-w.dispatched_tick+1<minimum || w.returned_tick-w.picked_tick<minimum ||
                 static_cast<std::uint64_t>(worker.latest_trip->grower_id)<id)
                 invalid("plantation receipt lost its actual worker lifetime or chronology");
@@ -219,7 +227,7 @@ std::optional<BuildingId> World::plantation_source_for_plant(Object kind,Cell ce
     std::optional<BuildingId> result;
     for(const auto& row:plantations_->sources) {
         const auto& b=building(row.building_id);
-        if(plant_kind(b.kind)!=kind || !work_area(b.cell,cell) || (preferred && static_cast<std::uint32_t>(*preferred) && b.id!=*preferred)) continue;
+        if((complete_agriculture_reconfiguration_enabled()&&(!b.placed||agriculture_draining(b.id))) || plant_kind(b.kind)!=kind || !work_area(b.cell,cell) || (preferred && static_cast<std::uint32_t>(*preferred) && b.id!=*preferred)) continue;
         if(result) return {}; // Ambiguous ownership needs an explicit selection.
         result=b.id;
     }
@@ -271,7 +279,7 @@ void World::update_plantations() {
             if(!seasonal_growing(model,ticks_))continue;
         }
         const auto& source=building(p.source_id);
-        if(!source.placed || !building(p.plant_id).placed || (agriculture_draining(p.plant_id)&&p.growth==0) ||
+        if(!source.placed || !building(p.plant_id).placed || ((agriculture_draining(p.plant_id)||(complete_agriculture_reconfiguration_enabled()&&agriculture_draining(source.id)))&&p.growth==0) ||
             p.growth==plantation_growth_ticks || !source.operating_enabled || building_on_fire(source.id) ||
             !building(p.plant_id).operating_enabled || !building_staffed_for_tick(source.id) || building_entrances(source.id).empty()) continue;
         const auto increment=irrigation_growth_increment(p.plant_id,plantation_growth_ticks-p.growth);
@@ -288,6 +296,7 @@ CourierDispatchDecision World::plantation_dispatch_status(const CourierState& c)
     if(!original_plantations_enabled() || !c.enabled) return {CourierDispatchStatus::Disabled,{}};
     if(c.phase!=CourierPhase::IdleAtWorkshop) return {c.route_pending ? CourierDispatchStatus::NoRoad:CourierDispatchStatus::AlreadyMoving,c.target};
     const auto& source=building(c.owner);
+    if(!source.placed)return {CourierDispatchStatus::Disabled,{}};
     if(!source.operating_enabled) return {CourierDispatchStatus::OperationPaused,{}};
     if(building_on_fire(source.id)) return {CourierDispatchStatus::OnFire,{}};
     if(!building_staffed_for_tick(source.id)) return {CourierDispatchStatus::Unstaffed,{}};

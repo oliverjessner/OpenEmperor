@@ -130,6 +130,19 @@ void content_survives_wrapping() {
     check(text==document(large),"Responsive Help wrapping or pagination discarded/reordered content");
     check(small.pages().size()>large.pages().size(),"Short viewport did not paginate instead of clipping");
 }
+void complete_owner_help_keeps_historical_controls_exact() {
+    const auto historical=ui::prepare_agriculture_help({0,0,1200,800},1,true);
+    const auto complete=ui::prepare_agriculture_help({0,0,1200,800},1,true,true);
+    check(document(historical).find("stock owners remain protected")!=std::string::npos,
+        "Rule38 Help lost its historical owner refusal");
+    const auto text=document(complete);
+    for(const char* required:{"plantation shed","Quay","Tent","Mill","Food Shop","Warehouse",
+        "child buildings","Safe to remove","physically prevents removal","lifetime limits"})
+        check(text.find(required)!=std::string::npos,"Rule39 Help lost an actionable owner closure condition");
+    for(const auto& page:complete.pages())bounded_page(complete,page,{0,0,1200,800});
+    check(text.find("stock owners remain protected")==std::string::npos,
+        "Rule39 Help retained obsolete blanket owner protection");
+}
 void unavailable_layouts() {
     for (const auto map:std::array<ui::Rect,8>{{{}, {0,0,900,0}, {0,0,0,600}, {0,0,-1,600},
         {0,0,200,600}, {0,0,900,100},
@@ -148,7 +161,7 @@ void unavailable_layouts() {
 
 int main() {
     try {
-        layouts_and_paging();hits_are_visible_and_bounded();content_survives_wrapping();unavailable_layouts();
+        layouts_and_paging();hits_are_visible_and_bounded();content_survives_wrapping();complete_owner_help_keeps_historical_controls_exact();unavailable_layouts();
         std::cout<<"Agriculture Help: all controls/content reachable; complete contained rows/buttons at900x600 through1920x1080,1x/2x density; navigation reuses prepared pages PASS\n";
         return 0;
     } catch (const std::exception& error) {

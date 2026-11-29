@@ -154,6 +154,10 @@ public:
     static std::unique_ptr<SandboxView> create_quality_aware_food_dispatch(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
         bool paid_starter=true);
+    // Explicit Rule39/schema55: safe closure of agriculture resource owners.
+    static std::unique_ptr<SandboxView> create_complete_agriculture_reconfiguration(
+        maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
+        bool paid_starter=true);
     // Explicit Rule35/schema51: one Food account and physical Warehouse redistribution.
     static std::unique_ptr<SandboxView> create_food_warehouses(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
@@ -962,6 +966,9 @@ private:
     }
     bool irrigated_harvest() const {
         return simulation::irrigated_harvest_enabled(rules_,requested_rule_version_);
+    }
+    bool complete_agriculture_reconfiguration() const {
+        return simulation::complete_agriculture_reconfiguration_enabled(rules_,requested_rule_version_);
     }
     bool quality_aware_food_dispatch() const {
         return simulation::quality_aware_food_dispatch_enabled(rules_,requested_rule_version_);

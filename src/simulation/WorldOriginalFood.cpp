@@ -806,7 +806,7 @@ CourierDispatchDecision World::original_food_dispatch_status(const CourierState&
         struct Target {const BuildingState* body=nullptr;std::size_t distance=SIZE_MAX;};
         std::array<Target,Rules::city_v10_household_limit> canonical{};
         std::size_t count=0,start=0;
-        for(const auto& b:buildings_)if(courier_can_target(c.role,b,profile_,rule_version_)) {
+        for(const auto& b:buildings_)if((b.placed||simulation::complete_agriculture_reconfiguration_enabled(profile_,rule_version_))&&courier_can_target(c.role,b,profile_,rule_version_)) {
             if(count==canonical.size())throw std::logic_error("Food routing exceeded its bounded receiver catalog");
             const auto route=std::lower_bound(c.dynamic_target_routes.begin(),c.dynamic_target_routes.end(),b.id,[](const auto& entry,BuildingId key){return entry.first<key;});
             const auto distance=route!=c.dynamic_target_routes.end()&&route->first==b.id&&route->second ? route->second->size():SIZE_MAX;
@@ -819,7 +819,7 @@ CourierDispatchDecision World::original_food_dispatch_status(const CourierState&
         bool eligible=false,room=false;
         for(std::size_t i=0;i<count;++i) {
             const auto& entry=canonical[(start+i)%count];const auto& target=*entry.body;
-            if(!target.operating_enabled || building_on_fire(target.id) ||
+            if(!target.placed || agriculture_draining(target.id) || !target.operating_enabled || building_on_fire(target.id) ||
                (target.kind==Object::Warehouse&&!building_staffed_for_tick(target.id)))continue;
             eligible=true;
             if(target_space(target.id)<=0 || !volume(available_load(food,c.owner,target.id,target.kind,c.role,true)))continue;
@@ -883,7 +883,7 @@ CourierDispatchDecision World::original_food_dispatch_status(const CourierState&
         bool eligible=false,room=false,missing_road=false,quality_blocked=false,qualified_raw=false;
         for (std::size_t i=0;i<count;++i) {
             const auto& target=*canonical[(start+i)%count];
-            if (!target.operating_enabled || building_on_fire(target.id) || home(original_economy_->houses,target.id).house.occupants<=0) continue;
+            if (!target.placed || agriculture_draining(target.id) || !target.operating_enabled || building_on_fire(target.id) || home(original_economy_->houses,target.id).house.occupants<=0) continue;
             eligible=true;
             // Capacity still reserves every real incoming load, including a
             // road-waiting load that is too uncertain to predict as coverage.
@@ -1028,7 +1028,7 @@ void World::arrive_original_food(CourierState& c) {
     if (!trip) throw std::logic_error("Food arrival lost its latest trip");
     if (c.phase==CourierPhase::ToWarehouse) {
         const auto& target=building(c.target);const auto cargo=remaining(*trip);
-        if (!target.operating_enabled || building_on_fire(target.id) ||
+        if (!target.placed || agriculture_draining(target.id) || !target.operating_enabled || building_on_fire(target.id) ||
             (food_warehouses_enabled() && target.kind==Object::Warehouse && !building_staffed_for_tick(target.id)) ||
             (original_house_kind(target.kind) && home(houses,target.id).house.occupants<=0)) trip->phase=OriginalGoodsTransferPhase::Returning;
         else {
@@ -1135,6 +1135,7 @@ std::optional<BuildingId> World::agriculture_farm_for_field(Cell cell,BuildingId
     std::optional<BuildingId> result;std::int64_t distance=INT64_MAX;
     for(const auto& row:agriculture_farms()) {
         const auto& farm=building(row.farm_id);
+        if(!farm.placed||agriculture_draining(farm.id))continue;
         if((static_cast<std::uint32_t>(selected) && selected!=farm.id) || !work_area(farm.cell,cell)) continue;
         if(playable_agriculture_enabled() && !static_cast<std::uint32_t>(selected) &&
             std::count_if(agriculture_fields().begin(),agriculture_fields().end(),[&](const auto& field) {

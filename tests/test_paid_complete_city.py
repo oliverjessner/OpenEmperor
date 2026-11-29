@@ -125,10 +125,15 @@ def generation(document, source):
           document["map"]["sha256"] == source["map_sha256"] and
           document["world"]["original_economy"]["model_source"]["sha256"] == source["model_sha256"],
           "Creator did not preserve the supplied Rule37/policy3/schema53 identities")
-    if RULE == 38:
+    if RULE in (38, 39):
         check(document["rules"]["quality_aware_food_dispatch"] == "authored-quality-aware-food-dispatch-v1" and
               document["rules"]["quality_aware_food_dispatch_revision"] == 1,
               "Schema54 lost the exact separately selected quality-aware dispatch marker/revision")
+    if RULE == 39:
+        check(document["rules"]["complete_agriculture_reconfiguration"] ==
+              "authored-complete-agriculture-reconfiguration-v1" and
+              document["rules"]["complete_agriculture_reconfiguration_revision"] == 1,
+              "Schema55 lost exact complete-owner reconfiguration marker/revision")
 
 
 def actual_returns(world):
@@ -845,7 +850,7 @@ def slice_passed(output):
 
 
 def audit_observer(output, source, seed, end, strict, replay=False):
-    expected_complete = slice_passed(output) if RULE == 38 and strict else False
+    expected_complete = slice_passed(output) if RULE in (38, 39) and strict else False
     report = audit_report(output, expected_complete, RULE, SCHEMA) if strict else read(output / "report.json")
     check(report["format"] == ("openemperor-complete-city-acceptance-v1" if strict else
                                "openemperor-agriculture-integration-acceptance-v1") and
@@ -906,8 +911,12 @@ def main():
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--seed-ticks", type=int, required=True)
     parser.add_argument("--quality-aware-food-dispatch", action="store_true")
+    parser.add_argument("--complete-agriculture-reconfiguration", action="store_true")
     args = parser.parse_args()
-    if args.quality_aware_food_dispatch:
+    check(not (args.quality_aware_food_dispatch and args.complete_agriculture_reconfiguration), "Choose one explicit gameplay successor")
+    if args.complete_agriculture_reconfiguration:
+        RULE, SCHEMA, CONTRACT = 39, 55, "authored-complete-agriculture-reconfiguration-v1"
+    elif args.quality_aware_food_dispatch:
         RULE, SCHEMA, CONTRACT = 38, 54, "authored-quality-aware-food-dispatch-v1"
     if not (args.data / "Model/EmperorBuildingModels.txt").is_file() or not (args.data / SOURCE_MAP).is_file():
         print("SKIP: supplied Original Model/Chengdu data unavailable")
@@ -936,7 +945,9 @@ def main():
         (proof / "inputs.json").write_text(json.dumps({"inputs": manifest(source_guard), "budgets": budgets}, indent=2) + "\n")
         created, repeated = proof / "creator", proof / "creator-replay"
         command = (creator, "--data", data, "--ticks", args.seed_ticks, "--whole-city-ticks", 100000)
-        if args.quality_aware_food_dispatch:
+        if args.complete_agriculture_reconfiguration:
+            command += ("--complete-agriculture-reconfiguration",)
+        elif args.quality_aware_food_dispatch:
             command += ("--quality-aware-food-dispatch",)
         result = invoke((*command, "--output", created), proof, "creator", CREATOR_SECONDS, children)
         check(result.returncode == 0, "Actual paid creator failed: " + result.stderr)
@@ -964,6 +975,7 @@ def main():
         replay_guard = tree_guard(repeated)
         seed = read(created / "seed.save.json")
         common = (observer, "--data", data, "--input", created / "seed.save.json",
+                  "--complete-agriculture-reconfiguration" if args.complete_agriculture_reconfiguration else
                   "--quality-aware-food-dispatch" if args.quality_aware_food_dispatch else "--irrigated-harvest", "--ticks", 100000)
         ordinary, complete, replay = (observer_root / name for name in ("ordinary", "slice-v1", "slice-v1-replay"))
         result = invoke((*common, "--output", ordinary), proof, "observer-ordinary", OBSERVER_CHILD_SECONDS, children)
