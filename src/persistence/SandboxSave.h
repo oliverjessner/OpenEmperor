@@ -31,7 +31,7 @@ struct SaveDocument {
     std::shared_ptr<const original::OriginalRulesModel> prepared_original_rules_model;
     // Rule14–17 immutable source-map dependency only; never serialized authority.
     std::shared_ptr<const simulation::OriginalTerrainFacts> prepared_original_terrain_facts;
-    // Rule21 source-bound geometry only; never serialized or inferred from roads.
+    // Rule21/40 source-bound geometry only; never serialized or inferred from roads.
     std::shared_ptr<const simulation::LandTradeBoundaryFacts> prepared_land_trade_boundary_facts;
 };
 
@@ -77,6 +77,10 @@ std::shared_ptr<const original::OriginalRulesModel> prepare_playable_hunting_rul
     original::Difficulty difficulty=original::Difficulty::Normal);
 // Rule34 separately admits source-priced Mill53 and FoodShop66 capability.
 std::shared_ptr<const original::OriginalRulesModel> prepare_food_processing_rules_model(
+    const std::filesystem::path& data_root,
+    original::Difficulty difficulty=original::Difficulty::Normal);
+// Rule40 additionally admits source-priced/staffed Salt Mine37 capability.
+std::shared_ptr<const original::OriginalRulesModel> prepare_salt_spices_meals_rules_model(
     const std::filesystem::path& data_root,
     original::Difficulty difficulty=original::Difficulty::Normal);
 // Complete supported original map, shared reader and full-file SHA binding.
@@ -329,6 +333,14 @@ simulation::World restore_complete_agriculture_reconfiguration(
     std::shared_ptr<const simulation::MapPermissions> permissions=nullptr,
     std::shared_ptr<const original::OriginalRulesModel> model=nullptr,
     std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr);
+// Schema56/Rule40 requires both immutable terrain and source-bound gateway facts.
+simulation::World restore_salt_spices_meals(
+    const SaveDocument& document,const std::filesystem::path& data_root,
+    std::vector<std::uint8_t> buildable,
+    std::shared_ptr<const simulation::MapPermissions> permissions=nullptr,
+    std::shared_ptr<const original::OriginalRulesModel> model=nullptr,
+    std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr,
+    std::shared_ptr<const simulation::LandTradeBoundaryFacts> boundary=nullptr);
 // Schema36 is an explicit authored classic Rule6 successor. It does not
 // inherit Original-economy rules or migrate an existing transport save.
 simulation::World restore_authored_source_cell_ramps(

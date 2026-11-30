@@ -20,12 +20,79 @@ keep their exact contracts; the new gameplay supplies no raw Harvest parity.
 **X Irrigation yields, Rule33/schema49**, separately adds authored water-driven
 productive work; see [AGRI-MAC08](#irrigation-productivity-agri-mac08).
 
+## Salt, Spices and grade5 meals (AGRI-MAC16)
+
+Explicit **Rule40/policy3/schema56**, marker `authored-salt-spices-grade5-v1`,
+revision1, inherits Rule39. Select regular **0 Salt & Spices (40)** or
+`--salt-spices-grade5`. Historical Rules1–39/schemas1–55, recommended Rule18
+and general defaults remain exact; no automatic migration or cross-generation
+save overwrite is admitted.
+
+**Shift-J Salt Mine** purchases model37 at its prepared source price and
+17 source Employees. The supplied model identifies the label, price and staff;
+native footprint, deposit rules and extraction timing remain **UNKNOWN**.
+Rule40 expressly authors a 2×2 complete empty policy3 footprint on immutable
+source-qualified, equal-height ordinary land, a finite 16-portion lifetime,
+80 fully staffed productive ticks per portion and stock capacity8. Operation,
+fire, staffing, access and headroom gate work. One paid courier physically
+carries Salt to a live Mill; dispatch, picked cargo and arrival stay distinct.
+No source marker, raw Resource0, terrain label or renderer grants an ore deposit.
+At most two lifetime Mines and64 retained Salt trips share the unchanged World
+budgets. A full trip journal refuses another dispatch with its precise capacity
+reason; no trip identity or receipt is recycled.
+
+**Ctrl-M**, **Ctrl-W** and **Ctrl-J** cycle the existing paid Mills, Warehouses
+and Salt Mines by identity and centre the inspection view. Selection spends
+nothing and changes no World state. A Mill's **Bind gateway / Shift-B** first
+records the selected Mill in the UI;
+select the intended paid boundary Warehouse, then choose Bind again to submit
+the ordinary World command. The immutable source-geometry-bound license costs
+40 Funds and owns one counted caravan channel. **Spices / Shift-I** on that
+Mill prepays12 Funds for two Spices and reserves actual return headroom.
+The external offer is finite16, with eight lifetime orders across the World.
+Cargo loads only at actual boundary arrival; only actual Mill return credits
+stock. Road cuts retain real cargo, begun edges, reservations and paid order
+identity. No renewal, reassignment, refund or stock teleport is admitted.
+Each Mill's separate supplement account holds at most2 Salt and2 Spices;
+it does not duplicate Food stock or add another Food ledger.
+
+**Shift-G** cycles requested recipes1–5 in Rule40. Grade5 atomically commits
+four distinct physical raw Food portions plus one Spices, or three distinct
+raw portions plus one Salt and one Spices. Four raw portions plus Salt alone
+are refused. 100 fully staffed ticks produce five grade5 meals with authored
+quality100 in the existing sole twelve-column Food account. An active batch
+retains its exact committed ingredients and supplements; requests never grant
+inventory. Existing physical Mill/Warehouse/FoodShop/House delivery, House
+quality blending and actual consumption retain their authority. Native recipe
+branch observations and this authored portion/work adapter are separate claims.
+
+Schema56 retains up to16 actual extraction epochs per Mine and up to16
+immutable Grade5 debit witnesses across the World. Every Salt dispatch must fit
+the physically earned extraction/return prefix at its own tick; every recipe
+must fit the Mill's physical Salt/Spices arrival prefix strictly before its
+commitment tick. Later origin, return or import receipts cannot pay an earlier
+trip or recipe. These bounded observations add no stock account or passive
+production authority.
+
+Mine, Mill and import inspections show actual held/incoming quantities,
+finite extraction/order counters, physical cargo, payment history and retained
+arrival/recipe witnesses. Salt Mine remains protected from retirement. A Mill
+must consume held supplements and settle incoming Salt/imports before Drain;
+a gateway must wait until its bound Mill has retired and every import has
+completed. Closed Mill supplement/binding rows remain immutable history.
+Other inherited Rule39 closure paths keep their exact blockers.
+The shared82-body/58-channel and eight-entry retirement budgets are unchanged.
+Mine and supplement actors use labelled authored fallback graphics. The
+[executed technical and bounded native checks](../testing.md#salt-spices-and-grade5-meals-agri-mac16)
+retain their own scope; they do not establish Original runtime parity or human
+acceptance.
+
 ## Complete Agriculture reconfiguration (AGRI-MAC15)
 
 Explicit **Rule39/policy3/schema55**, marker
 `authored-complete-agriculture-reconfiguration-v1`, revision1, inherits Rule38's
 sole Food/Goods/Aux accounts, earned irrigation, physical actors, processing,
-seasons, source prices and staffing. Select **9 Complete reconfiguration (39)**
+seasons, source prices and staffing. Select **9 Reconfigure owners (39)**
 or `--complete-agriculture-reconfiguration`. Rules1–38/schemas1–54, Rule18
 recommended play and general defaults remain exact. Old saves never migrate;
 a schema55 writer may replace only its own exact generation.

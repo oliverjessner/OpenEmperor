@@ -113,8 +113,9 @@ const MillProcessing& mill_record(const FoodProcessingState* processing,Building
     if(at==processing->mills.end()||at->mill_id!=id)invalid("Meal origin has no exact paid Mill");return *at;
 }
 std::uint64_t meal_origin(const FoodProcessingState* processing,BuildingId id,std::size_t slot) {
-    if(slot<processed_food_first_meal||slot>=processed_food_first_meal+4)return 0;
-    const auto grade=slot-processed_food_first_meal;const auto count=mill_record(processing,id).completed_by_grade[grade];
+    if(slot<processed_food_first_meal||slot>=processed_food_count)return 0;
+    const auto grade=slot-processed_food_first_meal;
+    const auto count=food_processing_completed_grade(mill_record(processing,id),static_cast<std::uint8_t>(grade+1));
     if(count>UINT64_MAX/(grade+1))invalid("Meal completion origin overflows");return count*(grade+1);
 }
 int processing_reservation(const FoodProcessingState* processing,BuildingId id) {
@@ -241,6 +242,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
     constexpr bool agriculture=!std::is_same_v<Food,OriginalFoodState>;
     constexpr bool processing=std::is_same_v<Food,ProcessedFoodState>;
     const bool warehouses=food_warehouses_enabled(profile,rule);
+    const bool grade5=simulation::salt_spices_meals_enabled(profile,rule);
     constexpr bool hunting=std::is_same_v<Food,HuntingFoodState> || processing;
     constexpr bool fishing=std::is_same_v<Food,FishingFoodState> || hunting;
     if(simulation::multi_field_agriculture_enabled(profile,rule)) {
@@ -274,7 +276,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
         if(body(buildings,mill.mill_id).kind!=Object::OriginalMill53)invalid("Meal origin is not a paid Mill");
         for(std::size_t g=processed_food_first_meal;g<harvest.size();++g)add(harvest[g],meal_origin(processing_context,mill.mill_id,g));
     }
-    if constexpr(processing)for(const auto& row:food.housing_evaluations) {
+    if constexpr(processing)if(!grade5)for(const auto& row:food.housing_evaluations) {
         if(row.received[processed_food_count-1]||row.consumed[processed_food_count-1]||
            (row.quality_witness&&(row.quality_witness->accepted[processed_food_count-1]||row.quality_witness->consumed_before[processed_food_count-1])))
             invalid("Historical House evaluation contains unavailable grade5 meals");
@@ -379,7 +381,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
             const bool meals=warehouse_leg ? target.kind==Object::OriginalFoodShop66:meal_role(c->role);
             if(((g>=processed_food_first_meal)!=meals)&&
                 (trip.loaded[g]||trip.delivered[g]||trip.returned[g]))invalid("Food cargo changed ingredient/graded-meal identity");
-            if(g==processed_food_count-1&&(trip.loaded[g]||trip.delivered[g]||trip.returned[g]))invalid("Grade5 meals require an unavailable real supplement contract");
+            if(!grade5&&g==processed_food_count-1&&(trip.loaded[g]||trip.delivered[g]||trip.returned[g]))invalid("Grade5 meals require an unavailable real supplement contract");
         }
         if (original_house_kind(target.kind) && home(houses,target.id).house.occupants<=0)
             invalid("Food targeted dispatch requires a genuinely occupied House");
@@ -481,7 +483,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
             if (b.kind==Object::Market && stock.consumed[g]) invalid("Market cannot consume household Food");
             if constexpr(processing) {
                 const bool meals=g>=processed_food_first_meal;
-                if((g==processed_food_count-1 || (food_source(b.kind,fishing,hunting)&&meals) || (b.kind==Object::Market&&meals) ||
+                if(((!grade5&&g==processed_food_count-1) || (food_source(b.kind,fishing,hunting)&&meals) || (b.kind==Object::Market&&meals) ||
                     (b.kind==Object::OriginalFoodShop66&&!meals)) &&
                    (stock.amounts[g]||stock.received[g]||stock.departed[g]||stock.returned[g]||stock.consumed[g]))
                     invalid("Processed Food account admits a foreign or unavailable grade identity");
@@ -491,6 +493,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
                     if(!meals) {
                         const auto& mill=mill_record(processing_context,b.id);std::uint64_t debited=0;
                         for(const auto& grade:mill.ingredients_consumed)add(debited,grade[g]);
+                        add(debited,mill.grade5.ingredients_consumed[g]);
                         if(stock.consumed[g]!=debited||stock.departed[g]||stock.returned[g])invalid("Mill raw debits contradict the sole recipe history");
                     }
                 }
@@ -516,7 +519,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
                     invalid("Food quality or historical reception lacks an actual House arrival witness");
             } else {
                 const auto& witness=*stock.quality_witness;const auto accepted=volume(witness.accepted);
-                if constexpr(processing)if(witness.accepted[processed_food_count-1]||witness.consumed_before[processed_food_count-1])invalid("House witness contains unavailable grade5 meals");
+                if constexpr(processing)if(!grade5&&(witness.accepted[processed_food_count-1]||witness.consumed_before[processed_food_count-1]))invalid("House witness contains unavailable grade5 meals");
                 const auto c=std::find_if(couriers.begin(),couriers.end(),[&](const auto& actor){return actor.id==witness.transfer.courier_id;});
                 const auto* latest=trip_for(food.trips,witness.transfer.courier_id);
                 if (c==couriers.end() || (c->role!=CourierRole::OriginalFoodToHouse&&!(processing&&c->role==CourierRole::OriginalMealsToHouse)) || !latest || !witness.transfer.sequence ||
@@ -1047,6 +1050,7 @@ void World::arrive_original_food(CourierState& c) {
                         if(at==rows.end()||at->house_id!=target.id)at=rows.insert(at,MealHouseHistory{target.id,*stock.quality_witness,{},{}});
                         for(std::size_t grade=0;grade<at->first_by_grade.size();++grade)if(cargo[processed_food_first_meal+grade]>0&&!at->first_by_grade[grade])
                             at->first_by_grade[grade]=FoodProcessingArrival{trip->transfer,trip->source,ticks_,cargo[processed_food_first_meal+grade]};
+                        if(cargo[11]>0&&!at->first_grade5)at->first_grade5=FoodProcessingArrival{trip->transfer,trip->source,ticks_,cargo[11]};
                     }
                 }
             }
@@ -1086,6 +1090,7 @@ void World::arrive_original_food(CourierState& c) {
                     if(at==rows.end()||at->shop_id!=target.id)invalid("Actual meal arrival lost its paid FoodShop");
                     for(std::size_t grade=0;grade<at->first_meals.size();++grade)if(cargo[processed_food_first_meal+grade]>0&&!at->first_meals[grade])
                         at->first_meals[grade]=FoodProcessingArrival{trip->transfer,trip->source,ticks_,cargo[processed_food_first_meal+grade]};
+                    if(cargo[11]>0&&!at->first_grade5)at->first_grade5=FoodProcessingArrival{trip->transfer,trip->source,ticks_,cargo[11]};
                 }
             }
             for (std::size_t g=0;g<cargo.size();++g) {stock.amounts[g]+=cargo[g];add(stock.received[g],static_cast<std::uint64_t>(cargo[g]));trip->delivered[g]=cargo[g];}
@@ -1121,6 +1126,12 @@ void World::consume_original_food() {
                     [](const auto& row,BuildingId id){return row.house_id<id;});
                 if(at==processing->houses.end()||at->house_id!=h.building_id)invalid("House consumed a meal without an actual first receipt");
                 if(!at->first_consumption)at->first_consumption=MealConsumptionReceipt{ticks_,static_cast<std::uint8_t>(crop-processed_food_first_meal+1)};
+                if(crop==11&&!at->first_grade5_consumption){
+                    if(!simulation::salt_spices_meals_enabled(profile_,rule_version_))invalid("Historical House cannot consume Grade5 meals");
+                    auto prefix=stock.consumed;prefix[11]-=static_cast<std::uint64_t>(consumed[crop]);
+                    if(!stock.quality_witness)invalid("Grade5 consumption requires its actual arrival witness");
+                    at->first_grade5_consumption=Grade5ConsumptionWitness{ticks_,stock.received,prefix,*stock.quality_witness};
+                }
             }
         }
         if (!volume(stock.amounts)) h.house.food_quality=0;

@@ -14,7 +14,7 @@ struct Topic {
     std::vector<std::string> lines;
 };
 
-std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration) {
+std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals) {
     std::array<Topic,9> result{{
         {"Controls",{
             "5 Select: visible-pixel inspection; construction picks ground.",
@@ -107,6 +107,24 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration) {
             "A rebuild pays full price and receives a new identity.",
             "No refund; paid histories and lifetime limits remain."};
     }
+    if(salt_spices_meals) {
+        result[5].lines={
+            "Shift-M Mill | Shift-K Food Shop | Shift-G recipes 1-5.",
+            "Shift-J Salt Mine: authored2x2 flat permitted land.",
+            "Full staff works80 ticks per Salt, finite16; Mine stores8.",
+            "Salt reaches Mills only through physical courier arrivals.",
+            "Ctrl-M cycles paid Mills; Ctrl-W cycles Warehouses.",
+            "Ctrl-J cycles paid Salt Mines; selection spends nothing.",
+            "Shift-B: Mill, then Warehouse, Bind again to confirm.",
+            "Shift-I orders Spices for the selected licensed Mill.",
+            "Gateway license costs40; Spices order2 costs12 Funds.",
+            "Finite external16; eight orders; boundary then real return.",
+            "Each Mill holds at most2 Salt and2 Spices.",
+            "Grade5: four distinct raw Foods+Spices, or three+both.",
+            "100 staffed ticks make five grade5 meals, quality100.",
+            "Food Shop -> House needs physical delivery and consumption."};
+        result[8].lines.push_back("Salt Mine stays protected; gateways wait for bound Mill closure.");
+    }
     return result;
 }
 
@@ -143,7 +161,7 @@ std::optional<AgricultureHelpAction> AgricultureHelp::button_at(double x,double 
     return std::nullopt;
 }
 
-AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware,bool complete_reconfiguration) {
+AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals) {
     AgricultureHelp out;
     out.scale_=std::clamp(scale,1,1024);
     if (!valid_bounds(available_map)) return out;
@@ -168,7 +186,7 @@ AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quali
     out.next_={x+pad+88*unit,button_y,80*unit,28*unit};
     out.close_={x+width-pad-80*unit,button_y,80*unit,28*unit};
     const auto columns=static_cast<std::size_t>(text_width/(10*unit));
-    for (auto& topic:topics(quality_aware,complete_reconfiguration)) {
+    for (auto& topic:topics(quality_aware,complete_reconfiguration,salt_spices_meals)) {
         auto lines=wrap_text(topic.lines,columns);
         for (std::size_t first=0;first<lines.size();first+=static_cast<std::size_t>(rows)) {
             AgricultureHelpPage page;

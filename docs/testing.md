@@ -5,6 +5,167 @@ revision, dirty-worktree status, map, profile, rule version and save schema with
 each result. A display version alone does not identify the behavior tested.
 OpenEmperor saves are JSON documents; original Emperor savegames are unsupported.
 
+## Salt, Spices and grade5 meals (AGRI-MAC16)
+
+Explicit Rule40/policy3/schema56, marker `authored-salt-spices-grade5-v1`,
+revision1, adds paid finite Salt Mines, prepaid physical Spices imports and
+Grade5 Dinners28. Regular **0** / `--salt-spices-grade5` selects it. The
+[Agriculture contract](original-economy/agriculture.md#salt-spices-and-grade5-meals-agri-mac16)
+defines the authored quantities, timing, limits and controls. Rules1–39,
+schemas1–55, defaults and the shared82-body/58-channel budgets remain exact.
+The supplied model's price/staffing and observed recipe branches do not prove
+Original mining, trade, footprint, unit conversion, timing or artwork parity.
+
+### Cold Alpha03 and matching independent proofs
+
+The frozen944-file source manifest is
+`.local/agri-mac16/final-03/frozen-source-02.json`, SHA
+`42d41d18398bbf6193c4b790b03f6d4a0743470234e8862a5bfb4e3d82086b27`.
+Tests ran against merged base `2090ee6436d1bac31f5da5fa1d41f18600dbde9c`
+plus the reviewed working tree. Publication of those same sources does not
+claim a later rebuild. All three builds are fresh native arm64 builds; the
+private toolchain SHA is
+`e026ba05a441b45c8c4a2a5324e8914f91addd5e9d248c249550ce908a0eec70`.
+It uses assertion-enabled `-g1 -O1` in Debug/Sanitizer and normal Release
+`-O3 -DNDEBUG`, system SDL3 and isolated output roots. Recorded command; choose
+new destination suffixes when rerunning:
+
+```sh
+CMAKE_GENERATOR=Ninja \
+CMAKE_TOOLCHAIN_FILE="$PWD/.local/agri-mac16/native-validation.cmake" \
+python3 tools/alpha_check.py --system-sdl --jobs 8 \
+  --data .local/gog-extracted/app \
+  --build-dir .local/agri-mac16/alpha03-debug \
+  --release-build-dir .local/agri-mac16/alpha03-release \
+  --sanitize-build-dir .local/agri-mac16/alpha03-sanitize \
+  --report .local/agri-mac16/alpha-final-03.json
+```
+
+The complete cold Alpha03 matrix is **PASS**:
+
+| Stage | Actual result |
+| --- | --- |
+| Debug | 483/483 PASS;0 skipped;2128.406s |
+| Release | 483/483 PASS;0 skipped;1702.178s |
+| ASan/UBSan | 483/483 PASS;0 skipped;11869.691s |
+| Historical-profile endurance | PASS:100000 ticks and12 real JSON roundtrips per configuration |
+| Render stress / session lifecycles | PASS:3000 frames each Debug/San,100 sessions,owned texture counters zero |
+| Read-only Original inputs | PASS:all9 used files unchanged |
+| Complete pipeline | PASS;18540.446s wall time |
+
+The report is `.local/agri-mac16/alpha-final-03.json`, SHA
+`f7754fbd6029b573a02b7efa32d9dfd72523d4153e40fcd207cf3caee2bfc306`.
+Root's independent inventory/JUnit/source check is
+`final-03/root-matrix-verification-01.json`, SHA
+`98f9cb728663a8ad457d10977f9c873f90c42ae1fbb74074f16370740b50f6bf`,
+under the same private root. `full_data` names the runner's configured data,
+adapter and rendering scope; it does not establish Original gameplay parity.
+
+There are25 MAC16 registrations:20 disjoint World scenarios, Save, View, two CLI
+contracts and actual paid-city acceptance. Every inherited458 registration,
+command, timeout and scheduling property stays exact. The20 selectors retain
+all assertions and the same600-second individual deadline; they separate the
+previous monolithic executable's independent scenarios. The low-Funds fixture
+pays for4963 real roads through existing bounded World road batches, without
+granting funds, stock, population, staffing or ticks. It retains the exact
+atomic prepaid-import refusal:10.374s in the focused sanitizer run and
+12.172s in the complete ASan/UBSan matrix.
+No deadline or gameplay speed was changed.
+
+Matching independent **Debug, Release and ASan/UBSan each PASS74/74**, with
+complete portable equality to `docs/original-economy/core-parity.json`, SHA
+`2fbc95a997608e2ae51906e3995a86bb0fd103995e845fad027c0fb24bd9914d`.
+The46 parity /18 corrected /6 unverified /4 unsupported classifications remain
+exact. The actual historical `--execute` command reproduces246 artifacts,
+including137 paid saves for Rules24–35, and the separate Rule36 replay's
+24000 ticks /20 checkpoints /40 canonical and roundtrip files /6 Recovery
+payloads. Plan, work trace and final state match literally. Only ordinary
+random Recovery filename metadata is normalized after full payload checks.
+This bounded byte proof does not by itself cover every historical Rule1–39
+save; the complete matrix retains their separate regressions.
+
+The aggregate is `final-03/independent-core-historical-agent.json`, SHA
+`7623f922cad74eb94063443651eb2ad1e6d9828dbee3f70ff70f1e3f8038c20f`,
+under `.local/agri-mac16/`. It records all four actual sequential commands,
+exit0 statuses, reports and source/library/Original/baseline/SDK guards.
+Historical verification SHA is
+`f8882f093d08a0cfe8e17eb798a7ad8ca02329831142e8e339d9144f5ebec5b0`.
+The private decoded Rule36 creator copy remains unchanged; retained compressed
+baseline inputs were not rewritten.
+
+Alpha01 retains its failed reviewed-source/API fingerprint check and interrupted
+matrix. The reviewed correction changes only public metadata fingerprints,
+including `current.files`103→108; all74 cases, observations, classifications
+and eleven core DTO pins stay exact. Alpha02 retains its completed464/464
+Debug/Release results and the new monolithic World test's600-second sanitizer
+timeout, with no sanitizer diagnostic. Its interrupted sanitizer matrix is not
+a PASS. The initial split20-case sanitizer focus passed, including the slower
+584-second road setup; only the genuine paid road batching then reduced that
+setup to10 seconds. Failed/setup/interrupted receipts remain under ignored
+`.local/agri-mac16/`; only the final matching Alpha03 is the completion matrix.
+
+### Actual paid production, consumption and replay
+
+The registered supplied-source Chengdu scenario passes in all three
+configurations. Its123 paid commands construct26 bodies/27 channels. RecipeA
+(four distinct raw plus Spices) completes at7080; actual House consumption
+follows at7384. RecipeB (three raw plus Salt and Spices) completes at12502;
+both alternatives have actual House use by12637. A further12000 ticks reaches
+24637, with20 Grade5 portions consumed through the sole House Food event.
+No injected stock, funds, residents, staffing or arrival flags are used.
+
+Each of two independent processes verifies11 full canonical and Recovery
+checkpoints, including prepaid outbound, loaded caravan, active Grade5 work,
+loaded Mill→Shop and Shop→House cargo, both recipes and actual consumption.
+The final sanitizer result is
+`.local/agri-mac16/ctest-paid-city-64165b8bfa1c496398d173deed5abe8b/result.json`,
+SHA `26fa5345f41d6d0c401cad72ea637ee7f71934758713a5e7f409c6ac8eeaf5fe`.
+Original inputs and executable guards remain unchanged. The older focused
+`ctest-paid-city-57343933a75a4d3cadd2d5afc4069594` supplies the native smoke's
+earned inputs and predates the coincident-two-Mine receipt correction; it is
+not substituted for the final matrix's paid acceptance.
+
+### Bounded native Cocoa/Metal keyboard and F5/F9
+
+Native02 is **PASS_BOUNDED_KEYBOARD_SMOKE**. Three isolated apps contain only
+our executable, launcher, plist and17 public compatibility JSONs; Original
+data and earned saves remain external. Actual Cocoa/Metal reports1100×700
+points/2200×1400 pixels, density2, no stderr and normal SDL quit. Menu0 starts
+an empty40/3/56 city and F5 saves normally. An earned active Grade5 save
+reproduces the full saved state at tick6981; one real tick/F5 earns6982/work2,
+then an
+unsaved6983 and F9/F5 restore the full saved baseline at tick6982. The real loaded Spices
+caravan similarly preserves cargo2/reserved2 across395→396→unsaved397→396.
+
+The observation receipt is
+`.local/agri-mac16/native-02/session-01/native-observations.json`, SHA
+`0f613a38ba2922fe133851d415c588fd72fea5d288f77a72512d4691dcb855ef`.
+The independent audit SHA is
+`ae4a50c3d6b49b00f3f43e6ee4bf322441106a2f50d30f5fe8487641ae6a55e8`.
+It accounts for174 raw events through102 retained records, with zero
+overwrites. Seventy-seven mouse motions coalesce into five retained records;
+each retained record has unchanged state and no action. Those records do not
+individually retain all intermediate motion states, and the motion source is
+unattributed. No native pointer construction is claimed.
+
+The post-Alpha scoped binding is
+`.local/agri-mac16/native-03/final-binding-02-post-alpha.json`, SHA
+`a662153cc5269283a2f0c606e24510e7ee858b7c71f0832363a859d3196b0d6f`.
+It verifies all374 runtime/header/resource files, compiler/flags/SDL, the
+completed Alpha03 report and all Native02/Original/earned-Recovery/prior-native
+guards. The entire final Alpha03 Release executable and native bundle copies
+are byte-identical, SHA
+`13761388eb70416929f20d1364bdcedcf8eb5cb3885ae51978eebe012385d5d2`.
+Only the reviewed CMake/World-test delta separates this freeze from Native02's
+source preparation. This is no new GUI run or whole-static-archive equivalence
+claim; the earlier stricter archive-mismatch refusal remains preserved.
+
+Native acceptance covers keyboard setup, inspection and persistence of already
+earned saves; it does not establish native mouse placement, a human-played
+production chain or Original runtime parity. Mouse automation, human playtest
+and distribution-package acceptance remain **NOT_RUN**.
+
+
 ## Build and automated checks
 
 From the repository root, with the dependencies described in the

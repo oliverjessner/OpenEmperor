@@ -194,13 +194,13 @@ World World::restore_physical_food_growers(const WorldSnapshot& s,std::shared_pt
     world.validate_fishing_context();world.validate_hunting_context();return world;
 }
 World World::create_irrigation_generation(std::uint32_t version,std::shared_ptr<const MapPermissions> permissions,
-    std::shared_ptr<const original::OriginalRulesModel> model,std::shared_ptr<const OriginalTerrainFacts> terrain) {
+    std::shared_ptr<const original::OriginalRulesModel> model,std::shared_ptr<const OriginalTerrainFacts> terrain,std::shared_ptr<const LandTradeBoundaryFacts> boundary) {
     if(!permissions || permissions->policy_version()!=kBridgesMapPermissionsPolicyVersion || !model || !terrain ||
         !terrain->irrigation_complete() || !terrain->fertility_complete())
         invalid("Irrigation creation requires policy3 and complete source-bound model/terrain facts");
     const auto width=permissions->width(),height=permissions->height();auto mask=permissions->building_mask();
     World world(width,height,std::move(mask),RulesProfile::CityV16,version,
-        std::move(permissions),true,std::move(model),std::move(terrain));
+        std::move(permissions),true,std::move(model),std::move(terrain),std::move(boundary));
     world.original_production_->fire_protection.emplace();
     world.validate_original_hemp_model();world.validate_agriculture_model();world.validate_original_consumption_model();
     world.validate_original_services_model();world.validate_original_water_model();world.validate_original_housing_model();
@@ -216,7 +216,7 @@ World World::restore_playable_agriculture(const WorldSnapshot& s,std::shared_ptr
     return restore_irrigation_generation(kPlayableAgricultureRuleVersion,s,std::move(permissions),std::move(model),std::move(terrain));
 }
 World World::restore_irrigation_generation(std::uint32_t version,const WorldSnapshot& s,std::shared_ptr<const MapPermissions> permissions,
-    std::shared_ptr<const original::OriginalRulesModel> model,std::shared_ptr<const OriginalTerrainFacts> terrain) {
+    std::shared_ptr<const original::OriginalRulesModel> model,std::shared_ptr<const OriginalTerrainFacts> terrain,std::shared_ptr<const LandTradeBoundaryFacts> boundary) {
     if(s.profile!=RulesProfile::CityV16 || s.rule_version!=version || !permissions || !model || !terrain ||
         permissions->policy_version()!=kBridgesMapPermissionsPolicyVersion || !terrain->fertility_complete() || !terrain->irrigation_complete())
         invalid("Irrigation restore requires its exact generation, policy3 and complete source-bound model/terrain");
@@ -226,7 +226,7 @@ World World::restore_irrigation_generation(std::uint32_t version,const WorldSnap
         if(at==s.buildings.end() || terrain->fertility(at->cell)!=100)
             invalid("Irrigation generation retains Rice fertility100 construction admission");
     }
-    auto world=restore_impl(s,{},std::move(permissions),true,std::move(model),std::move(terrain));
+    auto world=restore_impl(s,{},std::move(permissions),true,std::move(model),std::move(terrain),std::move(boundary));
     world.validate_original_hemp_model();world.validate_agriculture_model();world.validate_original_consumption_model();
     world.validate_original_services_model();world.validate_original_water_model();world.validate_original_housing_model();
     world.validate_original_industry_model();world.validate_original_finance_model();world.validate_irrigation_model();

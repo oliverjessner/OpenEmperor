@@ -27,6 +27,18 @@ std::uint64_t multiply(std::uint64_t a,std::uint64_t b) {
     if (b && a>UINT64_MAX/b) throw std::overflow_error("original finance product exhausted");
     return a*b;
 }
+// Rule40 import prepayments are real expenses, not paid construction. Keep
+// the historical public reconciliation signature and feed its total expense
+// operand through checked arithmetic only for the explicit successor.
+std::uint64_t paid_expenses(RulesProfile profile,std::uint32_t version,std::uint64_t construction,
+        const std::optional<SaltSpicesMealsState>& supplements) {
+    if (!simulation::salt_spices_meals_enabled(profile,version)) return construction;
+    if (!supplements || supplements->orders.size()>supplement_order_limit)
+        invalid("Rule40 finance requires bounded actual prepaid supplement orders");
+    const auto imports=multiply(static_cast<std::uint64_t>(supplements->orders.size()),
+        static_cast<std::uint64_t>(supplement_import_portion*supplement_spices_unit_price));
+    return add(construction,imports);
+}
 template<class Rows> const auto& by_id(const Rows& rows,BuildingId id) {
     const auto it=std::lower_bound(rows.begin(),rows.end(),id,[](const auto& row,BuildingId key){
         if constexpr (requires {row.building_id;}) return row.building_id<key;
@@ -260,7 +272,7 @@ void World::validate_original_finance_snapshot(const WorldSnapshot& s) {
     const auto taxes=validate_records(s.original_production->finance,s.original_economy->houses,
         s.original_production->housing,s.buildings,s.ticks,nullptr,false,simulation::original_fire_protection_enabled(s.profile,s.rule_version));
     if (taxes!=s.taxes_collected_total || !original_finance_accounting_valid(s.treasury,
-        s.taxes_collected_total,s.construction_spent_total,s.maintenance_spent_total))
+        s.taxes_collected_total,paid_expenses(s.profile,s.rule_version,s.construction_spent_total,s.salt_spices_meals),s.maintenance_spent_total))
         invalid("original finance global payments or Funds do not reconcile");
     } catch (const std::overflow_error&) {invalid("original finance snapshot arithmetic exceeds supported counters");}
 }
@@ -379,7 +391,7 @@ bool World::original_finance_history_valid() const {
             }
         }
         return taxes==taxes_collected_total_ && maintenance==maintenance_spent_total_ &&
-            original_finance_accounting_valid(treasury_,taxes_collected_total_,construction_spent_total_,maintenance_spent_total_);
+            original_finance_accounting_valid(treasury_,taxes_collected_total_,paid_expenses(profile_,rule_version_,construction_spent_total_,salt_spices_meals_),maintenance_spent_total_);
     } catch (const std::invalid_argument&) {return false;}
       catch (const std::overflow_error&) {return false;}
 }

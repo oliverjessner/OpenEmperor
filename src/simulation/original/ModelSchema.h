@@ -57,7 +57,8 @@ enum class ModelBuilding : std::uint16_t {
     FishingQuay = 31,
     HuntersTent = 33,
     Mill = 53,
-    FoodShop = 66
+    FoodShop = 66,
+    SaltMine = 37
 };
 
 // Ordered ALL HOUSES records. Vacant House has no separate house-table row.

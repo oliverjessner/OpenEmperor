@@ -206,7 +206,7 @@ void World::arrive_land_trader(CourierState& c) {
 }
 bool World::land_trade_state_valid() const {
     try {
-        const bool enabled=authored_land_trade_enabled();if(!enabled)return !land_trade_&&!land_trade_boundary_;
+        const bool enabled=authored_land_trade_enabled();if(!enabled)return !land_trade_&&(!land_trade_boundary_||salt_spices_meals_enabled());
         if(!land_trade_||!land_trade_boundary_||!original_rules_model_||land_trade_->model_source!=trade_model_source(*original_rules_model_)||
            land_trade_->source_map_sha256!=land_trade_boundary_->source_map_sha256())return false;
         const auto balance=land_trade_balance();

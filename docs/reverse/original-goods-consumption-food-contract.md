@@ -561,3 +561,22 @@ cannot inherit them by analogy. The
 [production candidate register](../original-economy/oe55-production.md) records
 that research boundary without adding Food stocks, consumption events or a
 new World generation.
+
+
+## Authored playable supplement adapter (AGRI-MAC16)
+
+Rule40/schema56 uses the verified Grade5 *alternative structure* above:
+4 distinct bases + Spices, or3 distinct bases + Salt + Spices. It does not
+translate native raw request arithmetic into physical World units. The
+5-input/100-staffed-tick/5-meal quantities, source37 ordinary-land2x2 geometry,
+finite16-Salt deposit,80-tick extraction,2-Spice prepaid order/6-Funds price,
+40-Funds license and all stock/trip bounds are explicitly **AUTHORED**.
+The source37 model row independently supplies only prepared cost/workforce
+(actual supplied model:180/17); Resource0 and the name are not an Original
+Salt origin/deposit proof. Native geometry/deposit/work/transport and recipe
+units/timing remain **UNKNOWN**. World commits all selected ingredients
+atomically after physical prior-arrival and output-headroom checks, rather
+than reproducing the native partial-mutation/ambiguous return-register path.
+No Original runtime, raw numeric profile or historical schema is activated.
+The [playable contract](../original-economy/agriculture.md#salt-spices-and-grade5-meals-agri-mac16)
+records the independently authored authority and finite failure domains.

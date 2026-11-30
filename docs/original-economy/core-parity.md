@@ -422,6 +422,17 @@ Rules24–29 canonical JSON/state files byte for byte through8,000 ticks,
 including actual cargo. Neither check establishes Original field timing or
 physical crop Growers. Private commands/reports remain under `.local/agri-mac05`.
 
+AGRI-MAC16 reviews Rule40's additive World/Salt-Spices APIs, default-zero Grade5
+history and separately prepared SaltMine37 model capability. Matching fresh
+libraries are required because these optional C++ members change the ABI.
+The historical four-grade arrays,74 canonical vectors, classifications, fork
+pins and real-model digest remain exact; the eleven original core-state DTO
+pins are unchanged. New supplement/runtime sources are fingerprinted explicitly.
+This compatibility binding establishes no Original Salt mining, Spices trade,
+Mill recipe, Grade5, actor or clock parity. The public report may refresh source
+metadata only after an actual successful independent comparison; historical
+numerical observations and limitations must remain identical.
+
 [fork-model]: https://github.com/amscova/OpenEmperor/blob/d861d2912337c09751cb68196f85d5a30752726e/src/simulation/original/ModelData.cpp
 [fork-desirability]: https://github.com/amscova/OpenEmperor/blob/d861d2912337c09751cb68196f85d5a30752726e/src/simulation/original/Desirability.cpp
 [fork-house]: https://github.com/amscova/OpenEmperor/blob/d861d2912337c09751cb68196f85d5a30752726e/src/simulation/original/HouseEvolution.cpp

@@ -77,7 +77,8 @@ and use **Recipe grade** / Shift-G to choose one to four distinct ingredients.
 Actual staffed work turns each consumed ingredient portion into one Dinners
 portion of that grade. Physical shop deliveries share the existing House Food
 stock and consumption event. Inspect recipes, cargo, returns and first receipts.
-These recipes and timing are authored; Salt, Spices and grade5 remain unavailable.
+These recipes and timing are authored; Salt, Spices and grade5 remain unavailable
+in Rules34–39. Their separate Rule40 selection is described below.
 
 **V Food Warehouses** or `--food-warehouses` selects separate Rule35. Existing
 paid Warehouses gain a finite Food compartment and their own Food courier.
@@ -123,6 +124,15 @@ process uncommitted raw ingredients before Drain. Removal gives no refund;
 rebuilds pay full price and receive new identities. The eight-entry lifetime
 journal, 82-body/58-channel budgets and per-kind quotas remain finite. See the
 [complete reconfiguration guide](docs/original-economy/agriculture.md#complete-agriculture-reconfiguration-agri-mac15).
+
+**0 Salt / Spices / Grade5 (40)** or `--salt-spices-grade5` selects the separate
+Rule40/policy3/schema56 successor. Earn Salt through a paid, finite authored
+Mine and order prepaid Spices through a source-bound physical Caravan. Only
+actual arrivals supply the Mill's separate supplements; its two Grade5 recipes
+then require staffed work and real Mill→Shop→House delivery and consumption.
+[Rules, controls and limits](docs/original-economy/agriculture.md#salt-spices-and-grade5-meals-agri-mac16),
+[executed checks](docs/testing.md#salt-spices-and-grade5-meals-agri-mac16).
+
 
 The [human playtest checklist](HUMAN_PLAYTEST.md) and
 [technical checks](docs/testing.md#final-agriculture-integration-agri-mac14)
