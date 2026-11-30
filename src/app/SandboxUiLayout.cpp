@@ -156,7 +156,7 @@ InspectorLayout make_inspector_layout(Rect panel,int scale,std::size_t buildings
     return out;
 }
 
-Layout make_layout(int width,int height,int window_width,int window_height,bool open,bool fire_watch,bool desirability,bool water,bool health,bool income,bool service,bool bridges,bool ramps,bool original_production,bool industry_page,bool original_fire_protection,bool original_music_venues,bool original_agriculture,bool original_irrigation,bool playable_fishing,bool playable_hunting,bool food_processing) {
+Layout make_layout(int width,int height,int window_width,int window_height,bool open,bool fire_watch,bool desirability,bool water,bool health,bool income,bool service,bool bridges,bool ramps,bool original_production,bool industry_page,bool original_fire_protection,bool original_music_venues,bool original_agriculture,bool original_irrigation,bool playable_fishing,bool playable_hunting,bool food_processing,bool salt_spices_meals) {
     Layout out;
     out.scale=std::max(1,static_cast<int>(std::lround(std::min(
         width/static_cast<double>(std::max(1,window_width)),
@@ -202,6 +202,10 @@ Layout make_layout(int width,int height,int window_width,int window_height,bool 
     if (playable_hunting) tools.push_back(Action::OriginalHuntersTent);
     if (food_processing) {
         tools.push_back(Action::OriginalMill);tools.push_back(Action::OriginalFoodShop);
+    }
+    if (salt_spices_meals) {
+        tools.push_back(Action::OriginalSaltMine);
+        tools.push_back(Action::ConfigureSupplementImport);tools.push_back(Action::ImportSpices);
     }
     const int tool_count=static_cast<int>(tools.size());
     const int tool_columns=wrapped_tools ? (food_processing ? 6:original_production ? 5:health ? 4:5):tool_count;

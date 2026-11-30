@@ -125,9 +125,15 @@ HOUSING_SIMULATION_DEPENDENCIES = ("original-rules-model", "original-desirabilit
 # diagnostic and a read-only closure helper. DTO fields, core component pins
 # and literal historical observations remain unchanged. The new contract is
 # fingerprinted with the reviewed runtime sources; fresh archives are required.
+# AGRI-MAC16 adds explicit Rule40 APIs, optional finite Salt/Spices authority
+# and default-zero Grade5 provenance. Existing four-grade arrays, historical
+# probe calls and all numerical vectors stay exact. The separately prepared
+# SaltMine37 model capability and new directly included DTO require matching
+# fresh archives. These reviewed ABI/source pins establish no Original Salt,
+# trade, Mill, recipe, actor, clock or Grade5 gameplay parity.
 REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalCultureState.h": "c577ef5b6111833508a718b967be649597dce55e",
-    "World.h": "523ed8a9bc62762e69c9acb007d6d497f353af67",
+    "World.h": "f9fd50cf27a913b1d50a5f38045a89e17b98c629",
     "GrowerNavigationState.h": "b08f36ade9f77e064936bbe247070d4ed52302ec",
     "GrowerLifecycleState.h": "ebd1494add1e99f72948a36df5d5eea5c45a4401",
     "GrowerSourceFacts.h": "c4bbdd4ab08d1eb41bfeb87fc20c576cf8df01d1",
@@ -137,7 +143,8 @@ REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "SourceCellRamp.h": "7279cfbd61fd20ac24e35739c0f5f3138380dd38",
     "OriginalTerrainFacts.h": "b22d4fb214405dee9ce98cdfacc26d0092b5df6f",
     "MultiFieldAgricultureState.h": "8f0e0b59aa1196ceaaabaa74afbd5d8843c7b1bc",
-    "FoodProcessingState.h": "d056d675dcfa6aca3e7ba67303f5c1edf4318f17",
+    "FoodProcessingState.h": "205c29c5d206633d556e200add3a7ba16406bf6f",
+    "SaltSpicesMealsState.h": "1ef1c050887e676088dab068063bf57bba57fc45",
     "AgricultureReconfigurationState.h": "a21fde4adab91ccf763a668014cbdf2e5426257f",
     "FoodWarehousesState.h": "d4bf79e8230261a6aa6e51d71a50b4358df8400f",
     "IrrigationProductivityState.h": "02087bce419492bdfabf5c0414f23a2194f185de",
@@ -565,11 +572,13 @@ def current_source_hashes() -> dict[str,str]:
         "WorldSeasonalHemp.cpp", "SeasonalAgricultureRules.cpp", "WorldPlantations.cpp",
         "WorldOriginalHemp.cpp", "WorldIrrigationProductivity.cpp", "WorldFoodProcessing.cpp",
         "WorldFoodWarehouses.cpp", "WorldAgricultureReconfiguration.cpp", "WorldOriginalIndustry.cpp",
+        "WorldSaltSpicesMeals.cpp", "WorldOriginalHousing.cpp", "WorldLandTrade.cpp",
         "WorldOriginalFinance.cpp", "WorldFire.cpp", "WorldOriginalDemolition.cpp")]
     sources.append(ROOT / "src/persistence/OriginalGrowerContext.cpp")
     sources.append(ROOT / "src/simulation/IrrigatedHarvestContract.h")
     sources.append(ROOT / "src/simulation/QualityAwareFoodDispatchContract.h")
     sources.append(ROOT / "src/simulation/CompleteAgricultureReconfigurationContract.h")
+    sources.append(ROOT / "src/simulation/SaltSpicesMealsContract.h")
     sources += [ROOT / "src/simulation" / name for name in REVIEWED_HOUSING_WORLD_API_GIT_BLOBS]
     return {str(path.relative_to(ROOT)):sha256(path) for path in sorted(sources)}
 
@@ -676,8 +685,10 @@ def run_comparison(args: argparse.Namespace, output: Path) -> dict[str, Any]:
     # AGRI-MAC09 adds separate optional Mill53/FoodShop66 rows and factory
     # alongside the historical Hunter33 and Quay31 capabilities. Historical prepared sets/default flags and actual
     # fourth-module calls retain their contract; fresh archives match layout.
-    for name, expected in (("ModelSchema.h", "4b247e9b7191309108c7b6e5b799895c88800de2"),
-                           ("OriginalRulesModel.h", "e890f093b989d4a07d0e6b59183b8da16dbc2a16")):
+    # AGRI-MAC16 appends SaltMine37 and a separately selected preparation with
+    # an optional source row; every earlier preparation keeps it absent.
+    for name, expected in (("ModelSchema.h", "564832fe404134a7931a9d256b91b85a728300ca"),
+                           ("OriginalRulesModel.h", "2fc82efdfb8f59f127e0de9aac390c0975ea43af")):
         header = ROOT / "src/simulation/original" / name
         actual = hashlib.sha1(b"blob " + str(header.stat().st_size).encode() + b"\0" + header.read_bytes()).hexdigest()
         if actual != expected:

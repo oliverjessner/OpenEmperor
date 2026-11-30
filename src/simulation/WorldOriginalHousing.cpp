@@ -50,10 +50,10 @@ void add(std::uint64_t& total,std::uint64_t value) {
 std::uint64_t admission_opportunities(std::uint64_t first,std::uint64_t through) {
     return through<first ? 0:1+(through-first)/40;
 }
-void basic_input(const original::HouseState& input,bool cardinal_water,bool agriculture=false) {
+void basic_input(const original::HouseState& input,bool cardinal_water,bool agriculture=false,bool grade5=false) {
     if (!original::is_house_type(input.type) || input.type<original::HouseType::Shelter ||
         input.type==original::HouseType::EliteUnoccupied || input.occupants<=0 || input.devolve_counter>original::devolve_limit(input.type) ||
-        input.desirability<-100 || input.desirability>(cardinal_water ? 110:100) || input.food_quality>(agriculture ? 90:80))
+        input.desirability<-100 || input.desirability>(cardinal_water ? 110:100) || input.food_quality>(grade5 ? 100:agriculture ? 90:80))
         invalid("unsupported occupied Housing evaluation input");
     for (std::size_t g=0;g<original::goods_count;++g) {
         const auto stock=original::goods_stock(input,static_cast<original::Goods>(g));
@@ -348,7 +348,7 @@ void World::validate_original_housing_snapshot(const WorldSnapshot& s) {
         if (first>s.ticks || first<b.placed_tick || first-b.placed_tick<120 || (first-b.placed_tick-120)%40 ||
             !occupied_type(b.kind,h.house.type) || h.house.occupants<=0 || h.original_status!=3 || !h.access_enabled || h.cycle_phase)
             invalid("Housing admission must preserve its paid family and real120+40k opportunity");
-        basic_input(h.house,simulation::original_cardinal_terrain_enabled(s.profile,s.rule_version),agriculture);
+        basic_input(h.house,simulation::original_cardinal_terrain_enabled(s.profile,s.rule_version),agriculture,simulation::salt_spices_meals_enabled(s.profile,s.rule_version));
         const auto initial_index=row_index(admitted_type(b.kind));const auto& initial=row.first_transitions[initial_index];
         OriginalHousingEvaluation expected_admission;expected_admission.tick=first;expected_admission.input=empty;
         if (!initial || initial->kind!=OriginalHousingTransitionKind::Admission || initial->evaluation!=expected_admission ||
@@ -393,7 +393,7 @@ void World::validate_original_housing_snapshot(const WorldSnapshot& s) {
         if (row.consumption_rows[initial_index].events<original_housing_consumption_events(initial_until)-original_housing_consumption_events(first-1))
             invalid("Housing consumption omitted mandatory initial-type events");
         for (const auto* proof:proofs) {
-            const auto& e=*proof;basic_input(e.input,simulation::original_cardinal_terrain_enabled(s.profile,s.rule_version),agriculture);
+            const auto& e=*proof;basic_input(e.input,simulation::original_cardinal_terrain_enabled(s.profile,s.rule_version),agriculture,simulation::salt_spices_meals_enabled(s.profile,s.rule_version));
             if (!occupied_type(b.kind,e.input.type) || e.tick<first || e.tick>s.ticks ||
                 original_housing_evaluation_tick(e.tick)!=e.tick || e.input.occupants>h.house.occupants)
                 invalid("Housing evaluation has impossible paid family/occupied phase");

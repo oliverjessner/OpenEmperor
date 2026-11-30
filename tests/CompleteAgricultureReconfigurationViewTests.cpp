@@ -38,7 +38,7 @@ void bounds(Menu& menu,bool retained){
         "G Agriculture Irrigation (rule 26)","V Food warehouses (35)","P Playable Agriculture (rule 27)",
         "E Physical Growers (31)","F Playable Fishing (rule 28)","Z Seasons (32)","Y Playable Hunting (rule 29)",
         "C Multi-field Agriculture (30)","J Irrigated harvest (37)","8 Quality-aware Food (38)",
-        "9 Complete reconfiguration (39)"};
+        "9 Reconfigure owners (39)","0 Salt & Spices (40)"};
     std::vector<SDL_FRect> all;
     const auto add=[&](const char* label){const auto r=menu.diagnostic_button_rect(label);
         check(r&&r->x>=0&&r->y>=0&&r->x+r->w<=600&&r->y+r->h<=358,
@@ -72,7 +72,7 @@ void complete_generation_menu(source::Fixture& source,SDL_Window* window,SDL_Ren
     oe::menu::write_settings(app,preferences);Menu menu({},app);menu.initialize(window,renderer);
     check(menu.state()==Menu::State::MainMenu,"Independent sources did not reach normal menu");
     bounds(menu,false);unchanged_defaults(menu);
-    click(menu,window,renderer,"9 Complete reconfiguration (39)");wait_map(menu,39);
+    click(menu,window,renderer,"9 Reconfigure owners (39)");wait_map(menu,39);
     check(menu.complete_agriculture_reconfiguration_setup()&&menu.original_agriculture_setup()&&
         !menu.quality_aware_food_dispatch_setup(),"Rule39 pointer selection changed to an inherited factory");
     key(menu,SDLK_ESCAPE);key(menu,SDLK_9);wait_map(menu,39);start(menu);

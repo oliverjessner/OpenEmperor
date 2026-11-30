@@ -82,7 +82,7 @@ class CompleteAgricultureReconfigurationCli(unittest.TestCase):
                 self.rejected(arguments)
 
     def test_duplicate_and_every_incompatible_lineage_are_refused(self):
-        incompatible = (FLAG, "--quality-aware-food-dispatch", "--irrigated-harvest", "--agriculture-reconfiguration", "--food-warehouses",
+        incompatible = (FLAG, "--salt-spices-grade5", "--quality-aware-food-dispatch", "--irrigated-harvest", "--agriculture-reconfiguration", "--food-warehouses",
                         "--food-processing", "--irrigation-productivity", "--seasonal-agriculture",
                         "--physical-food-growers", "--multi-field-agriculture", "--playable-hunting",
                         "--playable-fishing", "--playable-agriculture", "--original-irrigation",

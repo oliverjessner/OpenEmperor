@@ -65,7 +65,8 @@ public:
         if((world_.rule_version()!=sim::kAgricultureReconfigurationRuleVersion&&
             world_.rule_version()!=sim::kIrrigatedHarvestRuleVersion&&
             world_.rule_version()!=sim::kQualityAwareFoodDispatchRuleVersion&&
-            world_.rule_version()!=sim::kCompleteAgricultureReconfigurationRuleVersion)||!world_.agriculture_reconfiguration_enabled())return cache;
+            world_.rule_version()!=sim::kCompleteAgricultureReconfigurationRuleVersion&&
+            world_.rule_version()!=sim::kSaltSpicesMealsRuleVersion)||!world_.agriculture_reconfiguration_enabled())return cache;
         for(const auto& body:world_.buildings()) {
             if(!body.placed||!supported(body.kind))continue;
             auto source=body.id;

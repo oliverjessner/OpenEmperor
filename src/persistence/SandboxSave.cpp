@@ -2235,6 +2235,7 @@ std::uint32_t protected_agriculture_save_target(const fs::path& path) {
                 if(parsed==52 || parsed=="52") throw ProtectedTarget{52};
                 if(parsed==53 || parsed=="53") throw ProtectedTarget{53};
                 if(parsed==54 || parsed=="54") throw ProtectedTarget{54};
+                if(parsed==56 || parsed=="56") throw ProtectedTarget{56};
                 if(parsed==55 || parsed=="55") throw ProtectedTarget{55};
             }
             return true;
@@ -2541,29 +2542,32 @@ simulation::IrrigationProductivityState parse_irrigation_productivity(const json
 std::uint64_t positive_processing(const json& value,std::uint64_t maximum=UINT64_MAX) {
     const auto result=number(value,maximum);require(result>0,"schema50 requires a positive recipe sequence or grade");return result;
 }
-json food_processing_batch_json(const simulation::FoodProcessingBatch& batch) {
-    return {{"sequence",batch.sequence},{"started_tick",batch.started_tick},{"grade",batch.grade},
+json food_processing_batch_json(const simulation::FoodProcessingBatch& batch,bool grade5=false) {
+    require(grade5||batch.supplements==std::array<std::uint8_t,2>{},"Historical processing cannot write supplement debits");
+    json result={{"sequence",batch.sequence},{"started_tick",batch.started_tick},{"grade",batch.grade},
         {"ingredients",batch.ingredients},{"work",batch.work}};
+    if(grade5)result["supplements"]=batch.supplements;
+    return result;
 }
-simulation::FoodProcessingBatch parse_food_processing_batch(const json& value) {
-    simulation::FoodProcessingBatch batch;
-    batch.sequence=positive_processing(field(value,"sequence"));batch.started_tick=number(field(value,"started_tick"));
-    batch.grade=static_cast<std::uint8_t>(positive_processing(field(value,"grade"),4));
+simulation::FoodProcessingBatch parse_food_processing_batch(const json& value,bool grade5=false) {
+    simulation::FoodProcessingBatch batch;batch.sequence=positive_processing(field(value,"sequence"));
+    batch.started_tick=number(field(value,"started_tick"));
+    batch.grade=static_cast<std::uint8_t>(positive_processing(field(value,"grade"),grade5?5:4));
     const auto& ingredients=field(value,"ingredients");
-    require(ingredients.is_array() && ingredients.size()==batch.ingredients.size(),
-        "schema50 recipe requires exactly seven ingredient flags");
-    for(std::size_t i=0;i<batch.ingredients.size();++i)
-        batch.ingredients[i]=static_cast<std::uint8_t>(number(ingredients[i],1));
-    batch.work=static_cast<std::uint32_t>(number(field(value,"work"),80));
-    require(canonical_fields(value,food_processing_batch_json(batch)),"schema50 contains unknown recipe authority");
+    require(ingredients.is_array() && ingredients.size()==7,"schema50 recipe requires exactly seven typed ingredient flags");
+    for(std::size_t i=0;i<7;++i)batch.ingredients[i]=static_cast<std::uint8_t>(number(ingredients[i],1));
+    batch.work=static_cast<std::uint32_t>(number(field(value,"work"),UINT32_MAX));
+    if(grade5){const auto& supplements=field(value,"supplements");require(supplements.is_array()&&supplements.size()==2,"schema56 recipe requires Salt/Spices unit flags");
+        for(std::size_t i=0;i<2;++i)batch.supplements[i]=static_cast<std::uint8_t>(number(supplements[i],1));}
+    require(canonical_fields(value,food_processing_batch_json(batch,grade5)),"schema50 contains unknown recipe batch authority");
     return batch;
 }
-json food_processing_receipt_json(const simulation::FoodProcessingReceipt& receipt) {
-    return {{"batch",food_processing_batch_json(receipt.batch)},{"completed_tick",receipt.completed_tick}};
+json food_processing_receipt_json(const simulation::FoodProcessingReceipt& receipt,bool grade5=false) {
+    return {{"batch",food_processing_batch_json(receipt.batch,grade5)},{"completed_tick",receipt.completed_tick}};
 }
-simulation::FoodProcessingReceipt parse_food_processing_receipt(const json& value) {
-    simulation::FoodProcessingReceipt receipt{parse_food_processing_batch(field(value,"batch")),number(field(value,"completed_tick"))};
-    require(canonical_fields(value,food_processing_receipt_json(receipt)),"schema50 contains unknown completion receipt authority");
+simulation::FoodProcessingReceipt parse_food_processing_receipt(const json& value,bool grade5=false) {
+    simulation::FoodProcessingReceipt receipt{parse_food_processing_batch(field(value,"batch"),grade5),number(field(value,"completed_tick"))};
+    require(canonical_fields(value,food_processing_receipt_json(receipt,grade5)),"schema50 contains unknown completion receipt authority");
     return receipt;
 }
 json food_processing_arrival_json(const simulation::FoodProcessingArrival& arrival) {
@@ -2586,86 +2590,97 @@ template<class T,std::size_t Count,class Decode> std::array<std::optional<T>,Cou
     for(std::size_t i=0;i<Count;++i)if(!value[i].is_null())result[i]=decode(value[i]);
     return result;
 }
-json food_processing_json(const simulation::FoodProcessingState& state) {
+simulation::ProcessedFoodQualityWitness parse_processing_quality(const json& value){
+    simulation::ProcessedFoodQualityWitness result;
+    result.transfer=parse_production_transfer(field(value,"transfer"));result.tick=number(field(value,"tick"));
+    const auto& accepted=field(value,"accepted");require(accepted.is_array()&&accepted.size()==simulation::processed_food_count,"Full meal witness requires twelve amounts");
+    for(std::size_t i=0;i<simulation::processed_food_count;++i)result.accepted[i]=static_cast<std::int32_t>(number(accepted[i],INT32_MAX));
+    result.consumed_before=parse_production_counters<simulation::processed_food_count>(field(value,"consumed_before"));
+    result.previous_quality=static_cast<std::uint8_t>(number(field(value,"previous_quality"),UINT8_MAX));
+    require(canonical_fields(value,agriculture_quality_json(result)),"Full meal witness contains unknown authority");return result;
+}
+json food_processing_json(const simulation::FoodProcessingState& state,bool grade5=false) {
     using namespace simulation;
     require(state.mills.size()<=food_processing_mill_limit && state.shops.size()<=food_processing_shop_limit &&
         state.houses.size()<=Rules::city_v10_household_limit,"schema50 processing collection exceeds bounded limits");
+    const auto receipt=[&](const FoodProcessingReceipt& value){return food_processing_receipt_json(value,grade5);};
     json mills=json::array(),shops=json::array(),houses=json::array();
     for(const auto& row:state.mills) {
-        const auto receipt=row.last_receipt ? food_processing_receipt_json(*row.last_receipt):json(nullptr);
-        mills.push_back({{"mill_id",static_cast<std::uint32_t>(row.mill_id)},{"requested_grade",row.requested_grade},
+        require(grade5||row.grade5==Grade5ProcessingHistory{},"Historical Mill cannot write Grade5 history");
+        json item={{"mill_id",static_cast<std::uint32_t>(row.mill_id)},{"requested_grade",row.requested_grade},
             {"started",row.started},{"completed",row.completed},{"productive_ticks",row.productive_ticks},
             {"ingredients_consumed",row.ingredients_consumed},{"completed_by_grade",row.completed_by_grade},
             {"first_ingredients",processing_history_json(row.first_ingredients,food_processing_arrival_json)},
-            {"first_completions",processing_history_json(row.first_completions,food_processing_receipt_json)},
-            {"active",row.active ? food_processing_batch_json(*row.active):json(nullptr)},
-            {"last_receipt",std::move(receipt)}});
+            {"first_completions",processing_history_json(row.first_completions,receipt)},
+            {"active",row.active ? food_processing_batch_json(*row.active,grade5):json(nullptr)},
+            {"last_receipt",row.last_receipt ? receipt(*row.last_receipt):json(nullptr)}};
+        if(grade5)item["grade5"]={{"completed",row.grade5.completed},{"ingredients_consumed",row.grade5.ingredients_consumed},
+            {"first_completions",processing_history_json(row.grade5.first_completions,receipt)}};
+        mills.push_back(std::move(item));
     }
-    for(const auto& row:state.shops)shops.push_back({{"shop_id",static_cast<std::uint32_t>(row.shop_id)},
-        {"market_id",static_cast<std::uint32_t>(row.market_id)},
-        {"first_meals",processing_history_json(row.first_meals,food_processing_arrival_json)}});
-    for(const auto& row:state.houses)houses.push_back({{"house_id",static_cast<std::uint32_t>(row.house_id)},
-        {"first_receipt",agriculture_quality_json(row.first_receipt)},
-        {"first_by_grade",processing_history_json(row.first_by_grade,food_processing_arrival_json)},
-        {"first_consumption",row.first_consumption ? json{{"tick",row.first_consumption->tick},
-            {"grade",row.first_consumption->grade}}:json(nullptr)}});
-    return {{"revision",food_processing_revision},{"mills",std::move(mills)},
-        {"shops",std::move(shops)},{"houses",std::move(houses)}};
+    for(const auto& row:state.shops){
+        require(grade5||!row.first_grade5,"Historical Shop cannot write Grade5 provenance");
+        json item={{"shop_id",static_cast<std::uint32_t>(row.shop_id)},{"market_id",static_cast<std::uint32_t>(row.market_id)},
+            {"first_meals",processing_history_json(row.first_meals,food_processing_arrival_json)}};
+        if(grade5)item["first_grade5"]=row.first_grade5 ? food_processing_arrival_json(*row.first_grade5):json(nullptr);
+        shops.push_back(std::move(item));
+    }
+    for(const auto& row:state.houses){
+        require(grade5||(!row.first_grade5&&!row.first_grade5_consumption),"Historical House cannot write Grade5 provenance");
+        json item={{"house_id",static_cast<std::uint32_t>(row.house_id)},{"first_receipt",agriculture_quality_json(row.first_receipt)},
+            {"first_by_grade",processing_history_json(row.first_by_grade,food_processing_arrival_json)},
+            {"first_consumption",row.first_consumption ? json{{"tick",row.first_consumption->tick},{"grade",row.first_consumption->grade}}:json(nullptr)}};
+        if(grade5){
+            item["first_grade5"]=row.first_grade5 ? food_processing_arrival_json(*row.first_grade5):json(nullptr);
+            const auto& use=row.first_grade5_consumption;
+            item["first_grade5_consumption"]=use ? json{{"tick",use->tick},{"received_before",use->received_before},
+                {"consumed_before",use->consumed_before},{"arrival",agriculture_quality_json(use->arrival)}}:json(nullptr);
+        }
+        houses.push_back(std::move(item));
+    }
+    return {{"revision",food_processing_revision},{"mills",std::move(mills)},{"shops",std::move(shops)},{"houses",std::move(houses)}};
 }
-simulation::FoodProcessingState parse_food_processing(const json& j) {
+simulation::FoodProcessingState parse_food_processing(const json& j,bool grade5=false) {
     using namespace simulation;
-    require(number(field(j,"revision"),UINT32_MAX)==food_processing_revision,
-        "schema50 requires its exact Food processing revision");
-    FoodProcessingState state;
-    const auto& mills=field(j,"mills");
+    require(number(field(j,"revision"),UINT32_MAX)==food_processing_revision,"schema50 requires its exact Food processing revision");
+    const auto receipt=[&](const json& value){return parse_food_processing_receipt(value,grade5);};
+    FoodProcessingState state;const auto& mills=field(j,"mills");
     require(mills.is_array() && mills.size()<=food_processing_mill_limit,"schema50 Mill collection exceeds bound");
-    for(const auto& value:mills) {
+    for(const auto& value:mills){
         MillProcessing row;row.mill_id=production_id(field(value,"mill_id"));
         require(state.mills.empty() || state.mills.back().mill_id<row.mill_id,"schema50 Mill IDs must be sorted unique");
-        row.requested_grade=static_cast<std::uint8_t>(positive_processing(field(value,"requested_grade"),4));
-        row.started=number(field(value,"started"));row.completed=number(field(value,"completed"));
-        row.productive_ticks=number(field(value,"productive_ticks"));
+        row.requested_grade=static_cast<std::uint8_t>(positive_processing(field(value,"requested_grade"),grade5?5:4));
+        row.started=number(field(value,"started"));row.completed=number(field(value,"completed"));row.productive_ticks=number(field(value,"productive_ticks"));
         const auto& consumed=field(value,"ingredients_consumed");
-        require(consumed.is_array() && consumed.size()==row.ingredients_consumed.size(),
-            "schema50 ingredient histories require exactly four recipe grades");
-        for(std::size_t i=0;i<row.ingredients_consumed.size();++i)
-            row.ingredients_consumed[i]=parse_production_counters<7>(consumed[i]);
+        require(consumed.is_array() && consumed.size()==4,"schema50 ingredient histories require exactly four recipe grades");
+        for(std::size_t i=0;i<4;++i)row.ingredients_consumed[i]=parse_production_counters<7>(consumed[i]);
         row.completed_by_grade=parse_production_counters<4>(field(value,"completed_by_grade"));
         row.first_ingredients=parse_processing_history<FoodProcessingArrival,7>(field(value,"first_ingredients"),parse_food_processing_arrival);
-        row.first_completions=parse_processing_history<FoodProcessingReceipt,4>(field(value,"first_completions"),parse_food_processing_receipt);
-        const auto& active=field(value,"active");if(!active.is_null())row.active=parse_food_processing_batch(active);
-        const auto& receipt=field(value,"last_receipt");
-        if(!receipt.is_null())row.last_receipt=parse_food_processing_receipt(receipt);
+        row.first_completions=parse_processing_history<FoodProcessingReceipt,4>(field(value,"first_completions"),receipt);
+        const auto& active=field(value,"active");if(!active.is_null())row.active=parse_food_processing_batch(active,grade5);
+        const auto& last=field(value,"last_receipt");if(!last.is_null())row.last_receipt=receipt(last);
+        if(grade5){const auto& extra=field(value,"grade5");row.grade5.completed=number(field(extra,"completed"));
+            row.grade5.ingredients_consumed=parse_production_counters<7>(field(extra,"ingredients_consumed"));
+            row.grade5.first_completions=parse_processing_history<FoodProcessingReceipt,2>(field(extra,"first_completions"),receipt);}
         state.mills.push_back(row);
     }
-    const auto& shops=field(j,"shops");
-    require(shops.is_array() && shops.size()<=food_processing_shop_limit,"schema50 Food Shop collection exceeds bound");
-    for(const auto& value:shops) {
-        FoodProcessingShop row;row.shop_id=production_id(field(value,"shop_id"));row.market_id=production_id(field(value,"market_id"));
+    const auto& shops=field(j,"shops");require(shops.is_array() && shops.size()<=food_processing_shop_limit,"schema50 Food Shop collection exceeds bound");
+    for(const auto& value:shops){FoodProcessingShop row;row.shop_id=production_id(field(value,"shop_id"));row.market_id=production_id(field(value,"market_id"));
         row.first_meals=parse_processing_history<FoodProcessingArrival,4>(field(value,"first_meals"),parse_food_processing_arrival);
-        require(state.shops.empty() || state.shops.back().shop_id<row.shop_id,"schema50 Food Shop IDs must be sorted unique");
-        state.shops.push_back(row);
-    }
-    const auto& houses=field(j,"houses");
-    require(houses.is_array() && houses.size()<=Rules::city_v10_household_limit,"schema50 meal House history exceeds bound");
-    for(const auto& value:houses) {
-        MealHouseHistory row;row.house_id=production_id(field(value,"house_id"));
+        if(grade5){const auto& first=field(value,"first_grade5");if(!first.is_null())row.first_grade5=parse_food_processing_arrival(first);}
+        require(state.shops.empty() || state.shops.back().shop_id<row.shop_id,"schema50 Food Shop IDs must be sorted unique");state.shops.push_back(row);}
+    const auto& houses=field(j,"houses");require(houses.is_array() && houses.size()<=Rules::city_v10_household_limit,"schema50 meal House history exceeds bound");
+    for(const auto& value:houses){MealHouseHistory row;row.house_id=production_id(field(value,"house_id"));
         require(state.houses.empty() || state.houses.back().house_id<row.house_id,"schema50 meal House IDs must be sorted unique");
-        const auto& receipt=field(value,"first_receipt");auto& witness=row.first_receipt;
-        witness.transfer=parse_production_transfer(field(receipt,"transfer"));witness.tick=number(field(receipt,"tick"));
-        const auto& accepted=field(receipt,"accepted");
-        require(accepted.is_array() && accepted.size()==processed_food_count,"schema50 meal receipt requires twelve amounts");
-        for(std::size_t i=0;i<processed_food_count;++i)witness.accepted[i]=static_cast<std::int32_t>(number(accepted[i],INT32_MAX));
-        witness.consumed_before=parse_production_counters<processed_food_count>(field(receipt,"consumed_before"));
-        witness.previous_quality=static_cast<std::uint8_t>(number(field(receipt,"previous_quality"),UINT8_MAX));
+        row.first_receipt=parse_processing_quality(field(value,"first_receipt"));
         row.first_by_grade=parse_processing_history<FoodProcessingArrival,4>(field(value,"first_by_grade"),parse_food_processing_arrival);
-        const auto& consumed=field(value,"first_consumption");
-        if(!consumed.is_null())row.first_consumption=MealConsumptionReceipt{number(field(consumed,"tick")),
-            static_cast<std::uint8_t>(positive_processing(field(consumed,"grade"),4))};
+        const auto& consumed=field(value,"first_consumption");if(!consumed.is_null())row.first_consumption=MealConsumptionReceipt{number(field(consumed,"tick")),static_cast<std::uint8_t>(positive_processing(field(consumed,"grade"),grade5?5:4))};
+        if(grade5){const auto& first=field(value,"first_grade5");if(!first.is_null())row.first_grade5=parse_food_processing_arrival(first);
+            const auto& use=field(value,"first_grade5_consumption");if(!use.is_null())row.first_grade5_consumption=Grade5ConsumptionWitness{number(field(use,"tick")),
+                parse_production_counters<processed_food_count>(field(use,"received_before")),parse_production_counters<processed_food_count>(field(use,"consumed_before")),parse_processing_quality(field(use,"arrival"))};}
         state.houses.push_back(row);
     }
-    require(canonical_fields(j,food_processing_json(state)),"schema50 contains unknown or noncanonical processing authority");
-    return state;
+    require(canonical_fields(j,food_processing_json(state,grade5)),"schema50 contains unknown or noncanonical processing authority");return state;
 }
 json food_warehouse_delivery_json(const simulation::FoodWarehouseDelivery& arrival) {
     return {{"transfer",production_transfer_json(arrival.transfer)},
@@ -2755,7 +2770,84 @@ simulation::AgricultureReconfigurationState parse_agriculture_reconfiguration(co
     require(canonical_fields(value,agriculture_reconfiguration_json(state)),"schema52 contains unknown or noncanonical drain/removal authority");
     return state;
 }
+json supplement_arrival_json(const simulation::SupplementArrival& a){
+    return {{"transfer",production_transfer_json(a.transfer)},{"source",static_cast<std::uint32_t>(a.source)},{"tick",a.tick},{"amount",a.amount}};
+}
+simulation::SupplementArrival parse_supplement_arrival(const json& j){
+    simulation::SupplementArrival a{parse_production_transfer(field(j,"transfer")),production_id(field(j,"source")),number(field(j,"tick")),
+        static_cast<std::int32_t>(positive_processing(field(j,"amount"),4))};
+    require(canonical_fields(j,supplement_arrival_json(a)),"schema56 supplement arrival has unknown authority");return a;
+}
+json salt_spices_meals_json(const simulation::SaltSpicesMealsState& state){
+    using namespace simulation;const auto& source=state.model_source;
+    require(source.format_version==original::model_schema_version&&valid_hash(source.sha256)&&source.byte_count>0&&source.byte_count<=original::max_model_bytes&&
+        static_cast<std::size_t>(source.difficulty)<original::difficulty_count&&valid_hash(state.source_map_sha256),"schema56 supplement source identity invalid");
+    require(state.mines.size()<=salt_mine_limit&&state.stocks.size()<=salt_mine_limit+food_processing_mill_limit&&state.trips.size()<=supplement_trip_limit&&
+        state.bindings.size()<=food_processing_mill_limit&&state.orders.size()<=supplement_order_limit&&state.recipe_commits.size()<=supplement_recipe_commit_limit,"schema56 supplement collection exceeds bounded limits");
+    json mines=json::array(),stocks=json::array(),trips=json::array(),bindings=json::array(),orders=json::array(),commits=json::array();
+    for(const auto& x:state.mines)mines.push_back({{"mine_id",static_cast<std::uint32_t>(x.mine_id)},{"productive_ticks",x.productive_ticks},{"first_extracted_tick",x.first_extracted_tick?json(*x.first_extracted_tick):json(nullptr)},{"extracted_ticks",x.extracted_ticks}});
+    for(const auto& x:state.stocks)stocks.push_back({{"building_id",static_cast<std::uint32_t>(x.building_id)},{"amounts",x.amounts},{"received",x.received},
+        {"departed",x.departed},{"returned",x.returned},{"recipe_consumed",x.recipe_consumed},{"first_received",processing_history_json(x.first_received,supplement_arrival_json)}});
+    for(const auto& x:state.trips)trips.push_back({{"transfer",production_transfer_json(x.transfer)},{"source",static_cast<std::uint32_t>(x.source)},
+        {"target",static_cast<std::uint32_t>(x.target)},{"loaded",x.loaded},{"delivered",x.delivered},{"returned",x.returned},{"resource",static_cast<unsigned>(x.resource)},{"phase",static_cast<unsigned>(x.phase)},
+        {"dispatched_tick",x.dispatched_tick},{"arrived_tick",x.arrived_tick?json(*x.arrived_tick):json(nullptr)},{"settled_tick",x.settled_tick?json(*x.settled_tick):json(nullptr)}});
+    for(const auto& x:state.bindings)bindings.push_back({{"mill_id",static_cast<std::uint32_t>(x.mill_id)},{"gateway_id",static_cast<std::uint32_t>(x.gateway_id)},
+        {"courier_id",static_cast<std::uint32_t>(x.courier_id)},{"configured_tick",x.configured_tick},{"configured_sequence",x.configured_sequence}});
+    for(const auto& x:state.orders)orders.push_back({{"id",static_cast<std::uint32_t>(x.id)},{"caravan_id",static_cast<std::uint32_t>(x.caravan_id)},
+        {"mill_id",static_cast<std::uint32_t>(x.mill_id)},{"gateway_id",static_cast<std::uint32_t>(x.gateway_id)},{"courier_id",static_cast<std::uint32_t>(x.courier_id)},
+        {"resource",static_cast<unsigned>(x.resource)},{"ordered_tick",x.ordered_tick},{"ordered_sequence",x.ordered_sequence},
+        {"boundary_tick",x.boundary_tick?json(*x.boundary_tick):json(nullptr)},{"completed_tick",x.completed_tick?json(*x.completed_tick):json(nullptr)}});
+    for(const auto& x:state.recipe_commits)commits.push_back({{"mill_id",static_cast<std::uint32_t>(x.mill_id)},{"sequence",x.sequence},{"tick",x.tick},{"amounts",x.amounts},
+        {"completed_tick",x.completed_tick?json(*x.completed_tick):json(nullptr)}});
+    return {{"revision",salt_spices_meals_revision},{"model_source",{{"format_version",source.format_version},{"sha256",source.sha256},{"byte_count",source.byte_count},
+        {"difficulty",static_cast<unsigned>(source.difficulty)}}},{"source_map_sha256",state.source_map_sha256},{"mines",mines},{"stocks",stocks},{"trips",trips},
+        {"bindings",bindings},{"orders",orders},{"recipe_commits",commits},{"next_order_id",state.next_order_id},{"next_caravan_id",state.next_caravan_id}};
+}
+simulation::SaltSpicesMealsState parse_salt_spices_meals(const json& j){
+    using namespace simulation;require(number(field(j,"revision"),UINT32_MAX)==salt_spices_meals_revision,"schema56 requires exact supplement revision");
+    SaltSpicesMealsState state;const auto& source=field(j,"model_source");
+    state.model_source={static_cast<std::uint32_t>(number(field(source,"format_version"),UINT32_MAX)),str(field(source,"sha256")),
+        number(field(source,"byte_count"),original::max_model_bytes),static_cast<original::Difficulty>(number(field(source,"difficulty"),original::difficulty_count-1))};
+    state.source_map_sha256=str(field(j,"source_map_sha256"));
+    state.next_order_id=static_cast<std::uint32_t>(positive_processing(field(j,"next_order_id"),UINT32_MAX));
+    state.next_caravan_id=static_cast<std::uint32_t>(positive_processing(field(j,"next_caravan_id"),UINT32_MAX));
+    const auto rows=[&](const char* key,std::size_t limit)->const json&{const auto& v=field(j,key);require(v.is_array()&&v.size()<=limit,"schema56 supplement rows exceed bound");return v;};
+    const auto amounts=[&](const json& v){require(v.is_array()&&v.size()==2,"schema56 supplement amounts require Salt and Spices");SupplementAmounts out{};
+        for(std::size_t g=0;g<2;++g)out[g]=static_cast<std::int32_t>(number(v[g],salt_mine_capacity));return out;};
+    const auto optional_tick=[&](const json& v)->std::optional<std::uint64_t>{return v.is_null()?std::nullopt:std::optional<std::uint64_t>{number(v)};};
+    for(const auto& v:rows("mines",salt_mine_limit)){
+        SaltMineProduction x;x.mine_id=production_id(field(v,"mine_id"));x.productive_ticks=number(field(v,"productive_ticks"));x.first_extracted_tick=optional_tick(field(v,"first_extracted_tick"));
+        const auto& extracted=field(v,"extracted_ticks");require(extracted.is_array()&&extracted.size()<=static_cast<std::size_t>(salt_mine_deposit),"schema56 Salt extraction witnesses exceed finite deposit");
+        for(const auto& tick:extracted)x.extracted_ticks.push_back(number(tick));state.mines.push_back(std::move(x));
+    }
+    for(const auto& v:rows("stocks",salt_mine_limit+food_processing_mill_limit)){
+        SupplementStock x;x.building_id=production_id(field(v,"building_id"));x.amounts=amounts(field(v,"amounts"));
+        x.received=parse_production_counters<2>(field(v,"received"));x.departed=parse_production_counters<2>(field(v,"departed"));
+        x.returned=parse_production_counters<2>(field(v,"returned"));x.recipe_consumed=parse_production_counters<2>(field(v,"recipe_consumed"));
+        x.first_received=parse_processing_history<SupplementArrival,2>(field(v,"first_received"),parse_supplement_arrival);state.stocks.push_back(x);
+    }
+    for(const auto& v:rows("trips",supplement_trip_limit)){
+        SupplementTrip x;x.transfer=parse_production_transfer(field(v,"transfer"));x.source=production_id(field(v,"source"));x.target=production_id(field(v,"target"));
+        x.loaded=static_cast<std::int32_t>(number(field(v,"loaded"),4));x.delivered=static_cast<std::int32_t>(number(field(v,"delivered"),4));x.returned=static_cast<std::int32_t>(number(field(v,"returned"),4));
+        x.resource=static_cast<SupplementResource>(number(field(v,"resource"),1));
+        x.phase=static_cast<OriginalGoodsTransferPhase>(number(field(v,"phase"),static_cast<unsigned>(OriginalGoodsTransferPhase::Returned)));
+        x.dispatched_tick=number(field(v,"dispatched_tick"));x.arrived_tick=optional_tick(field(v,"arrived_tick"));x.settled_tick=optional_tick(field(v,"settled_tick"));state.trips.push_back(x);
+    }
+    for(const auto& v:rows("bindings",food_processing_mill_limit))state.bindings.push_back({production_id(field(v,"mill_id")),production_id(field(v,"gateway_id")),
+        static_cast<CourierId>(positive_processing(field(v,"courier_id"),UINT32_MAX)),number(field(v,"configured_tick")),number(field(v,"configured_sequence"))});
+    for(const auto& v:rows("orders",supplement_order_limit)){
+        SupplementImportOrder x;x.id=static_cast<SupplementOrderId>(positive_processing(field(v,"id"),UINT32_MAX));
+        x.caravan_id=static_cast<SupplementCaravanId>(positive_processing(field(v,"caravan_id"),UINT32_MAX));x.mill_id=production_id(field(v,"mill_id"));
+        x.gateway_id=production_id(field(v,"gateway_id"));x.courier_id=static_cast<CourierId>(positive_processing(field(v,"courier_id"),UINT32_MAX));
+        x.resource=static_cast<SupplementResource>(number(field(v,"resource"),1));x.ordered_tick=number(field(v,"ordered_tick"));x.ordered_sequence=number(field(v,"ordered_sequence"));
+        x.boundary_tick=optional_tick(field(v,"boundary_tick"));x.completed_tick=optional_tick(field(v,"completed_tick"));state.orders.push_back(x);
+    }
+    for(const auto& v:rows("recipe_commits",supplement_recipe_commit_limit))state.recipe_commits.push_back({production_id(field(v,"mill_id")),
+        positive_processing(field(v,"sequence")),number(field(v,"tick")),amounts(field(v,"amounts")),optional_tick(field(v,"completed_tick"))});
+    require(canonical_fields(j,salt_spices_meals_json(state)),"schema56 contains unknown or noncanonical supplement authority");return state;
+}
 json production_document_json(const SaveDocument& d) {
+    const bool salt_spices=simulation::salt_spices_meals_enabled(d.world.profile,d.world.rule_version);
     const bool complete_reconfiguration=simulation::complete_agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version);
     const bool quality_aware=simulation::quality_aware_food_dispatch_enabled(d.world.profile,d.world.rule_version);
     const bool irrigated_harvest=quality_aware || simulation::irrigated_harvest_enabled(d.world.profile,d.world.rule_version);
@@ -2775,7 +2867,7 @@ json production_document_json(const SaveDocument& d) {
     const bool fire=simulation::original_fire_protection_enabled(d.world.profile,d.world.rule_version);
     const bool culture=simulation::original_music_venues_enabled(d.world.profile,d.world.rule_version);
     const bool venue_service=simulation::original_venue_house_service_enabled(d.world.profile,d.world.rule_version);
-    const auto schema=complete_reconfiguration ? 55U:quality_aware ? 54U:irrigated_harvest ? 53U:reconfiguration ? 52U:warehouses ? 51U:processing ? 50U:productivity ? 49U:seasonal ? 48U:physical ? 47U:multi ? 46U:hunting ? 45U:fishing ? 44U:playable ? 43U:irrigation ? 42U:plantations ? 41U:agriculture ? 40U:venue_service ? 39U:culture ? 38U:simulation::original_safe_demolition_enabled(d.world.profile,d.world.rule_version) ? 35U:
+    const auto schema=salt_spices ? 56U:complete_reconfiguration ? 55U:quality_aware ? 54U:irrigated_harvest ? 53U:reconfiguration ? 52U:warehouses ? 51U:processing ? 50U:productivity ? 49U:seasonal ? 48U:physical ? 47U:multi ? 46U:hunting ? 45U:fishing ? 44U:playable ? 43U:irrigation ? 42U:plantations ? 41U:agriculture ? 40U:venue_service ? 39U:culture ? 38U:simulation::original_safe_demolition_enabled(d.world.profile,d.world.rule_version) ? 35U:
         simulation::original_deadline_food_dispatch_enabled(d.world.profile,d.world.rule_version) ? 34U:
         simulation::original_deadline_service_dispatch_enabled(d.world.profile,d.world.rule_version) ? 33U:
         simulation::original_deadline_fire_dispatch_enabled(d.world.profile,d.world.rule_version) ? 32U:
@@ -2800,8 +2892,12 @@ json production_document_json(const SaveDocument& d) {
         "Food processing requires exclusive Rule34/schema50 authority");
     require(d.world.agriculture_reconfiguration.has_value()==reconfiguration,"Agriculture reconfiguration authority requires exact Rule36/schema52");
     if(reconfiguration) simulation::World::validate_agriculture_reconfiguration_snapshot(d.world);
+    require(d.world.salt_spices_meals.has_value()==salt_spices,"Supplement authority requires exact Rule40/schema56");
+    if(salt_spices) simulation::World::validate_salt_spices_meals_snapshot(d.world);
     require(d.world.food_warehouses.has_value()==warehouses,"Food Warehouse authority requires exact Rule35/schema51");
     if(warehouses) simulation::World::validate_food_warehouses_snapshot(d.world);
+    require(d.world.salt_spices_meals.has_value()==salt_spices,"Supplement authority requires exact Rule40/schema56");
+    if(salt_spices) simulation::World::validate_salt_spices_meals_snapshot(d.world);
     if(processing) simulation::World::validate_food_processing_snapshot(d.world);
     require(d.world.irrigation_productivity.has_value()==productivity,"Irrigation productivity requires exact Rule33/schema49");
     if(productivity) simulation::World::validate_irrigation_productivity_snapshot(d.world);
@@ -2830,13 +2926,14 @@ json production_document_json(const SaveDocument& d) {
     projected.world.plantations.reset();
     projected.world.irrigation.reset();projected.world.fishing_food.reset();projected.world.fishing.reset();
     projected.world.hunting_food.reset();projected.world.hunting.reset();
-    projected.world.processed_food.reset();projected.world.food_processing.reset();projected.world.food_warehouses.reset();projected.world.agriculture_reconfiguration.reset();
+    projected.world.salt_spices_meals.reset();projected.world.processed_food.reset();projected.world.food_processing.reset();projected.world.food_warehouses.reset();projected.world.agriculture_reconfiguration.reset();
     projected.world.multi_field_agriculture.reset();
     projected.world.physical_food_growers.reset();
     projected.world.seasonal_agriculture.reset();
-    projected.world.irrigation_productivity.reset();
+    projected.world.irrigation_productivity.reset();projected.world.salt_spices_meals.reset();
     for (auto& building:projected.world.buildings) {
-        if (processing && (building.kind==simulation::Object::OriginalMill53 || building.kind==simulation::Object::OriginalFoodShop66)) building.kind=simulation::Object::Pottery;
+        if (salt_spices&&building.kind==simulation::Object::OriginalSaltMine37) building.kind=simulation::Object::Pottery;
+        else if (processing && (building.kind==simulation::Object::OriginalMill53 || building.kind==simulation::Object::OriginalFoodShop66)) building.kind=simulation::Object::Pottery;
         else if (hunting && building.kind==simulation::Object::OriginalHuntersTent) building.kind=simulation::Object::Pottery;
         else if (fishing && building.kind==simulation::Object::OriginalFishingQuay) building.kind=simulation::Object::Pottery;
         else if (irrigation && building.kind==simulation::Object::OriginalIrrigationPump) building.kind=simulation::Object::Pottery;
@@ -2868,7 +2965,8 @@ json production_document_json(const SaveDocument& d) {
             building.kind=simulation::Object::ServicePost;
     }
     for (auto& courier:projected.world.couriers) {
-        if (warehouses && courier.role==simulation::CourierRole::OriginalWarehouseFood) courier.role=simulation::CourierRole::MarketFoodDistribution;
+        if(salt_spices&&(courier.role==simulation::CourierRole::SaltMineCourier||courier.role==simulation::CourierRole::SupplementCaravan))courier.role=simulation::CourierRole::Service;
+        else if (warehouses && courier.role==simulation::CourierRole::OriginalWarehouseFood) courier.role=simulation::CourierRole::MarketFoodDistribution;
         else if (processing && (courier.role==simulation::CourierRole::OriginalMealsToShop || courier.role==simulation::CourierRole::OriginalMealsToHouse))
             courier.role=simulation::CourierRole::MarketFoodDistribution;
         else if (physical && courier.role==simulation::CourierRole::OriginalFoodGrower)
@@ -2900,6 +2998,8 @@ json production_document_json(const SaveDocument& d) {
     }
     auto result=document_json(projected);
     result["schema_version"]=schema;result["rules"]["version"]=d.world.rule_version;
+    if(salt_spices){result["rules"]["salt_spices_meals"]=simulation::salt_spices_meals_contract;
+        result["rules"]["salt_spices_meals_revision"]=simulation::salt_spices_meals_revision;}
     if(complete_reconfiguration) {
         result["rules"]["complete_agriculture_reconfiguration"]=simulation::complete_agriculture_reconfiguration_contract;
         result["rules"]["complete_agriculture_reconfiguration_revision"]=simulation::complete_agriculture_reconfiguration_revision;
@@ -2957,12 +3057,12 @@ json production_document_json(const SaveDocument& d) {
     }
     if (culture) result["rules"]["music_venues"]=simulation::original_music_venues_contract;
     if (venue_service) result["rules"]["venue_house_service"]=simulation::original_venue_house_service_contract;
-    if (schema==29 || schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) result["rules"]["market_logistics"]=simulation::original_market_logistics_contract;
-    if (schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) result["rules"]["cardinal_water"]=simulation::original_cardinal_water_contract;
+    if (schema==29 || schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) result["rules"]["market_logistics"]=simulation::original_market_logistics_contract;
+    if (schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) result["rules"]["cardinal_water"]=simulation::original_cardinal_water_contract;
     if (schema==31) result["rules"]["inspector_coordination"]=simulation::original_inspector_coordination_contract;
-    if (schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) result["rules"]["deadline_fire_dispatch"]=simulation::original_deadline_fire_dispatch_contract;
-    if (schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) result["rules"]["deadline_service_dispatch"]=simulation::original_deadline_service_dispatch_contract;
-    if (schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) result["rules"]["deadline_food_dispatch"]=simulation::original_deadline_food_dispatch_contract;
+    if (schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) result["rules"]["deadline_fire_dispatch"]=simulation::original_deadline_fire_dispatch_contract;
+    if (schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) result["rules"]["deadline_service_dispatch"]=simulation::original_deadline_service_dispatch_contract;
+    if (schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) result["rules"]["deadline_food_dispatch"]=simulation::original_deadline_food_dispatch_contract;
     if (schema==35) result["rules"]["safe_demolition"]=simulation::original_safe_demolition_contract;
     for (std::size_t i=0;i<d.world.buildings.size();++i)
         result["world"]["buildings"][i]["kind"]=static_cast<int>(d.world.buildings[i].kind);
@@ -2994,9 +3094,11 @@ json production_document_json(const SaveDocument& d) {
     if (agriculture && !fishing) result["world"]["agriculture"]=agriculture_json(*d.world.agriculture);
     if(reconfiguration) result["world"]["agriculture_reconfiguration"]=agriculture_reconfiguration_json(*d.world.agriculture_reconfiguration);
     if(warehouses) result["world"]["food_warehouses"]=food_warehouses_json(*d.world.food_warehouses);
+    if(salt_spices) result["world"]["salt_spices_meals"]=salt_spices_meals_json(*d.world.salt_spices_meals);
+    if(salt_spices) result["world"]["salt_spices_meals"]=salt_spices_meals_json(*d.world.salt_spices_meals);
     if(processing) {
         result["world"]["processed_food"]=agriculture_json(*d.world.processed_food);
-        result["world"]["food_processing"]=food_processing_json(*d.world.food_processing);
+        result["world"]["food_processing"]=food_processing_json(*d.world.food_processing,salt_spices);
     }
     if (hunting) {
         if(!processing) result["world"]["hunting_food"]=agriculture_json(*d.world.hunting_food);
@@ -3016,7 +3118,8 @@ json production_document_json(const SaveDocument& d) {
 }
 SaveDocument parse_production_document(const json& j) {
     const auto schema=number(field(j,"schema_version"));
-    const bool complete_reconfiguration=schema==55;
+    const bool salt_spices=schema==56;
+    const bool complete_reconfiguration=(schema==55 || schema==56);
     const bool quality_aware=schema==54 || complete_reconfiguration;
     const bool irrigated_harvest=schema==53 || quality_aware;
     const bool reconfiguration=schema==52 || irrigated_harvest;
@@ -3032,6 +3135,9 @@ SaveDocument parse_production_document(const json& j) {
     const bool irrigation=schema==42 || playable;
     const bool plantations=schema==41 || irrigation;
     const bool agriculture=schema==40 || plantations;
+    if(salt_spices) require(str(field(field(j,"rules"),"salt_spices_meals"))==simulation::salt_spices_meals_contract&&
+        number(field(field(j,"rules"),"salt_spices_meals_revision"),UINT32_MAX)==simulation::salt_spices_meals_revision,
+        "schema56 requires its exact Salt/Spices/Grade5 contract and revision");
     if(complete_reconfiguration) require(
         str(field(field(j,"rules"),"complete_agriculture_reconfiguration"))==simulation::complete_agriculture_reconfiguration_contract &&
         number(field(field(j,"rules"),"complete_agriculture_reconfiguration_revision"),UINT32_MAX)==simulation::complete_agriculture_reconfiguration_revision,
@@ -3095,22 +3201,22 @@ SaveDocument parse_production_document(const json& j) {
         "schema39 requires its exact authored venue House-service contract");
     if (schema==38 || schema==39) require(str(field(field(j,"rules"),"music_venues"))==simulation::original_music_venues_contract,
         "schema38 requires its exact authored music-venue contract");
-    const bool fire=schema==27 || schema==28 || schema==29 || schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55;
-    if (schema==29 || schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) require(str(field(field(j,"rules"),"market_logistics"))==simulation::original_market_logistics_contract,
+    const bool fire=schema==27 || schema==28 || schema==29 || schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56);
+    if (schema==29 || schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) require(str(field(field(j,"rules"),"market_logistics"))==simulation::original_market_logistics_contract,
         "schema29 requires its exact authored market-logistics contract");
-    if (schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) require(str(field(field(j,"rules"),"cardinal_water"))==simulation::original_cardinal_water_contract,
+    if (schema==30 || schema==31 || schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) require(str(field(field(j,"rules"),"cardinal_water"))==simulation::original_cardinal_water_contract,
         "schema30 requires its exact verified cardinal-water contract");
     if (schema==31) require(str(field(field(j,"rules"),"inspector_coordination"))==simulation::original_inspector_coordination_contract,
         "schema31 requires its exact authored Inspector-coordination contract");
-    if (schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) require(str(field(field(j,"rules"),"deadline_fire_dispatch"))==simulation::original_deadline_fire_dispatch_contract,
+    if (schema==32 || schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) require(str(field(field(j,"rules"),"deadline_fire_dispatch"))==simulation::original_deadline_fire_dispatch_contract,
         "schema32 requires its exact authored deadline-fire-dispatch contract");
-    if (schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) require(str(field(field(j,"rules"),"deadline_service_dispatch"))==simulation::original_deadline_service_dispatch_contract,
+    if (schema==33 || schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) require(str(field(field(j,"rules"),"deadline_service_dispatch"))==simulation::original_deadline_service_dispatch_contract,
         "schema33 requires its exact authored deadline-service-dispatch contract");
-    if (schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) require(str(field(field(j,"rules"),"deadline_food_dispatch"))==simulation::original_deadline_food_dispatch_contract,
+    if (schema==34 || schema==35 || schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) require(str(field(field(j,"rules"),"deadline_food_dispatch"))==simulation::original_deadline_food_dispatch_contract,
         "schema34 requires its exact authored deadline-food-dispatch contract");
     if (schema==35) require(str(field(field(j,"rules"),"safe_demolition"))==simulation::original_safe_demolition_contract,
         "schema35 requires its exact authored safe-demolition contract");
-    const auto rule_version=complete_reconfiguration ? simulation::kCompleteAgricultureReconfigurationRuleVersion:quality_aware ? simulation::kQualityAwareFoodDispatchRuleVersion:irrigated_harvest ? simulation::kIrrigatedHarvestRuleVersion:reconfiguration ? simulation::kAgricultureReconfigurationRuleVersion:warehouses ? simulation::kFoodWarehousesRuleVersion:processing ? simulation::kFoodProcessingRuleVersion:productivity ? simulation::kIrrigationProductivityRuleVersion:seasonal ? simulation::kSeasonalAgricultureRuleVersion:physical ? simulation::kPhysicalFoodGrowersRuleVersion:multi ? simulation::kMultiFieldAgricultureRuleVersion:hunting ? simulation::kPlayableHuntingRuleVersion:fishing ? simulation::kPlayableFishingRuleVersion:
+    const auto rule_version=salt_spices ? simulation::kSaltSpicesMealsRuleVersion:complete_reconfiguration ? simulation::kCompleteAgricultureReconfigurationRuleVersion:quality_aware ? simulation::kQualityAwareFoodDispatchRuleVersion:irrigated_harvest ? simulation::kIrrigatedHarvestRuleVersion:reconfiguration ? simulation::kAgricultureReconfigurationRuleVersion:warehouses ? simulation::kFoodWarehousesRuleVersion:processing ? simulation::kFoodProcessingRuleVersion:productivity ? simulation::kIrrigationProductivityRuleVersion:seasonal ? simulation::kSeasonalAgricultureRuleVersion:physical ? simulation::kPhysicalFoodGrowersRuleVersion:multi ? simulation::kMultiFieldAgricultureRuleVersion:hunting ? simulation::kPlayableHuntingRuleVersion:fishing ? simulation::kPlayableFishingRuleVersion:
         playable ? simulation::kPlayableAgricultureRuleVersion:
         irrigation ? simulation::kOriginalIrrigationRuleVersion:
         plantations ? simulation::kOriginalPlantationsRuleVersion:
@@ -3177,14 +3283,14 @@ SaveDocument parse_production_document(const json& j) {
     if (schema==35) state.safe_demolition=parse_production_safe_demolition(field(production,"safe_demolition"));
     auto projected=j;
     projected["schema_version"]=22;projected["rules"]["version"]=6;
-    for (const char* key:{"original_economy","original_influence","original_goods","original_production","agriculture","plantations","irrigation","fishing_food","fishing","hunting_food","hunting","multi_field_agriculture","physical_food_growers","seasonal_agriculture","irrigation_productivity","processed_food","food_processing","food_warehouses","agriculture_reconfiguration"})
+    for (const char* key:{"original_economy","original_influence","original_goods","original_production","agriculture","plantations","irrigation","fishing_food","fishing","hunting_food","hunting","multi_field_agriculture","physical_food_growers","seasonal_agriculture","irrigation_productivity","processed_food","food_processing","food_warehouses","agriculture_reconfiguration","salt_spices_meals"})
         projected["world"].erase(key);
     auto& buildings=projected["world"]["buildings"];
     require(buildings.is_array() && buildings.size()<=simulation::Rules::original_production_building_limit,
             "schema26 building collection exceeds bound");
     for (auto& building:buildings) {
         if(reconfiguration) building["placed"]=true;
-        const auto kind=number(field(building,"kind"),static_cast<unsigned>(processing ? simulation::Object::OriginalFoodShop66:hunting ? simulation::Object::OriginalHuntersTent:fishing ? simulation::Object::OriginalFishingQuay:irrigation ? simulation::Object::OriginalIrrigationPump:agriculture ? simulation::Object::OriginalSoybeanField:
+        const auto kind=number(field(building,"kind"),static_cast<unsigned>(salt_spices ? simulation::Object::OriginalSaltMine37:processing ? simulation::Object::OriginalFoodShop66:hunting ? simulation::Object::OriginalHuntersTent:fishing ? simulation::Object::OriginalFishingQuay:irrigation ? simulation::Object::OriginalIrrigationPump:agriculture ? simulation::Object::OriginalSoybeanField:
             (schema==38 || schema==39) ? simulation::Object::OriginalTheatre75:simulation::Object::OriginalEliteHouse));
         if(multi && (kind==static_cast<unsigned>(simulation::Object::OriginalWheatField) ||
             kind==static_cast<unsigned>(simulation::Object::OriginalMilletField) ||
@@ -3197,7 +3303,8 @@ SaveDocument parse_production_document(const json& j) {
             building["operating_enabled"]=true;
             building["workforce_priority"]=static_cast<int>(simulation::WorkforcePriority::Normal);
         }
-        if (processing && (kind==static_cast<unsigned>(simulation::Object::OriginalMill53) || kind==static_cast<unsigned>(simulation::Object::OriginalFoodShop66)))
+        if(salt_spices&&kind==static_cast<unsigned>(simulation::Object::OriginalSaltMine37))building["kind"]=static_cast<int>(simulation::Object::Pottery);
+        else if (processing && (kind==static_cast<unsigned>(simulation::Object::OriginalMill53) || kind==static_cast<unsigned>(simulation::Object::OriginalFoodShop66)))
             building["kind"]=static_cast<int>(simulation::Object::Pottery);
         else if (hunting && kind==static_cast<unsigned>(simulation::Object::OriginalHuntersTent))
             building["kind"]=static_cast<int>(simulation::Object::Pottery);
@@ -3244,8 +3351,9 @@ SaveDocument parse_production_document(const json& j) {
     require(couriers.is_array() && couriers.size()<=simulation::Rules::original_production_courier_limit,
             "schema26 courier collection exceeds bound");
     for (auto& courier:couriers) {
-        const auto role=number(field(courier,"role"),static_cast<unsigned>(warehouses ? simulation::CourierRole::OriginalWarehouseFood:processing ? simulation::CourierRole::OriginalMealsToHouse:seasonal ? simulation::CourierRole::OriginalSeasonalHempGrower:physical ? simulation::CourierRole::OriginalFoodGrower:plantations ? simulation::CourierRole::OriginalPlantationGrower:venue_service ? simulation::CourierRole::OriginalVenueMusic:schema==38 ? simulation::CourierRole::OriginalMusicPerformer:simulation::CourierRole::OriginalAuxSupplier));
-        if (warehouses && role==static_cast<unsigned>(simulation::CourierRole::OriginalWarehouseFood))
+        const auto role=number(field(courier,"role"),static_cast<unsigned>(salt_spices ? simulation::CourierRole::SupplementCaravan:warehouses ? simulation::CourierRole::OriginalWarehouseFood:processing ? simulation::CourierRole::OriginalMealsToHouse:seasonal ? simulation::CourierRole::OriginalSeasonalHempGrower:physical ? simulation::CourierRole::OriginalFoodGrower:plantations ? simulation::CourierRole::OriginalPlantationGrower:venue_service ? simulation::CourierRole::OriginalVenueMusic:schema==38 ? simulation::CourierRole::OriginalMusicPerformer:simulation::CourierRole::OriginalAuxSupplier));
+        if(salt_spices&&(role==static_cast<unsigned>(simulation::CourierRole::SaltMineCourier)||role==static_cast<unsigned>(simulation::CourierRole::SupplementCaravan)))courier["role"]=static_cast<int>(simulation::CourierRole::Service);
+        else if (warehouses && role==static_cast<unsigned>(simulation::CourierRole::OriginalWarehouseFood))
             courier["role"]=static_cast<int>(simulation::CourierRole::MarketFoodDistribution);
         else if (processing && (role==static_cast<unsigned>(simulation::CourierRole::OriginalMealsToShop) || role==static_cast<unsigned>(simulation::CourierRole::OriginalMealsToHouse)))
             courier["role"]=static_cast<int>(simulation::CourierRole::MarketFoodDistribution);
@@ -3297,11 +3405,12 @@ SaveDocument parse_production_document(const json& j) {
     d.world.original_goods=parse_production_goods(field(world,"original_goods"));
     if (fire) state.fire_protection=parse_fire_protection(field(production,"fire_protection"),d.world.width,d.world.height);
     d.world.original_production=state;
+    if(salt_spices)d.world.salt_spices_meals=parse_salt_spices_meals(field(world,"salt_spices_meals"));
     if(reconfiguration) d.world.agriculture_reconfiguration=parse_agriculture_reconfiguration(field(world,"agriculture_reconfiguration"));
     if(warehouses) d.world.food_warehouses=parse_food_warehouses(field(world,"food_warehouses"));
     if(processing) {
         d.world.processed_food=parse_agriculture_width<simulation::processed_food_count>(field(world,"processed_food"));
-        d.world.food_processing=parse_food_processing(field(world,"food_processing"));
+        d.world.food_processing=parse_food_processing(field(world,"food_processing"),salt_spices);
     }
     if(productivity) d.world.irrigation_productivity=parse_irrigation_productivity(field(world,"irrigation_productivity"));
     if(seasonal) d.world.seasonal_agriculture=parse_seasonal_agriculture(field(world,"seasonal_agriculture"),productivity);
@@ -3323,8 +3432,12 @@ SaveDocument parse_production_document(const json& j) {
     if (irrigation) simulation::World::validate_irrigation_snapshot(d.world);
     require(d.world.agriculture_reconfiguration.has_value()==reconfiguration,"Agriculture reconfiguration authority requires exact Rule36/schema52");
     if(reconfiguration) simulation::World::validate_agriculture_reconfiguration_snapshot(d.world);
+    require(d.world.salt_spices_meals.has_value()==salt_spices,"Supplement authority requires exact Rule40/schema56");
+    if(salt_spices) simulation::World::validate_salt_spices_meals_snapshot(d.world);
     require(d.world.food_warehouses.has_value()==warehouses,"Food Warehouse authority requires exact Rule35/schema51");
     if(warehouses) simulation::World::validate_food_warehouses_snapshot(d.world);
+    require(d.world.salt_spices_meals.has_value()==salt_spices,"Supplement authority requires exact Rule40/schema56");
+    if(salt_spices) simulation::World::validate_salt_spices_meals_snapshot(d.world);
     if(processing) simulation::World::validate_food_processing_snapshot(d.world);
     if(productivity) simulation::World::validate_irrigation_productivity_snapshot(d.world);
     if(seasonal) simulation::World::validate_seasonal_agriculture_snapshot(d.world);
@@ -3516,6 +3629,7 @@ SaveDocument parse_source_cell_document(const json& j) {
     return d;
 }
 json document_json(const SaveDocument& d) {
+    require(!d.world.salt_spices_meals||simulation::salt_spices_meals_enabled(d.world.profile,d.world.rule_version),"Supplement authority requires exact Rule40/schema56");
     require(!d.world.agriculture_reconfiguration || simulation::agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version),
         "Agriculture reconfiguration authority requires exact Rule36/schema52");
     require(!d.world.food_warehouses || simulation::food_warehouses_enabled(d.world.profile,d.world.rule_version),
@@ -3590,56 +3704,60 @@ json document_json(const SaveDocument& d) {
 SaveDocument parse_document(const json& j,SnapshotSyntax syntax) {
     require(str(field(j,"format"))=="openemperor-sandbox-save","unknown save format");
     const auto schema=number(field(j,"schema_version"));
-    require(schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==56 || syntax==SnapshotSyntax::OriginalProduction ||
+            (!field(j,"rules").contains("salt_spices_meals") && !field(j,"rules").contains("salt_spices_meals_revision") &&
+             !field(j,"world").contains("salt_spices_meals") && !j.contains("salt_spices_meals") && !j.contains("salt_spices_meals_revision")),
+            "Salt/Spices/Grade5 authority requires exact schema56");
+    require((schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("complete_agriculture_reconfiguration") && !field(j,"rules").contains("complete_agriculture_reconfiguration_revision") &&
              !field(j,"world").contains("complete_agriculture_reconfiguration") && !j.contains("complete_agriculture_reconfiguration") && !j.contains("complete_agriculture_reconfiguration_revision")),
             "Complete Agriculture-reconfiguration marker requires exact schema55");
-    require(schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("quality_aware_food_dispatch") && !field(j,"rules").contains("quality_aware_food_dispatch_revision") &&
              !field(j,"world").contains("quality_aware_food_dispatch") && !j.contains("quality_aware_food_dispatch") && !j.contains("quality_aware_food_dispatch_revision")),
             "Quality-aware Food-dispatch marker requires exact schema54");
-    require(schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("irrigated_harvest") && !field(j,"rules").contains("irrigated_harvest_revision") &&
              !field(j,"world").contains("irrigated_harvest") && !j.contains("irrigated_harvest") && !j.contains("irrigated_harvest_revision")),
             "Irrigated-harvest marker requires exact schema53");
-    require(schema==52 || schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==52 || schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("agriculture_reconfiguration") && !field(j,"rules").contains("agriculture_reconfiguration_revision") &&
              !field(j,"world").contains("agriculture_reconfiguration") && !j.contains("agriculture_reconfiguration") && !j.contains("agriculture_reconfiguration_revision")),
             "Agriculture reconfiguration marker and authority require exact schema52");
-    require(schema==51 || schema==52 || schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("food_warehouses") && !field(j,"rules").contains("food_warehouses_revision") &&
              !field(j,"world").contains("food_warehouses") && !j.contains("food_warehouses") && !j.contains("food_warehouses_revision")),
             "Food Warehouse marker and authority require exact schema51");
-    require(schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("food_processing") && !field(j,"rules").contains("food_processing_revision") &&
              !field(j,"world").contains("processed_food") && !field(j,"world").contains("food_processing") &&
              !j.contains("processed_food") && !j.contains("food_processing") && !j.contains("food_processing_revision")),
             "Food processing marker and authority require exact schema50");
-    require(schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("irrigation_productivity") &&
              !field(j,"rules").contains("irrigation_productivity_revision") &&
              !field(j,"world").contains("irrigation_productivity") &&
              !j.contains("irrigation_productivity") && !j.contains("irrigation_productivity_revision")),
             "Irrigation productivity marker and authority require exact schema49");
-    require(schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("seasonal_agriculture") &&
              !field(j,"rules").contains("seasonal_agriculture_revision") &&
              !field(j,"world").contains("seasonal_agriculture") &&
              !j.contains("seasonal_agriculture") && !j.contains("seasonal_agriculture_revision")),
             "Seasonal Agriculture marker and authority require exact schema48");
-    require(schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("physical_food_growers") &&
              !field(j,"rules").contains("physical_food_growers_revision") &&
              !field(j,"world").contains("physical_food_growers") &&
              !j.contains("physical_food_growers") && !j.contains("physical_food_growers_revision")),
             "Physical Grower marker and authority require exact schema47");
-    require(schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55 || syntax==SnapshotSyntax::OriginalProduction ||
+    require(schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56) || syntax==SnapshotSyntax::OriginalProduction ||
             (!field(j,"rules").contains("multi_field_agriculture") &&
              !field(j,"rules").contains("multi_field_agriculture_revision") &&
              !field(j,"world").contains("multi_field_agriculture") &&
              !j.contains("multi_field_agriculture") && !j.contains("multi_field_agriculture_revision")),
             "Multi-field marker and authority require exact schema46");
-    if (schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || schema==55) {
+    if (schema==38 || schema==39 || schema==40 || schema==41 || schema==42 || schema==43 || schema==44 || schema==45 || schema==46 || schema==47 || schema==48 || schema==49 || schema==50 || schema==51 || schema==52 || schema==53 || schema==54 || (schema==55 || schema==56)) {
         require(syntax==SnapshotSyntax::Frozen,"schema38/39/40/41 cannot select projected syntax");
         return parse_production_document(j);
     }
@@ -3846,6 +3964,7 @@ SaveDocument make_document(const fs::path& root,const fs::path& relative,
     if (simulation::original_production_enabled(d.world.profile,d.world.rule_version)) {
         d.prepared_permissions=world.map_permissions();
         d.prepared_original_rules_model=world.original_rules_model();
+        if(simulation::salt_spices_meals_enabled(d.world.profile,d.world.rule_version))d.prepared_land_trade_boundary_facts=prepare_land_trade_boundary_facts(root,relative);
         require(static_cast<bool>(d.prepared_original_rules_model),"schema26 requires a prepared original rules model");
         require(d.prepared_permissions && d.prepared_permissions->policy_version()==simulation::kBridgesMapPermissionsPolicyVersion,
                 "schema26 requires complete immutable policy3 map permissions");
@@ -3880,7 +3999,9 @@ SaveDocument make_document(const fs::path& root,const fs::path& relative,
                 simulation::original_inspector_coordination_enabled(d.world.profile,d.world.rule_version) ?
                     "schema31 World terrain context differs from complete source-map SHA-256":
                     "schema30 World terrain context differs from complete source-map SHA-256");
-            if (simulation::complete_agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version))
+            if(simulation::salt_spices_meals_enabled(d.world.profile,d.world.rule_version))
+                (void)restore_salt_spices_meals(d,root,mask,d.prepared_permissions,d.prepared_original_rules_model,d.prepared_original_terrain_facts,d.prepared_land_trade_boundary_facts);
+            else if (simulation::complete_agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version))
                 (void)restore_complete_agriculture_reconfiguration(d,root,mask,d.prepared_permissions,d.prepared_original_rules_model,d.prepared_original_terrain_facts);
             else if (simulation::quality_aware_food_dispatch_enabled(d.world.profile,d.world.rule_version))
                 (void)restore_quality_aware_food_dispatch(d,root,mask,d.prepared_permissions,d.prepared_original_rules_model,d.prepared_original_terrain_facts);
@@ -4039,6 +4160,8 @@ SaveDocument read_save(const fs::path& path) {
         require(!duplicate_key,"schema52 duplicate save key");
     if (j.is_object() && j.contains("schema_version") && j.at("schema_version")==54)
         require(!duplicate_key,"schema54 duplicate save key");
+    if (j.is_object() && j.contains("schema_version") && j.at("schema_version")==56)
+        require(!duplicate_key,"schema56 duplicate save key");
     if (j.is_object() && j.contains("schema_version") && j.at("schema_version")==55)
         require(!duplicate_key,"schema55 duplicate save key");
     if (j.is_object() && j.contains("schema_version") && j.at("schema_version")==53)
@@ -4135,6 +4258,14 @@ std::shared_ptr<const original::OriginalRulesModel> prepare_food_processing_rule
     if(!loaded) throw std::runtime_error("Food processing model preparation failed: "+
         (loaded.error ? loaded.error->reason:std::string("model source unavailable")));
     return original::OriginalRulesModel::prepare_food_processing(std::move(*loaded.model),difficulty);
+}
+std::shared_ptr<const original::OriginalRulesModel> prepare_salt_spices_meals_rules_model(
+        const fs::path& root,original::Difficulty difficulty) {
+    require(static_cast<std::size_t>(difficulty)<original::difficulty_count,"invalid Salt/Spices meals model difficulty");
+    auto loaded=original::load_model_data(root);
+    if(!loaded) throw std::runtime_error("Salt/Spices meals model preparation failed: "+
+        (loaded.error ? loaded.error->reason:std::string("model source unavailable")));
+    return original::OriginalRulesModel::prepare_salt_spices_meals(std::move(*loaded.model),difficulty);
 }
 std::shared_ptr<const simulation::OriginalTerrainFacts> prepare_original_terrain_facts(
         const fs::path& root,const fs::path& relative) {
@@ -4441,8 +4572,10 @@ namespace {
 simulation::World restore_original_fire_generation(const SaveDocument& d,const fs::path& root,
         std::vector<std::uint8_t> mask,std::shared_ptr<const simulation::MapPermissions> permissions,
         std::shared_ptr<const original::OriginalRulesModel> model,std::uint32_t rule_version,
-        std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr) {
-    const bool complete_reconfiguration=rule_version==simulation::kCompleteAgricultureReconfigurationRuleVersion;
+        std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr,
+        std::shared_ptr<const simulation::LandTradeBoundaryFacts> boundary=nullptr) {
+    const bool salt_spices=rule_version==simulation::kSaltSpicesMealsRuleVersion;
+    const bool complete_reconfiguration=rule_version==simulation::kCompleteAgricultureReconfigurationRuleVersion || salt_spices;
     const bool quality_aware=rule_version==simulation::kQualityAwareFoodDispatchRuleVersion || complete_reconfiguration;
     const bool irrigated_harvest=rule_version==simulation::kIrrigatedHarvestRuleVersion || quality_aware;
     const bool reconfiguration=rule_version==simulation::kAgricultureReconfigurationRuleVersion || irrigated_harvest;
@@ -4468,7 +4601,7 @@ simulation::World restore_original_fire_generation(const SaveDocument& d,const f
     const bool cardinal=rule_version==simulation::kOriginalCardinalWaterRuleVersion;
     const bool logistics=rule_version==simulation::kOriginalMarketLogisticsRuleVersion;
     const bool sustainable=rule_version==simulation::kOriginalSustainableRuleVersion;
-    const auto schema=complete_reconfiguration ? 55U:quality_aware ? 54U:irrigated_harvest ? 53U:reconfiguration ? 52U:warehouses ? 51U:processing ? 50U:productivity ? 49U:seasonal ? 48U:physical ? 47U:multi ? 46U:hunting ? 45U:fishing ? 44U:playable ? 43U:irrigation ? 42U:plantations ? 41U:agriculture ? 40U:venue_service ? 39U:culture ? 38U:safe ? 35U:food ? 34U:service ? 33U:deadline ? 32U:coordination ? 31U:cardinal ? 30U:logistics ? 29U:sustainable ? 28U:27U;
+    const auto schema=salt_spices ? 56U:complete_reconfiguration ? 55U:quality_aware ? 54U:irrigated_harvest ? 53U:reconfiguration ? 52U:warehouses ? 51U:processing ? 50U:productivity ? 49U:seasonal ? 48U:physical ? 47U:multi ? 46U:hunting ? 45U:fishing ? 44U:playable ? 43U:irrigation ? 42U:plantations ? 41U:agriculture ? 40U:venue_service ? 39U:culture ? 38U:safe ? 35U:food ? 34U:service ? 33U:deadline ? 32U:coordination ? 31U:cardinal ? 30U:logistics ? 29U:sustainable ? 28U:27U;
     require(d.world.profile==simulation::RulesProfile::CityV16 && d.world.rule_version==rule_version,
             "original fire restore requires its exact explicit City-v16 rule generation");
     require(d.source_schema_version==0 || d.source_schema_version==schema,
@@ -4477,7 +4610,7 @@ simulation::World restore_original_fire_generation(const SaveDocument& d,const f
             "schema27 requires an original model source identity");
     (void)production_document_json(d);
     const auto& source=*d.world.original_economy->model_source;
-    if (!model) model=processing ? prepare_food_processing_rules_model(root,source.difficulty):hunting ? prepare_playable_hunting_rules_model(root,source.difficulty):fishing ? prepare_playable_fishing_rules_model(root,source.difficulty):
+    if (!model) model=salt_spices ? prepare_salt_spices_meals_rules_model(root,source.difficulty):processing ? prepare_food_processing_rules_model(root,source.difficulty):hunting ? prepare_playable_hunting_rules_model(root,source.difficulty):fishing ? prepare_playable_fishing_rules_model(root,source.difficulty):
         irrigation ? prepare_original_irrigation_rules_model(root,source.difficulty):
         agriculture ? prepare_original_agriculture_rules_model(root,source.difficulty):
         culture ? prepare_original_culture_rules_model(root,source.difficulty):
@@ -4540,6 +4673,16 @@ simulation::World restore_original_fire_generation(const SaveDocument& d,const f
                 deadline ? "schema32 document terrain facts differ from live original source":
                 coordination ? "schema31 document terrain facts differ from live original source":
                 "schema30 document terrain facts differ from live original source");
+        if(salt_spices){
+            auto live_boundary=prepare_land_trade_boundary_facts(root,d.map_relative);
+            require(live_boundary->source_map_sha256()==d.map_sha256,"schema56 boundary map identity differs from save");
+            const auto compare=[&](const auto& prepared){if(!prepared)return;
+                require(prepared->source_map_sha256()==live_boundary->source_map_sha256()&&prepared->width()==live_boundary->width()&&prepared->height()==live_boundary->height(),"schema56 prepared boundary identity differs from live source");
+                for(int y=0;y<live_boundary->height();++y)for(int x=0;x<live_boundary->width();++x)
+                    require(prepared->contains({x,y})==live_boundary->contains({x,y}),"schema56 prepared boundary geometry differs from live source");};
+            compare(boundary);compare(d.prepared_land_trade_boundary_facts);
+            return simulation::World::restore_salt_spices_meals(d.world,std::move(permissions),std::move(model),std::move(live),std::move(live_boundary));
+        }
         if (complete_reconfiguration)
             return simulation::World::restore_complete_agriculture_reconfiguration(d.world,std::move(permissions),std::move(model),std::move(live));
         if (quality_aware)
@@ -4779,6 +4922,14 @@ simulation::World restore_complete_agriculture_reconfiguration(const SaveDocumen
     return restore_original_fire_generation(d,root,std::move(mask),std::move(permissions),std::move(model),
         simulation::kCompleteAgricultureReconfigurationRuleVersion,std::move(terrain));
 }
+simulation::World restore_salt_spices_meals(const SaveDocument& d,const fs::path& root,
+        std::vector<std::uint8_t> mask,std::shared_ptr<const simulation::MapPermissions> permissions,
+        std::shared_ptr<const original::OriginalRulesModel> model,
+        std::shared_ptr<const simulation::OriginalTerrainFacts> terrain,
+        std::shared_ptr<const simulation::LandTradeBoundaryFacts> boundary){
+    return restore_original_fire_generation(d,root,std::move(mask),std::move(permissions),std::move(model),
+        simulation::kSaltSpicesMealsRuleVersion,std::move(terrain),std::move(boundary));
+}
 void validate_save_target(const fs::path& path,const fs::path& root) {
     require(!path.empty(),"save path is empty");
     const auto absolute=fs::absolute(path).lexically_normal();
@@ -4806,20 +4957,21 @@ void write_save(const fs::path& path,const SaveDocument& d,const fs::path& root,
     const bool multi=simulation::multi_field_agriculture_enabled(d.world.profile,d.world.rule_version);
     const bool seasonal=simulation::seasonal_agriculture_enabled(d.world.profile,d.world.rule_version);
     const bool productivity=simulation::irrigation_productivity_enabled(d.world.profile,d.world.rule_version);
+    const bool salt_spices=simulation::salt_spices_meals_enabled(d.world.profile,d.world.rule_version);
     const bool complete_reconfiguration=simulation::complete_agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version);
     const bool quality_aware=simulation::quality_aware_food_dispatch_enabled(d.world.profile,d.world.rule_version);
     const bool irrigated_harvest=quality_aware || simulation::irrigated_harvest_enabled(d.world.profile,d.world.rule_version);
     const bool reconfiguration=simulation::agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version);
     const bool warehouses=simulation::food_warehouses_enabled(d.world.profile,d.world.rule_version);
     const bool processing=simulation::food_processing_enabled(d.world.profile,d.world.rule_version);
-    const auto own_schema=complete_reconfiguration ? 55U:quality_aware ? 54U:irrigated_harvest ? 53U:reconfiguration ? 52U:warehouses ? 51U:processing ? 50U:productivity ? 49U:seasonal ? 48U:physical ? 47U:multi ? 46U:0U;
+    const auto own_schema=salt_spices ? 56U:complete_reconfiguration ? 55U:quality_aware ? 54U:irrigated_harvest ? 53U:reconfiguration ? 52U:warehouses ? 51U:processing ? 50U:productivity ? 49U:seasonal ? 48U:physical ? 47U:multi ? 46U:0U;
     const auto validate_generation_target=[&](const fs::path& target) {
         const auto protected_schema=protected_agriculture_save_target(target);
         require(!protected_schema || protected_schema==own_schema,
                 "Writers cannot overwrite another schema46/47/48/49/50/51/52 generation or an oversized unknown target");
         if(own_schema && fs::exists(target)) {
             const auto existing=read_save(target);
-            const auto expected_rule=complete_reconfiguration ? simulation::kCompleteAgricultureReconfigurationRuleVersion:quality_aware ? simulation::kQualityAwareFoodDispatchRuleVersion:irrigated_harvest ? simulation::kIrrigatedHarvestRuleVersion:reconfiguration ? simulation::kAgricultureReconfigurationRuleVersion:warehouses ? simulation::kFoodWarehousesRuleVersion:processing ? simulation::kFoodProcessingRuleVersion:productivity ? simulation::kIrrigationProductivityRuleVersion:seasonal ? simulation::kSeasonalAgricultureRuleVersion:physical ? simulation::kPhysicalFoodGrowersRuleVersion:simulation::kMultiFieldAgricultureRuleVersion;
+            const auto expected_rule=salt_spices ? simulation::kSaltSpicesMealsRuleVersion:complete_reconfiguration ? simulation::kCompleteAgricultureReconfigurationRuleVersion:quality_aware ? simulation::kQualityAwareFoodDispatchRuleVersion:irrigated_harvest ? simulation::kIrrigatedHarvestRuleVersion:reconfiguration ? simulation::kAgricultureReconfigurationRuleVersion:warehouses ? simulation::kFoodWarehousesRuleVersion:processing ? simulation::kFoodProcessingRuleVersion:productivity ? simulation::kIrrigationProductivityRuleVersion:seasonal ? simulation::kSeasonalAgricultureRuleVersion:physical ? simulation::kPhysicalFoodGrowersRuleVersion:simulation::kMultiFieldAgricultureRuleVersion;
             require(existing.source_schema_version==own_schema && existing.world.profile==simulation::RulesProfile::CityV16 &&
                     existing.world.rule_version==expected_rule,
                     "Rule30/31/32/33/34/35/36 requires its own exact schema46/47/48/49/50/51/52 save target");
@@ -4870,7 +5022,9 @@ void write_save(const fs::path& path,const SaveDocument& d,const fs::path& root,
         (void)restore_authored_land_trade(d,root,mask,d.prepared_permissions,d.prepared_original_rules_model,
             d.prepared_land_trade_boundary_facts);
     else if (simulation::original_production_enabled(d.world.profile,d.world.rule_version))
-        if (simulation::complete_agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version))
+        if(simulation::salt_spices_meals_enabled(d.world.profile,d.world.rule_version))
+                (void)restore_salt_spices_meals(d,root,mask,d.prepared_permissions,d.prepared_original_rules_model,d.prepared_original_terrain_facts,d.prepared_land_trade_boundary_facts);
+            else if (simulation::complete_agriculture_reconfiguration_enabled(d.world.profile,d.world.rule_version))
                 (void)restore_complete_agriculture_reconfiguration(d,root,mask,d.prepared_permissions,d.prepared_original_rules_model,d.prepared_original_terrain_facts);
         else if (simulation::quality_aware_food_dispatch_enabled(d.world.profile,d.world.rule_version))
                 (void)restore_quality_aware_food_dispatch(d,root,mask,d.prepared_permissions,d.prepared_original_rules_model,d.prepared_original_terrain_facts);

@@ -446,6 +446,32 @@
   Rules1–38/schemas1–54, old owner refusals and defaults remain exact without
   migration or cross-generation overwrite. See
   [complete reconfiguration](docs/original-economy/agriculture.md#complete-agriculture-reconfiguration-agri-mac15).
+- Salt, Spices and Grade5 meals are a separate explicit Rule40/policy3/schema56
+  successor, marker `authored-salt-spices-grade5-v1`, revision1, regular0 /
+  `--salt-spices-grade5`. Inherit39 and retain the sole twelve-column Food
+  ledger and historical grade1–4 contracts. Salt/Spices use a separate two-kind
+  bounded supplement ledger, never new raw Food. Paid source37 cost/workforce
+  admits an expressly AUTHORED2x2 normal-land Salt Mine, finite16 Salt,
+  80 staffed productive ticks/portion and real Mine-to-Mill arrivals. Native
+  deposit, geometry, work and unit parity are unknown. A paid40-Funds Mill
+  license binds an existing source-bound boundary Warehouse and one counted
+  Caravan channel. Eight finite prepaid2-Spice orders at6 Funds/unit retain
+  distinct monotone order/Caravan IDs, outward boundary load and real loaded
+  return; no stock on payment/dispatch, replenishment, cancel or refund.
+  Mill supplements cap2/kind (4 total), separate from Food16; Mine Salt caps8.
+  Retain all Salt trips within a finite64-row journal; exhaustion refuses new
+  dispatch without discarding work/cargo/history. Grade5 commits atomically
+  either4 distinct raw+Spices1 or3 distinct raw+Salt1+Spices1, never4 raw+Salt.
+  Both authored5-unit recipes require100 staffed ticks and complete5 meals.
+  Actual Mill/Shop/House arrivals and the sole consumption event retain
+  quality100 and immutable variant/first receipt/first consumption witnesses.
+  No recipe, restoration, rendering or payment grants Food/quality. Held
+  supplements and real commitments block owner retirement; SaltMine retirement
+  stays refused. Keep82/58 lifetime limits and8 reconfiguration rows.
+  Rules1–39/schemas1–55/defaults and Original research stay exact, without
+  migration or cross-schema overwrite. See
+  [Salt and Spices](docs/original-economy/agriculture.md#salt-spices-and-grade5-meals-agri-mac16).
+
 - Saves are OpenEmperor JSON, never original Emperor savegames. Validate complete
   identities, versions, source hashes, geometry, accounting, goods, paths and limits
   before atomic publication. Derived indexes/caches do not become saved authority.

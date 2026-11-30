@@ -266,6 +266,7 @@ add_library(openemperor-simulation STATIC
     src/simulation/World.cpp
     src/simulation/WorldBridge.cpp
     src/simulation/WorldSourceCellRamp.cpp
+    src/simulation/WorldSaltSpicesMeals.cpp
     src/simulation/WorldLandTrade.cpp
     src/simulation/WorldRamp.cpp
     src/simulation/WorldFire.cpp
@@ -830,6 +831,13 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-complete-agriculture-reconfiguration-view-tests)
     add_test(NAME complete-agriculture-reconfiguration-view COMMAND openemperor-complete-agriculture-reconfiguration-view-tests)
     set_tests_properties(complete-agriculture-reconfiguration-view PROPERTIES TIMEOUT 600)
+    add_executable(openemperor-salt-spices-meals-view-tests
+        tests/SaltSpicesMealsViewTests.cpp ${original_menu_test_sources})
+    target_link_libraries(openemperor-salt-spices-meals-view-tests PRIVATE
+        openemperor-recovery SDL3::SDL3 openemperor-version Threads::Threads ZLIB::ZLIB OpenSSL::Crypto)
+    openemperor_enable_warnings(openemperor-salt-spices-meals-view-tests)
+    add_test(NAME salt-spices-meals-view COMMAND openemperor-salt-spices-meals-view-tests)
+    set_tests_properties(salt-spices-meals-view PROPERTIES TIMEOUT 600)
     add_executable(openemperor-food-warehouses-presentation-tests
         tests/FoodProcessingPresentationTests.cpp ${original_menu_test_sources})
     target_compile_definitions(openemperor-food-warehouses-presentation-tests PRIVATE OPENEMPEROR_FOOD_WAREHOUSES_ACCEPTANCE=1)
@@ -1487,6 +1495,33 @@ if(BUILD_TESTING)
         add_test(NAME complete-agriculture-reconfiguration-${complete_reconfiguration_layer} COMMAND openemperor-complete-agriculture-reconfiguration-${complete_reconfiguration_layer}-tests)
         set_tests_properties(complete-agriculture-reconfiguration-${complete_reconfiguration_layer} PROPERTIES TIMEOUT 600)
     endforeach()
+    foreach(salt_spices_layer world save)
+        if(salt_spices_layer STREQUAL "world")
+            set(salt_spices_test tests/SaltSpicesMealsWorldTests.cpp)
+        else()
+            set(salt_spices_test tests/SaltSpicesMealsSaveTests.cpp)
+        endif()
+        add_executable(openemperor-salt-spices-meals-${salt_spices_layer}-tests ${salt_spices_test})
+        target_link_libraries(openemperor-salt-spices-meals-${salt_spices_layer}-tests PRIVATE openemperor-recovery ZLIB::ZLIB)
+        openemperor_enable_warnings(openemperor-salt-spices-meals-${salt_spices_layer}-tests)
+        if(salt_spices_layer STREQUAL "world")
+            # Disjoint fresh paid Worlds retain the complete suite under the
+            # same per-test deadline, with every raw origin tested separately.
+            foreach(salt_spices_case
+                paid-model recipe-four-bases-spices recipe-three-bases-salt-spices-12k
+                missing-inputs-storage paid-insufficient-funds closed-endpoints
+                natural-fire-staff mill-fire mine-partial-work two-mine-arrivals
+                interrupted-shop raw-wheat raw-millet raw-rice raw-cabbage
+                raw-beancurd raw-fish raw-meat finite-eight-orders loaded-caravan-hostile)
+                add_test(NAME salt-spices-meals-world-${salt_spices_case}
+                    COMMAND openemperor-salt-spices-meals-world-tests --case ${salt_spices_case})
+                set_tests_properties(salt-spices-meals-world-${salt_spices_case} PROPERTIES TIMEOUT 600)
+            endforeach()
+        else()
+            add_test(NAME salt-spices-meals-save COMMAND openemperor-salt-spices-meals-save-tests)
+            set_tests_properties(salt-spices-meals-save PROPERTIES TIMEOUT 600)
+        endif()
+    endforeach()
     foreach(reconfiguration_layer world edge save)
         if(reconfiguration_layer STREQUAL "world")
             set(reconfiguration_test tests/AgricultureReconfigurationWorldTests.cpp)
@@ -1755,6 +1790,9 @@ if(BUILD_TESTING)
         add_test(NAME complete-agriculture-reconfiguration-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_complete_agriculture_reconfiguration_cli.py --executable $<TARGET_FILE:openemperor>)
         set_tests_properties(complete-agriculture-reconfiguration-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME salt-spices-meals-cli COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_salt_spices_meals_cli.py --executable $<TARGET_FILE:openemperor>)
+        set_tests_properties(salt-spices-meals-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-reconfiguration-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/AgricultureReconfigurationCliTests.py $<TARGET_FILE:openemperor>)
         set_tests_properties(agriculture-reconfiguration-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
@@ -2487,6 +2525,11 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-complete-agriculture-reconfiguration-acceptance)
     add_test(NAME complete-agriculture-reconfiguration-acceptance-cli COMMAND openemperor-complete-agriculture-reconfiguration-acceptance --help)
     set_tests_properties(complete-agriculture-reconfiguration-acceptance-cli PROPERTIES TIMEOUT 30)
+    add_executable(openemperor-salt-spices-meals-acceptance tools/SaltSpicesMealsAcceptance.cpp)
+    target_link_libraries(openemperor-salt-spices-meals-acceptance PRIVATE openemperor-original-longplay-view-support openemperor-recovery)
+    openemperor_enable_warnings(openemperor-salt-spices-meals-acceptance)
+    add_test(NAME salt-spices-meals-acceptance-cli COMMAND openemperor-salt-spices-meals-acceptance --help)
+    set_tests_properties(salt-spices-meals-acceptance-cli PROPERTIES TIMEOUT 30)
     add_executable(openemperor-agriculture-reconfiguration-acceptance tools/AgricultureReconfigurationAcceptance.cpp)
     target_link_libraries(openemperor-agriculture-reconfiguration-acceptance PRIVATE openemperor-original-longplay-view-support openemperor-recovery)
     openemperor_enable_warnings(openemperor-agriculture-reconfiguration-acceptance)
@@ -2672,6 +2715,12 @@ if(BUILD_TESTING)
             --executable $<TARGET_FILE:openemperor-complete-agriculture-reconfiguration-acceptance>
             --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
         set_tests_properties(complete-agriculture-reconfiguration-owners-real PROPERTIES TIMEOUT 1260 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME salt-spices-meals-paid-city-real COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_salt_spices_meals_replay.py
+            --executable $<TARGET_FILE:openemperor-salt-spices-meals-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
+        set_tests_properties(salt-spices-meals-paid-city-real PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
             SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-paid-complete-reconfiguration-city-real COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_paid_complete_city.py

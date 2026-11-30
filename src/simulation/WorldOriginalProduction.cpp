@@ -135,6 +135,7 @@ std::uint64_t paid_cost(Object kind) {
     case Object::OriginalFishingQuay:
     case Object::OriginalMill53:
     case Object::OriginalFoodShop66:
+    case Object::OriginalSaltMine37:
     case Object::OriginalHuntersTent:
     case Object::OriginalIrrigationPump:
     case Object::HealthPost:
@@ -166,6 +167,7 @@ std::optional<original::ModelBuilding> model_priced(Object kind) {
     case Object::OriginalFishingQuay:return B::FishingQuay;
     case Object::OriginalMill53:return B::Mill;
     case Object::OriginalFoodShop66:return B::FoodShop;
+    case Object::OriginalSaltMine37:return B::SaltMine;
     case Object::OriginalHuntersTent:return B::HuntersTent;
     case Object::OriginalIrrigationPump:return B::IrrigationPump;
     case Object::HealthPost:return B::HerbalistsStall;
@@ -625,14 +627,15 @@ void World::validate_original_production_snapshot(const WorldSnapshot& s) {
         // untrusted origin. In particular, INT_MAX must never reach cell+1.
         if (b.cell.x<0 || b.cell.y<0 || b.cell.x>s.width-footprint.width || b.cell.y>s.height-footprint.height)
             invalid("original production building footprint outside saved grid");
-        if (b.kind==Object::FireWatch || b.kind==Object::ClaySource || b.kind==Object::Pottery || b.kind==Object::Warehouse || b.kind==Object::Market || b.kind==Object::OriginalHempFarm || b.kind==Object::OriginalFoodFarm || b.kind==Object::OriginalFishingQuay || b.kind==Object::OriginalHuntersTent || b.kind==Object::OriginalMill53 || b.kind==Object::OriginalFoodShop66 ||
+        if (b.kind==Object::FireWatch || b.kind==Object::ClaySource || b.kind==Object::Pottery || b.kind==Object::Warehouse || b.kind==Object::Market || b.kind==Object::OriginalHempFarm || b.kind==Object::OriginalFoodFarm || b.kind==Object::OriginalFishingQuay || b.kind==Object::OriginalHuntersTent || b.kind==Object::OriginalMill53 || b.kind==Object::OriginalFoodShop66 || b.kind==Object::OriginalSaltMine37 ||
             b.kind==Object::HealthPost || b.kind==Object::ServicePost || b.kind==Object::OriginalAncestorShrine214 || b.kind==Object::OriginalWaterWell72 ||
             b.kind==Object::OriginalDaoistShrine215 || b.kind==Object::OriginalBuddhistShrine217 || b.kind==Object::OriginalConfucianAcademy219 ||
             (b.kind==Object::OriginalTheatre75 && simulation::original_venue_house_service_enabled(s.profile,s.rule_version)) || b.kind==Object::OriginalMusicSchool211 ||
             b.kind==Object::OriginalAcrobatSchool212 || b.kind==Object::OriginalDramaSchool213 || original_industry_source(b.kind)) {
+            while(courier_index<s.couriers.size()&&s.couriers[courier_index].role==CourierRole::SupplementCaravan)++courier_index;
             if (courier_index>=s.couriers.size()) invalid("missing purchased original production courier");
             const auto& c=s.couriers[courier_index];
-            const auto role=b.kind==Object::OriginalMill53 ? CourierRole::OriginalMealsToShop:b.kind==Object::OriginalFoodShop66 ? CourierRole::OriginalMealsToHouse:b.kind==Object::OriginalTheatre75 ? CourierRole::OriginalVenueMusic:b.kind==Object::FireWatch ? CourierRole::FireInspector:original_industry_source(b.kind) ? (original_industry_goods::output(b.kind) ? CourierRole::OriginalLuxuryToWarehouse:CourierRole::OriginalAuxToWarehouse):
+            const auto role=b.kind==Object::OriginalSaltMine37 ? CourierRole::SaltMineCourier:b.kind==Object::OriginalMill53 ? CourierRole::OriginalMealsToShop:b.kind==Object::OriginalFoodShop66 ? CourierRole::OriginalMealsToHouse:b.kind==Object::OriginalTheatre75 ? CourierRole::OriginalVenueMusic:b.kind==Object::FireWatch ? CourierRole::FireInspector:original_industry_source(b.kind) ? (original_industry_goods::output(b.kind) ? CourierRole::OriginalLuxuryToWarehouse:CourierRole::OriginalAuxToWarehouse):
                 b.kind==Object::OriginalWaterWell72 ? CourierRole::OriginalWater:b.kind==Object::HealthPost ? CourierRole::HealthWorker:
                 b.kind==Object::ServicePost ? CourierRole::Service:
                 b.kind==Object::OriginalMusicSchool211 ? (simulation::original_music_venues_enabled(s.profile,s.rule_version) ? CourierRole::OriginalMusicPerformer:CourierRole::OriginalMusic):
@@ -728,6 +731,7 @@ void World::validate_original_production_snapshot(const WorldSnapshot& s) {
             if (b.clay_extracted>age/32) invalid("Clay history exceeds actual recipe clock");
         } else if (b.kind==Object::Pottery && b.recipes_completed>age/65) invalid("Pottery history exceeds actual recipe clock");
     }
+    while(courier_index<s.couriers.size()&&s.couriers[courier_index].role==CourierRole::SupplementCaravan)++courier_index;
     if (house_index!=s.original_economy->houses.size() || warehouse_index!=s.original_goods->stocks.size() ||
         influence_index!=s.original_influence->sources.size() || residents!=s.original_production->residents_admitted ||
         courier_index!=s.couriers.size() || s.next_courier_id!=courier_index+retired_couriers+1)
@@ -749,7 +753,7 @@ void World::validate_original_production_snapshot(const WorldSnapshot& s) {
         [](const auto& b){return b.kind==Object::OriginalEliteHouse;}));
     if (s.construction_spent_total<spent || s.construction_spent_total-spent<static_cast<std::uint64_t>(model_priced_count) ||
         (!model_priced_count && spent!=s.construction_spent_total) ||
-        !original_finance_accounting_valid(s.treasury,s.taxes_collected_total,s.construction_spent_total,s.maintenance_spent_total) ||
+        !original_finance_accounting_valid(s.treasury,s.taxes_collected_total,s.construction_spent_total+(s.salt_spices_meals?s.salt_spices_meals->orders.size()*12:0),s.maintenance_spent_total) ||
         s.roads_removed_total>s.roads_placed_total || s.roads_placed_total-s.roads_removed_total!=s.roads.size() ||
         s.road_revision!=s.roads_placed_total+s.roads_removed_total+s.buildings.size()+2*removed.size()+2*retired_count+s.bridges.size()+s.ramps.size()+materialized+
             (s.irrigation ? s.irrigation->ditches_placed_total+s.irrigation->ditches_removed_total:0)+
@@ -799,6 +803,7 @@ void World::validate_original_production_snapshot(const WorldSnapshot& s) {
         !(simulation::seasonal_agriculture_enabled(s.profile,s.rule_version) && c.role==CourierRole::OriginalSeasonalHempGrower) &&
         !(simulation::food_processing_enabled(s.profile,s.rule_version) && (c.role==CourierRole::OriginalMealsToShop || c.role==CourierRole::OriginalMealsToHouse)) &&
         !(simulation::food_warehouses_enabled(s.profile,s.rule_version) && c.role==CourierRole::OriginalWarehouseFood) &&
+        !(simulation::salt_spices_meals_enabled(s.profile,s.rule_version)&&(c.role==CourierRole::SaltMineCourier||c.role==CourierRole::SupplementCaravan)) &&
         c.role!=CourierRole::OriginalLuxuryToWarehouse && c.role!=CourierRole::OriginalAuxToWarehouse && c.role!=CourierRole::OriginalAuxSupplier &&
         !(simulation::original_fire_protection_enabled(s.profile,s.rule_version) && c.role==CourierRole::FireInspector))
         invalid("unsupported original production courier role");
@@ -809,7 +814,7 @@ bool World::original_production_finance_valid() const {
         !original_rules_model_ || demolition_history_!=DemolitionHistory{}) return false;
     try {
         const auto spent=spending(buildings_,bridges_,ramps_.size(),roads_placed_total_,original_influence_->removed_sources.size(),original_rules_model_.get())+retired_spending(*original_production_)+
-            (irrigation_ ? irrigation_->ditch_construction_spent:0);
+            (irrigation_ ? irrigation_->ditch_construction_spent:0)+(salt_spices_meals_ ? salt_spices_meals_->bindings.size()*supplement_license_cost:0);
         return construction_spent_total_==spent && original_finance_history_valid();
     } catch (const std::invalid_argument&) {return false;}
 }
@@ -968,6 +973,7 @@ void World::tick_original_production() {
     advance_clay_pottery_production();advance_original_hemp();advance_original_food();
     if(playable_fishing_enabled()) advance_fishing();
     if(playable_hunting_enabled()) advance_hunting();
+    if(salt_spices_meals_enabled())advance_salt_spices_meals();
     if(food_processing_enabled())advance_food_processing();
     update_original_industry();
     if(original_plantations_enabled()) update_plantations();
@@ -980,6 +986,7 @@ void World::tick_original_production() {
     if (dispatch.consumption) {consume_original_house_goods();consume_original_food();}
     if (irrigation_enabled()) refresh_irrigation();
     validate_agriculture_reconfiguration_state();
+    validate_salt_spices_meals_state();
     validate_original_food_state();validate_food_processing_state();validate_food_warehouses_state();validate_original_industry_state();
     validate_irrigation_productivity_state();validate_plantations_state();validate_physical_food_growers_state();validate_seasonal_agriculture_state();
     validate_original_services_state();validate_original_water_state();validate_original_housing_state();validate_original_music_venues_state();validate_original_venue_house_service_state();

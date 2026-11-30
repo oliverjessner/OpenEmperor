@@ -59,7 +59,7 @@ void raw_origin(const FoodProcessingArrival& a,BuildingId target,std::size_t g,c
 }
 template<class Buildings,class Couriers>
 void validate_warehouses(const FoodWarehousesState& state,const FoodProcessingState& processing,const ProcessedFoodState& food,
-              const Buildings& buildings,const Couriers& couriers,std::uint64_t tick,const AgricultureReconfigurationState* reconfiguration){
+              const Buildings& buildings,const Couriers& couriers,std::uint64_t tick,const AgricultureReconfigurationState* reconfiguration,bool grade5){
     if(state.warehouses.size()>Rules::city_v10_warehouse_limit||state.markets.size()>Rules::city_v11_market_limit||
        std::count_if(buildings.begin(),buildings.end(),[](const auto& b){return b.kind==Object::Warehouse;})!=static_cast<std::ptrdiff_t>(state.warehouses.size())||
        std::count_if(buildings.begin(),buildings.end(),[](const auto& b){return b.placed&&b.kind==Object::Market;})!=static_cast<std::ptrdiff_t>(state.markets.size()))
@@ -91,15 +91,16 @@ void validate_warehouses(const FoodWarehousesState& state,const FoodProcessingSt
                 invalid("Warehouse actual accepted departures cannot be negative");
             const auto accepted=stock.departed[g]-stock.returned[g]-static_cast<std::uint64_t>(returning);
             if(bool(accepted)!=row.first_delivered[g].has_value())invalid("Warehouse accepted outbound Food requires its immutable actual destination receipt");
-            if(g==11&&(stock.amounts[g]||stock.received[g]||stock.departed[g]||stock.returned[g]||incoming||returning||row.first_received[g]||row.first_delivered[g]))
+            if(!grade5&&g==11&&(stock.amounts[g]||stock.received[g]||stock.departed[g]||stock.returned[g]||incoming||returning||row.first_received[g]||row.first_delivered[g]))
                 invalid("Unsupported grade5 cannot enter a Warehouse history or compartment");
             if(row.first_received[g]){
                 const auto& a=*row.first_received[g];arrival(a,b.id,g,food,buildings,couriers,tick,reconfiguration);
                 if(g<7)raw_origin(a,b.id,g,food,buildings);
                 else{
                     const auto& mill=exact(processing.mills,a.source,[](const auto& m){return m.mill_id;});
-                    if(!mill.first_completions[g-7]||a.tick<=mill.first_completions[g-7]->completed_tick||
-                       a.tick-mill.first_completions[g-7]->completed_tick<travel(buildings,a.source,b.id)-1)
+                    const auto* completion=food_processing_first_completed_grade(mill,static_cast<std::uint8_t>(g-6));
+                    if(!completion||a.tick<=completion->completed_tick||
+                       a.tick-completion->completed_tick<travel(buildings,a.source,b.id)-1)
                         invalid("Warehouse meal arrival predates its actual paid Mill grade completion");
                 }
             }
@@ -165,13 +166,15 @@ void World::validate_food_warehouses_snapshot(const WorldSnapshot& s){
     }
     if(!s.food_warehouses||!s.food_processing||!s.processed_food)invalid("Rule35 requires exclusive Food Warehouse and processed Food authority");
     validate_warehouses(*s.food_warehouses,*s.food_processing,*s.processed_food,s.buildings,s.couriers,s.ticks,
-        simulation::complete_agriculture_reconfiguration_enabled(s.profile,s.rule_version)&&s.agriculture_reconfiguration ? &*s.agriculture_reconfiguration:nullptr);
+        simulation::complete_agriculture_reconfiguration_enabled(s.profile,s.rule_version)&&s.agriculture_reconfiguration ? &*s.agriculture_reconfiguration:nullptr,
+        simulation::salt_spices_meals_enabled(s.profile,s.rule_version));
 }
 void World::validate_food_warehouses_state() const{
     if(food_warehouses_enabled()){
         if(!food_warehouses_||!food_processing_||!processed_food_)invalid("Rule35 lost its sole Food authority");
         validate_warehouses(*food_warehouses_,*food_processing_,*processed_food_,buildings_,couriers_,ticks_,
-            complete_agriculture_reconfiguration_enabled()&&agriculture_reconfiguration_ ? &*agriculture_reconfiguration_:nullptr);
+            complete_agriculture_reconfiguration_enabled()&&agriculture_reconfiguration_ ? &*agriculture_reconfiguration_:nullptr,
+            simulation::salt_spices_meals_enabled(profile_,rule_version_));
     }else if(food_warehouses_)invalid("Historical World rejects Food Warehouse state");
 }
 FoodWarehouseStatus World::food_warehouse_status(BuildingId id) const{

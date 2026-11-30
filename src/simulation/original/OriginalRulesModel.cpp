@@ -114,7 +114,7 @@ std::optional<std::array<BuildingRow,2>> prepare_irrigation_buildings(
 
 } // namespace
 
-OriginalRulesModel::OriginalRulesModel(const ModelData& model,Difficulty difficulty,bool production,bool culture,bool agriculture,bool irrigation,bool fishing,bool hunting,bool food_processing)
+OriginalRulesModel::OriginalRulesModel(const ModelData& model,Difficulty difficulty,bool production,bool culture,bool agriculture,bool irrigation,bool fishing,bool hunting,bool food_processing,bool salt_spices)
     : provenance_(checked_provenance(model,difficulty)),difficulty_(difficulty),
       house_rules_(model,difficulty),building_rows_(prepare_buildings(model,difficulty)),
       production_prepared_(production),
@@ -134,6 +134,12 @@ OriginalRulesModel::OriginalRulesModel(const ModelData& model,Difficulty difficu
           BuildingRow row{};
           for (std::size_t i=0;i<row.size();++i)
               row[i]=original::building_value(model,ModelBuilding::HuntersTent,static_cast<BuildingField>(i),difficulty);
+          return row;
+      }()),
+      salt_mine_row_([&]() -> std::optional<BuildingRow> {
+          if(!salt_spices) return std::nullopt;
+          BuildingRow row{};
+          for(std::size_t i=0;i<row.size();++i)row[i]=original::building_value(model,ModelBuilding::SaltMine,static_cast<BuildingField>(i),difficulty);
           return row;
       }()),
       food_processing_rows_([&]() -> std::optional<std::array<BuildingRow,2>> {
@@ -177,9 +183,14 @@ std::shared_ptr<const OriginalRulesModel> OriginalRulesModel::prepare_food_proce
     return std::shared_ptr<const OriginalRulesModel>(new OriginalRulesModel(model,difficulty,true,false,true,true,true,true,true));
 }
 
+std::shared_ptr<const OriginalRulesModel> OriginalRulesModel::prepare_salt_spices_meals(ModelData model,Difficulty difficulty) {
+    return std::shared_ptr<const OriginalRulesModel>(new OriginalRulesModel(model,difficulty,true,false,true,true,true,true,true,true));
+}
+
 bool OriginalRulesModel::supports_building(ModelBuilding building) const noexcept {
     if (std::find(food_processing_buildings.begin(),food_processing_buildings.end(),building)!=food_processing_buildings.end())
         return food_processing_rows_.has_value();
+    if (building==ModelBuilding::SaltMine) return salt_mine_row_.has_value();
     if (building==ModelBuilding::HuntersTent) return hunting_row_.has_value();
     if (building==ModelBuilding::FishingQuay) return fishing_row_.has_value();
     if (std::find(irrigation_buildings.begin(),irrigation_buildings.end(),building)!=irrigation_buildings.end())
@@ -199,6 +210,10 @@ std::int32_t OriginalRulesModel::building_value(ModelBuilding building,BuildingF
     if (processing!=food_processing_buildings.end()) {
         if (!food_processing_rows_) throw std::out_of_range("Food processing model was not explicitly prepared");
         return food_processing_rows_->at(static_cast<std::size_t>(processing-food_processing_buildings.begin())).at(column);
+    }
+    if (building==ModelBuilding::SaltMine) {
+        if(!salt_mine_row_) throw std::out_of_range("Salt Mine capability was not explicitly prepared");
+        return salt_mine_row_->at(column);
     }
     if (building==ModelBuilding::HuntersTent) {
         if (!hunting_row_) throw std::out_of_range("Hunting model was not explicitly prepared");

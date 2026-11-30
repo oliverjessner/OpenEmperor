@@ -13,6 +13,31 @@ template<class Rows> const auto& body(const Rows& rows,BuildingId id){
     const auto at=std::lower_bound(rows.begin(),rows.end(),id,[](const auto& b,BuildingId key){return b.id<key;});
     if(at==rows.end()||at->id!=id)invalid("Agriculture retirement lost its paid identity");return *at;
 }
+struct SupplementClosureRefusal {DemolitionBlocker blocker;const char* reason;};
+template<class Rows>
+std::optional<SupplementClosureRefusal> supplement_closure_refusal(
+        const SaltSpicesMealsState& state,const Rows& buildings,BuildingId id) {
+    const auto& selected=body(buildings,id);
+    if(selected.kind==Object::OriginalSaltMine37)
+        return SupplementClosureRefusal{DemolitionBlocker::UnsupportedKind,
+            "Salt Mine retirement is unavailable; finite extraction, stock and physical channel histories remain authoritative"};
+    if(selected.kind==Object::OriginalMill53) {
+        for(const auto& stock:state.stocks)if(stock.building_id==id&&
+            std::any_of(stock.amounts.begin(),stock.amounts.end(),[](auto n){return n!=0;}))
+            return SupplementClosureRefusal{DemolitionBlocker::StoredGoods,
+                "Stock remains: process retained Salt/Spices before Drain; supplements have no physical evacuation route"};
+        for(const auto& trip:state.trips)if(trip.target==id&&trip.loaded!=trip.delivered+trip.returned)
+            return SupplementClosureRefusal{DemolitionBlocker::IncomingReservation,
+                "Incoming Salt must physically arrive or return before Mill Drain; preserve cargo and reserved headroom"};
+    }
+    for(const auto& order:state.orders)if((order.mill_id==id||order.gateway_id==id)&&!order.completed_tick)
+        return SupplementClosureRefusal{DemolitionBlocker::OwnedActiveCourier,
+            "Live prepaid Spices order must complete its actual boundary trip and Mill return before endpoint Drain"};
+    for(const auto& binding:state.bindings)if(binding.gateway_id==id&&body(buildings,binding.mill_id).placed)
+        return SupplementClosureRefusal{DemolitionBlocker::HistoricalReference,
+            "Gateway remains bound to a live paid Mill; retire the empty settled Mill before gateway Drain"};
+    return {};
+}
 template<class Rows,class Key> const auto& exact(const Rows& rows,BuildingId id,Key key){
     const auto at=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return key(row)==id;});
     if(at==rows.end())invalid("Agriculture drain lost existing typed work authority");return *at;
@@ -191,6 +216,30 @@ void validate_closed_owners(const WorldSnapshot& s){
     for(const auto& e:s.agriculture_reconfiguration->entries){
         const auto& b=body(s.buildings,e.building_id);if(!owner(b.kind))continue;
         if(e.initial_work)invalid("Owner drain cannot invent a leaf work observation");
+        if(simulation::salt_spices_meals_enabled(s.profile,s.rule_version)) {
+            if(!s.salt_spices_meals)invalid("Rule40 closure requires retained supplement authority");
+            const auto& supplements=*s.salt_spices_meals;
+            if(supplement_closure_refusal(supplements,s.buildings,b.id))
+                invalid("Draining owner retains blocked Salt/Spices stock, cargo, order or live gateway binding");
+            if(b.kind==Object::OriginalMill53) {
+                for(const auto& stock:supplements.stocks)if(stock.building_id==b.id)
+                    for(const auto& receipt:stock.first_received)if(receipt&&receipt->tick>e.started_tick)
+                        invalid("Mill received supplements after its sealed Drain horizon");
+                for(const auto& trip:supplements.trips)if(trip.target==b.id&&
+                    (trip.dispatched_tick>e.started_tick||(trip.arrived_tick&&*trip.arrived_tick>e.started_tick)))
+                    invalid("Mill retains later supplement dispatch/arrival after Drain");
+            }
+            for(const auto& order:supplements.orders)if(order.mill_id==b.id||order.gateway_id==b.id)
+                if(!order.completed_tick||*order.completed_tick>e.started_tick)
+                    invalid("Supplement endpoint began Drain before actual import completion");
+            for(const auto& binding:supplements.bindings)if(binding.gateway_id==b.id) {
+                const auto* mill=agriculture_reconfiguration_entry(&*s.agriculture_reconfiguration,binding.mill_id);
+                if(binding.configured_tick>e.started_tick||!mill||!mill->removed_sequence||
+                    *mill->removed_sequence>=e.started_sequence)
+                    invalid("Gateway Drain precedes bound Mill retirement or retains a later license");
+            }
+        }
+
         for(const auto& q:s.fishing->boats)if(q.quay_id==b.id&&q.launched_tick>e.started_tick)invalid("Boat launched after its owner began draining");
         for(const auto& h:s.hunting->hunters)if(h.tent_id==b.id&&h.launched_tick>e.started_tick)invalid("Hunter launched after its owner began draining");
         for(const auto& m:s.food_processing->mills)if(m.mill_id==b.id){
@@ -270,7 +319,7 @@ World World::create_complete_agriculture_reconfiguration(std::shared_ptr<const M
     w.validate_food_processing_model();w.initialize_fishing_sites();w.initialize_hunting_habitats();w.validate_fishing_context();w.validate_hunting_context();return w;
 }
 World World::restore_complete_agriculture_reconfiguration(const WorldSnapshot& s,std::shared_ptr<const MapPermissions> p,std::shared_ptr<const original::OriginalRulesModel> m,std::shared_ptr<const OriginalTerrainFacts> t){
-    if(!simulation::complete_agriculture_reconfiguration_enabled(s.profile,s.rule_version))invalid("Complete Agriculture reconfiguration restore requires exact Rule39");
+    if(s.profile!=RulesProfile::CityV16||s.rule_version!=kCompleteAgricultureReconfigurationRuleVersion)invalid("Complete Agriculture reconfiguration restore requires exact Rule39");
     validate_agriculture_reconfiguration_snapshot(s);
     auto w=restore_irrigation_generation(kCompleteAgricultureReconfigurationRuleVersion,s,std::move(p),std::move(m),std::move(t));
     w.validate_food_processing_model();w.validate_fishing_context();w.validate_hunting_context();return w;
@@ -301,6 +350,13 @@ DemolitionStatus World::agriculture_demolition_status(BuildingId id)const{
     const auto blocked=[&](DemolitionBlocker why,std::string reason){s.blocker=why;s.reason=std::move(reason);return s;};
     if(at==buildings_.end()||at->id!=id||!at->placed)return blocked(DemolitionBlocker::MissingBuilding,"Paid building is absent or already retired");
     const auto& b=*at;
+    if(salt_spices_meals_enabled()) {
+        if(!salt_spices_meals_)return blocked(DemolitionBlocker::UnsupportedKind,"Rule40 supplement authority is unavailable");
+        if(const auto refusal=supplement_closure_refusal(*salt_spices_meals_,buildings_,id)) {
+            s.drain_supported=false;
+            return blocked(refusal->blocker,refusal->reason);
+        }
+    }
     if(b.kind==Object::OriginalInfluenceSource){
         const auto checked=validate_original_influence_command(demolish_building(id));
         s.allowed=checked.accepted;s.reason=checked.reason;s.blocker=s.allowed?DemolitionBlocker::None:DemolitionBlocker::HistoricalReference;return s;

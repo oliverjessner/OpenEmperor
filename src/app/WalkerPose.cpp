@@ -16,7 +16,9 @@ bool market_transport(simulation::CourierRole role) {
     case simulation::CourierRole::OriginalMealsToHouse: return true;
     case simulation::CourierRole::OriginalLuxuryToWarehouse:
     case simulation::CourierRole::OriginalAuxToWarehouse:
-    case simulation::CourierRole::OriginalAuxSupplier: return true;
+    case simulation::CourierRole::OriginalAuxSupplier:
+    case simulation::CourierRole::SaltMineCourier:
+    case simulation::CourierRole::SupplementCaravan: return true;
     default: return false;
     }
 }
@@ -74,6 +76,8 @@ std::optional<assets::WalkerVisualRole> walker_visual_role(simulation::CourierRo
     case simulation::CourierRole::OriginalMealsToShop:
     case simulation::CourierRole::OriginalMealsToHouse:
     case simulation::CourierRole::OriginalWarehouseFood:
+    case simulation::CourierRole::SaltMineCourier:
+    case simulation::CourierRole::SupplementCaravan:
     case simulation::CourierRole::OriginalFoodGrower: return std::nullopt;
     case simulation::CourierRole::None: return std::nullopt;
     }

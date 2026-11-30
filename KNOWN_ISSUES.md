@@ -105,12 +105,25 @@ complete original-game compatibility.
   Unqualified Tent/animal/Hunter sprites use labelled authored fallbacks. The
   [hunting contract](docs/original-economy/agriculture.md#playable-hunting-agri-mac03)
   separates these rules from historical Original research and saves.
+- **Rule40 Salt, Spices and Grade5 use finite authored sources.** Each paid
+  Salt Mine has a lifetime16-portion deposit and eight-portion stock cap;
+  prepaid Spices supply is limited to16 portions across eight orders. Mine
+  geometry, work, transport units and recipe timing are authored. Physical
+  arrivals alone credit the separate Mill supplements, capped at two of each
+  kind. There is no replenishment or refund. Mines cannot retire; held
+  supplements and incoming cargo block Mill Drain, and permanent gateway
+  bindings retain their owner-closure checks. Unqualified Mine/Caravan artwork
+  uses labelled authored fallback. Historical Rules34–39 retain their absence
+  of supplements and Grade5. See the [Rule40
+  contract](docs/original-economy/agriculture.md#salt-spices-and-grade5-meals-agri-mac16)
+  and [validation scope](docs/testing.md#salt-spices-and-grade5-meals-agri-mac16).
+
 - **Food processing is a separate authored successor.** Rule34/schema50
   supplies paid Mill53/FoodShop66, finite real ingredient/meal transport,
   staffed recipes and actual House meal consumption in the sole Food account.
   Portion conversion, work, grade policy and shop ownership are authored;
   Original linked assistants/parent-slot behavior and artwork parity remain
-  unresolved. No Salt/Spices origin, grade5 or Rule34 Warehouse Food storage exists.
+  unresolved. Rule34 has no Salt/Spices origin, grade5 or Warehouse Food storage.
   Rules1–33/schemas1–49 and defaults stay exact. See
   [the contract](docs/original-economy/agriculture.md#food-processing-agri-mac09).
 - **Food Warehouses require their own authored successor.** Rule35/schema51
