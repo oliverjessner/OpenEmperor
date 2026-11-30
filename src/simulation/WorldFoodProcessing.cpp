@@ -70,10 +70,22 @@ void validate_arrival(const FoodProcessingArrival& arrival,const ProcessedFoodSt
        (stock.quality_witness->tick!=arrival.tick||stock.quality_witness->accepted[slot]!=arrival.amount))
         invalid("First grade arrival contradicts its retained full House witness");
 }
+template<class Buildings>
+const std::optional<FoodProcessingArrival>& distributor_grade_input(BuildingId source,std::size_t grade,
+        const Buildings& buildings,const FoodProcessingState& processing,const FoodWarehousesState* warehouses,
+        const AdvancedFoodLogisticsState* advanced){
+    const auto& owner=find(buildings,source,body_key);
+    if(grade>=5)invalid("Meal distributor grade outside existing five lots");
+    if(owner.kind==Object::OriginalFoodShop66)return shop_grade_arrival(find(processing.shops,source,[](const auto& row){return row.shop_id;}),grade);
+    if(advanced&&owner.kind==Object::Market)return find(advanced->markets,source,[](const auto& row){return row.market_id;}).first_meals[grade];
+    if(advanced&&warehouses&&owner.kind==Object::Warehouse)return find(warehouses->warehouses,source,[](const auto& row){return row.warehouse_id;}).first_received[7+grade];
+    invalid("Meal distributor lacks a permitted physical input owner");
+}
 
 template<class Buildings>
 void validate_grade5_consumption(const MealHouseHistory& row,const ProcessedFoodStock& stock,
-        const ProcessedFoodState& food,const Buildings& buildings,std::uint64_t tick){
+        const ProcessedFoodState& food,const Buildings& buildings,std::uint64_t tick,const FoodProcessingState& processing,
+        const FoodWarehousesState* warehouses,const AdvancedFoodLogisticsState* advanced){
     if(bool(stock.consumed[11])!=row.first_grade5_consumption.has_value())invalid("Grade5 consumption requires its immutable actual first event");
     if(!row.first_grade5_consumption)return;
     const auto& use=*row.first_grade5_consumption;const auto& a=use.arrival;
@@ -89,7 +101,7 @@ void validate_grade5_consumption(const MealHouseHistory& row,const ProcessedFood
        (row.first_receipt.transfer==a.transfer&&row.first_receipt!=a))
         invalid("Grade5 consumption lost its actual first event or retained arrival witness");
     const auto& source=find(buildings,trip->source,body_key);
-    if((source.kind!=Object::Market&&source.kind!=Object::OriginalFoodShop66)||a.tick<=source.placed_tick||
+    if((source.kind!=Object::Market&&source.kind!=Object::OriginalFoodShop66&&!(advanced&&source.kind==Object::Warehouse))||a.tick<=source.placed_tick||
        a.transfer.sequence>a.tick-source.placed_tick||a.tick-source.placed_tick<arrival_travel(buildings,source.id,owner.id))
         invalid("Grade5 consumption arrival has no possible paid physical distributor");
     if(trip->transfer==a.transfer&&(trip->phase!=OriginalGoodsTransferPhase::Completed||trip->target!=owner.id||trip->delivered!=a.accepted))
@@ -103,8 +115,14 @@ void validate_grade5_consumption(const MealHouseHistory& row,const ProcessedFood
            static_cast<std::uint64_t>(a.accepted[g])>use.received_before[g]-a.consumed_before[g]||
            use.consumed_before[g]>use.received_before[g])
             invalid("Grade5 consumption prefix invents received or consumed Food");
-        if(a.accepted[g]&&((g>=processed_food_first_meal)!=(source.kind==Object::OriginalFoodShop66)))
+        if(a.accepted[g]&&(!advanced ? ((g>=processed_food_first_meal)!=(source.kind==Object::OriginalFoodShop66)):
+            source.kind==Object::OriginalFoodShop66&&g<processed_food_first_meal))
             invalid("Grade5 consumption arrival changed raw/meal distributor identity");
+        if(advanced&&a.accepted[g]&&g>=processed_food_first_meal){
+            const auto& first=distributor_grade_input(source.id,g-processed_food_first_meal,buildings,processing,warehouses,advanced);
+            if(!first||a.tick<=first->tick||a.tick-first->tick<arrival_travel(buildings,source.id,owner.id))
+                invalid("Grade5 consumption arrival predates its distributor's real meal input");
+        }
         const auto after_arrival=use.received_before[g]-a.consumed_before[g];
         const auto before_use=use.received_before[g]-use.consumed_before[g];
         if(after_arrival>8||before_use>8)invalid("Grade5 consumption prefix exceeds actual House capacity");
@@ -139,9 +157,9 @@ void validate_grade5_consumption(const MealHouseHistory& row,const ProcessedFood
 // First proofs can share one atomic multi-kind arrival. Publication checks
 // their bounded keys together; ordinary ticks create these proofs only through
 // the real monotone courier path and do not sort or rebuild this index.
-void validate_first_transfer_keys(const FoodProcessingState& state,const FoodWarehousesState* warehouses,const ProcessedFoodState& food){
+void validate_first_transfer_keys(const FoodProcessingState& state,const FoodWarehousesState* warehouses,const ProcessedFoodState& food,const AdvancedFoodLogisticsState* advanced){
     struct Binding {OriginalGoodsTransferKey transfer;BuildingId source{},target{};std::uint64_t tick=0;std::size_t slot=0;std::int32_t amount=0;};
-    constexpr std::size_t bound=food_processing_mill_limit*7+food_processing_shop_limit*5+Rules::city_v10_household_limit*(5+processed_food_count*2)+Rules::city_v10_warehouse_limit*processed_food_count*2+Rules::city_v11_market_limit*7;
+    constexpr std::size_t bound=food_processing_mill_limit*7+food_processing_shop_limit*5+Rules::city_v10_household_limit*(5+processed_food_count*2)+Rules::city_v10_warehouse_limit*processed_food_count*2+Rules::city_v11_market_limit*12;
     std::array<Binding,bound> rows{};std::size_t count=0;
     const auto append=[&](const FoodProcessingArrival& a,BuildingId target,std::size_t slot){
         if(count==rows.size())invalid("Bounded first transfer proof index exhausted");
@@ -170,6 +188,7 @@ void validate_first_transfer_keys(const FoodProcessingState& state,const FoodWar
         }
         for(const auto& row:warehouses->markets)for(std::size_t g=0;g<7;++g)if(row.first_received[g])append(*row.first_received[g],row.market_id,g);
     }
+    if(advanced)for(const auto& row:advanced->markets)for(std::size_t g=0;g<5;++g)if(row.first_meals[g])append(*row.first_meals[g],row.market_id,7+g);
     const auto key=[](const auto& r){return std::pair{r.transfer.courier_id,r.transfer.sequence};};
     std::sort(rows.begin(),rows.begin()+static_cast<std::ptrdiff_t>(count),[&](const auto& a,const auto& b){return key(a)<key(b);});
     std::optional<Binding> previous;
@@ -182,6 +201,9 @@ void validate_first_transfer_keys(const FoodProcessingState& state,const FoodWar
             if(amounts[row.slot]&&*amounts[row.slot]!=row.amount)invalid("One atomic Food transfer contradicts its retained per-kind amounts");
             amounts[row.slot]=row.amount;
         }
+        if(advanced)for(const auto& dispatch:advanced->dispatches)if(dispatch.transfer==first.transfer&&
+            (dispatch.source!=first.source||dispatch.target!=first.target||dispatch.accepted_tick!=first.tick))
+            invalid("First Food receipt contradicts its latest actual routing acceptance epoch");
         int volume=0;for(const auto& n:amounts)if(n)volume+=*n;
         if(volume<=0||volume>4)invalid("One atomic first Food arrival exceeds its actual Cart volume");
         // There is at most one dispatch per courier/World tick. A canceled
@@ -195,8 +217,12 @@ void validate_first_transfer_keys(const FoodProcessingState& state,const FoodWar
     }
 }
 template<class Buildings>
-void validate_processing(const FoodProcessingState& state,const ProcessedFoodState& food,const Buildings& buildings,std::uint64_t tick,bool publication,const FoodWarehousesState* warehouses,const AgricultureReconfigurationState* reconfiguration,const SaltSpicesMealsState* supplements){
+void validate_processing(const FoodProcessingState& state,const ProcessedFoodState& food,const Buildings& buildings,std::uint64_t tick,bool publication,const FoodWarehousesState* warehouses,const AgricultureReconfigurationState* reconfiguration,const SaltSpicesMealsState* supplements,const AdvancedFoodLogisticsState* advanced){
     const bool grade5=supplements!=nullptr;
+    if(advanced&&(!grade5||!warehouses||advanced->warehouses.size()>Rules::city_v10_warehouse_limit||
+       advanced->shops.size()>food_processing_shop_limit||advanced->markets.size()>Rules::city_v11_market_limit||
+       advanced->dispatches.size()>Rules::city_v10_warehouse_limit+food_processing_shop_limit))
+        invalid("Advanced Food logistics lost its bounded inherited processing/warehouse authority");
     const auto version=warehouses ? kFoodWarehousesRuleVersion:kFoodProcessingRuleVersion;
     if(buildings.size()>Rules::original_production_building_limit||food.stocks.size()>original_food_stock_limit(RulesProfile::CityV16,version)||
        food.trips.size()>original_food_trip_limit(RulesProfile::CityV16,version))invalid("Food processing publication exceeds its unchanged World bounds");
@@ -405,6 +431,26 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
         }
         if(admitted_parent!=shop.market_id)invalid("Saved FoodShop parent differs from its actual paid placement admission");
     }
+    if(advanced){
+        if(std::count_if(buildings.begin(),buildings.end(),[](const auto& b){return b.placed&&b.kind==Object::Market;})!=static_cast<std::ptrdiff_t>(advanced->markets.size()))
+            invalid("Advanced meal provenance requires every paid Market exactly once");
+        for(std::size_t i=0;i<advanced->markets.size();++i){
+            const auto& row=advanced->markets[i];const auto& b=find(buildings,row.market_id,body_key);const auto& stock=find(food.stocks,b.id,stock_key);
+            if((i&&!(advanced->markets[i-1].market_id<b.id))||!b.placed||b.kind!=Object::Market||b.placed_tick>tick)
+                invalid("Market meal provenance lost its sorted paid owner");
+            for(std::size_t grade=0;grade<5;++grade){
+                const auto& first=row.first_meals[grade];
+                if(bool(stock.received[7+grade])!=first.has_value())invalid("Every Market meal grade requires its immutable first physical Shop arrival");
+                if(!first)continue;
+                validate_arrival(*first,food,buildings,b.id,7+grade,tick,reconfiguration);
+                const auto& shop=find(state.shops,first->source,[](const auto& value){return value.shop_id;});
+                const auto& supplied=shop_grade_arrival(shop,grade);
+                if(shop.market_id!=b.id||!supplied||first->tick<=supplied->tick||
+                   first->tick-supplied->tick<arrival_travel(buildings,shop.shop_id,b.id))
+                    invalid("Market meal receipt predates its bound Shop's actual input or physical outward hop");
+            }
+        }
+    }
     if(state.houses.size()>Rules::city_v10_household_limit)invalid("Meal recipient history exceeds the existing House bound");
     for(std::size_t i=0;i<state.houses.size();++i){
         const auto& row=state.houses[i];const auto& b=find(buildings,row.house_id,body_key);const auto& stock=find(food.stocks,row.house_id,stock_key);const auto& witness=row.first_receipt;
@@ -429,8 +475,7 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
             if(bool(stock.received[7+g])!=first.has_value())invalid("Every House meal grade requires its first actual Shop arrival");
             if(!first)continue;
             const auto& arrival=*first;validate_arrival(arrival,food,buildings,b.id,7+g,tick,reconfiguration);
-            const auto& shop=find(state.shops,arrival.source,[](const auto& value){return value.shop_id;});
-            const auto& supplied=shop_grade_arrival(shop,g);
+            const auto& supplied=distributor_grade_input(arrival.source,g,buildings,state,warehouses,advanced);
             if(!supplied||arrival.tick<=supplied->tick||
                arrival.tick-supplied->tick<arrival_travel(buildings,arrival.source,b.id)||arrival.tick<witness.tick)
                 invalid("First House grade predates actual Shop input or physical outward transport");
@@ -439,21 +484,25 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
             if(first_event&&arrival.tick<=*first_event&&!first_consumed_grade)first_consumed_grade=static_cast<std::uint8_t>(g+1);
         }
         if(first_event&&*first_event<=tick&&(!first_consumed_grade||!row.first_consumption))invalid("Occupied House skipped its first actual meal consumption event");
-        std::uint64_t accepted=0,consumed=0;
+        std::uint64_t accepted=0,consumed=0,total_accepted=0;
         for(std::size_t g=0;g<processed_food_count;++g){
             if(witness.accepted[g]<0||witness.accepted[g]>4||static_cast<std::uint64_t>(witness.accepted[g])>stock.received[g]||witness.consumed_before[g]>stock.consumed[g])
                 invalid("First meal arrival exceeds actual Food histories");
-            if(g<7){if(witness.accepted[g])invalid("FoodShop cannot deliver raw ingredients as meals");}
+            add(total_accepted,static_cast<std::uint64_t>(witness.accepted[g]));
+            if(g<7){if(!advanced&&witness.accepted[g])invalid("FoodShop cannot deliver raw ingredients as meals");}
             else {
                 if(witness.consumed_before[g])invalid("First meal arrival follows invented earlier meal consumption");
                 accepted+=static_cast<unsigned>(witness.accepted[g]);add(consumed,stock.consumed[g]);
             }
         }
         const auto trip=std::find_if(food.trips.begin(),food.trips.end(),[&](const auto& t){return t.transfer.courier_id==witness.transfer.courier_id;});
-        if(!accepted||accepted>4||(!grade5&&witness.accepted[11])||trip==food.trips.end()||witness.transfer.sequence>trip->transfer.sequence||
-           find(buildings,trip->source,body_key).kind!=Object::OriginalFoodShop66)
+        if(!accepted||accepted>4||total_accepted>4||(!grade5&&witness.accepted[11])||trip==food.trips.end()||witness.transfer.sequence>trip->transfer.sequence||
+           (find(buildings,trip->source,body_key).kind!=Object::OriginalFoodShop66&&
+            !(advanced&&(find(buildings,trip->source,body_key).kind==Object::Market||find(buildings,trip->source,body_key).kind==Object::Warehouse))))
             invalid("First meal receipt has no actual paid FoodShop supplier sequence");
         const auto& supplier=find(buildings,trip->source,body_key);
+        if(advanced&&supplier.kind==Object::OriginalFoodShop66)for(std::size_t g=0;g<7;++g)
+            if(witness.accepted[g])invalid("Direct FoodShop meal witness cannot contain raw Food");
         if(witness.tick<=supplier.placed_tick||witness.transfer.sequence>witness.tick-supplier.placed_tick)
             invalid("First meal receipt predates its paid FoodShop supplier or possible real sequence");
         if(trip->transfer==witness.transfer&&(trip->target!=b.id||trip->phase!=OriginalGoodsTransferPhase::Completed||trip->delivered!=witness.accepted))
@@ -463,7 +512,7 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
             if(!first_event||use.tick!=*first_event||use.tick>tick||use.grade!=first_consumed_grade||use.grade<1||use.grade>(grade5?5:4)||!stock.consumed[6+use.grade]||
                !((use.tick>=40&&(use.tick-40)%816==0)||(use.tick>=397&&(use.tick-397)%816==0)))
                 invalid("First meal consumption lost its actual grade, sole event or arrival chronology");}
-        if(grade5)validate_grade5_consumption(row,stock,food,buildings,tick);
+        if(grade5)validate_grade5_consumption(row,stock,food,buildings,tick,state,warehouses,advanced);
     }
     for(const auto& stock:food.stocks)if(original_house_kind(find(buildings,stock.building_id,body_key).kind)){
         bool received=false;for(std::size_t g=7;g<processed_food_count;++g)received|=stock.received[g]!=0;
@@ -471,7 +520,7 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
         if(received!=(at!=state.houses.end()&&at->house_id==stock.building_id))invalid("House meal histories require exactly one actual first receipt");
     }
 
-    if(publication)validate_first_transfer_keys(state,warehouses,food);
+    if(publication)validate_first_transfer_keys(state,warehouses,food,advanced);
 }
 }
 Command set_mill_recipe(BuildingId id,std::uint8_t grade){Command c{CommandType::SetMillRecipe};c.building_id=id;c.recipe_grade=grade;return c;}
@@ -568,6 +617,7 @@ void World::advance_food_processing(){
     }
 }
 void World::validate_food_processing_snapshot(const WorldSnapshot& s){
+    if(s.advanced_food_logistics.has_value()!=simulation::advanced_food_logistics_enabled(s.profile,s.rule_version))invalid("Advanced Food logistics requires exact Rule41");
     if(s.salt_spices_meals.has_value()!=simulation::salt_spices_meals_enabled(s.profile,s.rule_version))invalid("Supplement authority requires exact Rule40");
     if(!simulation::food_processing_enabled(s.profile,s.rule_version)){
         if(s.processed_food||s.food_processing)invalid("Historical generations reject processed Food authority");return;
@@ -577,14 +627,15 @@ void World::validate_food_processing_snapshot(const WorldSnapshot& s){
     if(s.salt_spices_meals.has_value()!=simulation::salt_spices_meals_enabled(s.profile,s.rule_version))invalid("Grade5 requires its exact supplement generation");
     validate_processing(*s.food_processing,*s.processed_food,s.buildings,s.ticks,true,s.food_warehouses ? &*s.food_warehouses:nullptr,
         simulation::complete_agriculture_reconfiguration_enabled(s.profile,s.rule_version)&&s.agriculture_reconfiguration ? &*s.agriculture_reconfiguration:nullptr,
-        s.salt_spices_meals ? &*s.salt_spices_meals:nullptr);
+        s.salt_spices_meals ? &*s.salt_spices_meals:nullptr,s.advanced_food_logistics ? &*s.advanced_food_logistics:nullptr);
 }
 void World::validate_food_processing_state() const{
     if(food_processing_enabled()){
+        if(advanced_food_logistics_.has_value()!=advanced_food_logistics_enabled())invalid("Advanced Food logistics requires exact Rule41");
         if(food_warehouses_.has_value()!=food_warehouses_enabled())invalid("Food Warehouse authority requires exact Rule35");
         validate_processing(*food_processing_,*processed_food_,buildings_,ticks_,false,food_warehouses_ ? &*food_warehouses_:nullptr,
             complete_agriculture_reconfiguration_enabled()&&agriculture_reconfiguration_ ? &*agriculture_reconfiguration_:nullptr,
-            salt_spices_meals_ ? &*salt_spices_meals_:nullptr);
+            salt_spices_meals_ ? &*salt_spices_meals_:nullptr,advanced_food_logistics_ ? &*advanced_food_logistics_:nullptr);
     }
     else if(food_processing_||processed_food_)invalid("Historical World rejects Food processing state");
 }

@@ -39,7 +39,7 @@ void bounds(Menu& menu,bool retained){
         "G Agriculture Irrigation (rule 26)","V Food warehouses (35)","P Playable Agriculture (rule 27)",
         "E Physical Growers (31)","F Playable Fishing (rule 28)","Z Seasons (32)","Y Playable Hunting (rule 29)",
         "C Multi-field Agriculture (30)","J Irrigated harvest (37)","8 Quality-aware Food (38)",
-        "9 Reconfigure owners (39)","0 Salt & Spices (40)"};
+        "9 Reconfigure owners (39)","0 Salt & Spices (40)","7 Food logistics (41)"};
     std::vector<SDL_FRect> all;
     const auto add=[&](const char* label){const auto r=menu.diagnostic_button_rect(label);
         check(r&&r->x>=0&&r->y>=0&&r->x+r->w<=600&&r->y+r->h<=358,

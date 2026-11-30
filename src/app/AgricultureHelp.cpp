@@ -14,7 +14,7 @@ struct Topic {
     std::vector<std::string> lines;
 };
 
-std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals) {
+std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals,bool advanced_food_logistics) {
     std::array<Topic,9> result{{
         {"Controls",{
             "5 Select: visible-pixel inspection; construction picks ground.",
@@ -125,6 +125,16 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
             "Food Shop -> House needs physical delivery and consumption."};
         result[8].lines.push_back("Salt Mine stays protected; gateways wait for bound Mill closure.");
     }
+    if(advanced_food_logistics) {
+        result[0].lines.push_back("Ctrl-W selects Warehouses | Ctrl-K selects Food Shops.");
+        result[5].lines.push_back("Shift-L changes the selected Warehouse or Food Shop route.");
+        result[5].lines.push_back("Ctrl-Shift-L cycles Warehouse routes backwards.");
+        result[5].lines.push_back("Warehouse: Automatic / Markets / Houses / Relay to the other Warehouse.");
+        result[5].lines.push_back("Shop: direct House delivery or physical delivery to its parent Market.");
+        result[5].lines.push_back("Market meals keep grades1-5; one ordinary House portion is consumed.");
+        result[7].lines.push_back("Inspect current route, actual cargo, reservations and qualified Food shortages.");
+        result[7].lines.push_back("A changed route controls future loads; real loaded cargo keeps its commitment.");
+    }
     return result;
 }
 
@@ -161,7 +171,7 @@ std::optional<AgricultureHelpAction> AgricultureHelp::button_at(double x,double 
     return std::nullopt;
 }
 
-AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals) {
+AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals,bool advanced_food_logistics) {
     AgricultureHelp out;
     out.scale_=std::clamp(scale,1,1024);
     if (!valid_bounds(available_map)) return out;
@@ -186,7 +196,7 @@ AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quali
     out.next_={x+pad+88*unit,button_y,80*unit,28*unit};
     out.close_={x+width-pad-80*unit,button_y,80*unit,28*unit};
     const auto columns=static_cast<std::size_t>(text_width/(10*unit));
-    for (auto& topic:topics(quality_aware,complete_reconfiguration,salt_spices_meals)) {
+    for (auto& topic:topics(quality_aware,complete_reconfiguration,salt_spices_meals,advanced_food_logistics)) {
         auto lines=wrap_text(topic.lines,columns);
         for (std::size_t first=0;first<lines.size();first+=static_cast<std::size_t>(rows)) {
             AgricultureHelpPage page;

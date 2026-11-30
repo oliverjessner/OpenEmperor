@@ -294,10 +294,13 @@ inline HouseInspection inspect_house(const simulation::World& world,simulation::
                     observed.city_produced[simulation::hunting_food_index],tent.unloaded);
         }
         if constexpr (std::tuple_size_v<std::remove_cvref_t<decltype(observed.stock)>> == simulation::processed_food_count) {
-            if (world.food_processing_state()) for (const auto& mill:world.food_processing_state()->mills)
+            if (world.food_processing_state()) for (const auto& mill:world.food_processing_state()->mills) {
                 for (std::size_t grade=0;grade<mill.completed_by_grade.size();++grade)
                     observed.city_produced[simulation::hunting_food_count+grade]=detail::add(
                         observed.city_produced[simulation::hunting_food_count+grade],mill.completed_by_grade[grade]*(grade+1U));
+                if(world.advanced_food_logistics_enabled())
+                    observed.city_produced[11]=detail::add(observed.city_produced[11],mill.grade5.completed*5U);
+            }
         }
         };
         if (world.processed_food_state()) inspect_food(*world.processed_food_state(),result.processed_food.emplace());
@@ -398,10 +401,11 @@ inline HouseInspection inspect_house(const simulation::World& world,simulation::
     if (result.agriculture_food || result.fishing_food || result.hunting_food || result.processed_food) {
         constexpr std::array names{"Wheat","Millet","Rice","Cabbage","Bean Curd (Soy)","Fish","Meat",
             "Dinners28 grade1","Dinners28 grade2","Dinners28 grade3","Dinners28 grade4","Dinners28 grade5 (locked)"};
+        const auto food_name=[&](std::size_t kind){return kind==11 && world.advanced_food_logistics_enabled() ? "Dinners28 grade5":names[kind];};
         const auto append_food=[&](const auto& observed) {
         detail::line(goods,"Food quality "+std::to_string(observed.quality)+" (authored weighted nutrition)");
         for (std::size_t crop=0;crop<observed.stock.size();++crop) {
-            detail::line(goods,std::string(names[crop])+" House stock "+std::to_string(observed.stock[crop])+" | inbound "+std::to_string(observed.incoming[crop]));
+            detail::line(goods,std::string(food_name(crop))+" House stock "+std::to_string(observed.stock[crop])+" | inbound "+std::to_string(observed.incoming[crop]));
             if constexpr (std::tuple_size_v<std::remove_cvref_t<decltype(observed.stock)>> == simulation::processed_food_count) {
                 detail::line(goods,"  Received "+std::to_string(observed.received[crop])+" | consumed "+std::to_string(observed.consumed[crop])+
                     " | departed "+std::to_string(observed.departed[crop])+" | returned "+std::to_string(observed.returned[crop])+
@@ -419,7 +423,7 @@ inline HouseInspection inspect_house(const simulation::World& world,simulation::
             for (std::size_t crop=0;crop<witness.accepted.size();++crop) {
                 if constexpr (std::tuple_size_v<std::remove_cvref_t<decltype(observed.stock)>> == simulation::processed_food_count)
                     if (!witness.accepted[crop]) continue;
-                detail::line(goods,std::string("Accepted ")+names[crop]+" "+std::to_string(witness.accepted[crop]));
+                detail::line(goods,std::string("Accepted ")+food_name(crop)+" "+std::to_string(witness.accepted[crop]));
             }
             detail::line(goods,"Previous quality "+std::to_string(witness.previous_quality));
         } else detail::line(goods,"Quality arrival witness: none");
@@ -441,6 +445,14 @@ inline HouseInspection inspect_house(const simulation::World& world,simulation::
                         std::to_string(meal->first_receipt.accepted[simulation::hunting_food_count+grade]));
                 detail::line(goods,meal->first_consumption ? "First actual Dinners consumption tick "+std::to_string(meal->first_consumption->tick)+
                     " grade "+std::to_string(meal->first_consumption->grade):"Actual Dinners consumption: none");
+                if(world.advanced_food_logistics_enabled()) {
+                    if(const auto& first=meal->first_grade5)
+                        detail::line(goods,"First physical Grade5 receipt tick "+std::to_string(first->tick)+
+                            " from #"+std::to_string(static_cast<unsigned>(first->source)));
+                    detail::line(goods,meal->first_grade5_consumption ?
+                        "First actual Grade5 consumption tick "+std::to_string(meal->first_grade5_consumption->tick):
+                        "Actual Grade5 consumption: none");
+                }
                 detail::line(goods,"One House demand; Dinners first, raw Food fallback; no double nutrition");
             }
         }

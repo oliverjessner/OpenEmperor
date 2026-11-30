@@ -190,6 +190,14 @@ work/completion and physical shop/House arrivals precede the sole Food sink.
 No Warehouse Food, Salt/Spices, parallel inventory or second demand is added.
 Historical modes remain exact. See [the processing contract](agriculture.md#food-processing-agri-mac09).
 
+**Advanced Food logistics** is explicit Rule41/policy3/schema57,
+`authored-advanced-food-logistics-v1`, revision1. The same twelve-column Food
+engine and existing channels own Warehouse relays/direct House delivery and
+Shop→parent Market→House meals. `AdvancedFoodLogisticsState` stores only bounded
+player routing and causal receipt/dispatch epochs; there is no parallel stock or
+navigation engine. Salt/Spices and all earlier versions remain exact. See
+[the authored logistics contract](agriculture.md#advanced-food-logistics-agri-mac17).
+
 **Food Warehouses** is separately explicit Rule35/policy3/schema51,
 `authored-food-warehouses-v1`, revision1, V/`--food-warehouses`. It inherits34.
 The same twelve-column Food account owns Warehouse stock and transfers;

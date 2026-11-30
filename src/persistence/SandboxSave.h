@@ -83,6 +83,10 @@ std::shared_ptr<const original::OriginalRulesModel> prepare_food_processing_rule
 std::shared_ptr<const original::OriginalRulesModel> prepare_salt_spices_meals_rules_model(
     const std::filesystem::path& data_root,
     original::Difficulty difficulty=original::Difficulty::Normal);
+// Rule41 reuses Rule40's separately prepared source capabilities.
+std::shared_ptr<const original::OriginalRulesModel> prepare_advanced_food_logistics_rules_model(
+    const std::filesystem::path& data_root,
+    original::Difficulty difficulty=original::Difficulty::Normal);
 // Complete supported original map, shared reader and full-file SHA binding.
 // Raw bit4 facts never substitute for MapPermissions or bridge eligibility.
 std::shared_ptr<const simulation::OriginalTerrainFacts> prepare_original_terrain_facts(
@@ -335,6 +339,14 @@ simulation::World restore_complete_agriculture_reconfiguration(
     std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr);
 // Schema56/Rule40 requires both immutable terrain and source-bound gateway facts.
 simulation::World restore_salt_spices_meals(
+    const SaveDocument& document,const std::filesystem::path& data_root,
+    std::vector<std::uint8_t> buildable,
+    std::shared_ptr<const simulation::MapPermissions> permissions=nullptr,
+    std::shared_ptr<const original::OriginalRulesModel> model=nullptr,
+    std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr,
+    std::shared_ptr<const simulation::LandTradeBoundaryFacts> boundary=nullptr);
+// Schema57/Rule41 inherits the same source-bound terrain and gateway context.
+simulation::World restore_advanced_food_logistics(
     const SaveDocument& document,const std::filesystem::path& data_root,
     std::vector<std::uint8_t> buildable,
     std::shared_ptr<const simulation::MapPermissions> permissions=nullptr,

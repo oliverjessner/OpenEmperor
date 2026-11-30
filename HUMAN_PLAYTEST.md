@@ -4,6 +4,73 @@ All human checks below are **NOT_RUN**. Mark each **PASS / FAIL / NOT_RUN**
 only after you perform it. Automated World tests, scripted SDL and native Metal
 captures have separate results in the [technical acceptance](docs/testing.md).
 
+## Advanced Food logistics — Rule41 / policy3 / schema57
+
+Choose regular **7 Food logistics (41)** or the explicit
+`--advanced-food-logistics` mode and verify **Rule41 / policy3 / schema57**,
+marker `authored-advanced-food-logistics-v1`, revision1. This inherits Rule40,
+including paid Salt/Spices and grade5 recipes. Older saves retain their exact
+generation. The Rule38 and Rule39 instructions below are historical checks for
+those separate modes.
+
+The full cold candidate matrix passes **529/529** in each of Debug, Release and
+ASan/UBSan with zero skips, alongside **46/46** focused checks. Independent
+core74×3 and historical comparisons pass. Scoped Cocoa/Metal startup, genuine
+loaded-cargo full-byte F5/F9 and1×/2×/4× observations pass. These automated
+results complete no human check. Native mouse automation and distribution
+acceptance remain **NOT_RUN**.
+
+Validated Release: `.local/agri-mac17/alpha01-release/openemperor`, SHA256
+`1e46f3034807d859491d536634621f00da908154c639d669cf614ab71f0c6b67`.
+The953-file source freeze is
+`8ffe5a6e134b09b33ed9523bf2dbe6cdf4cea3cede796201ba09550bbf0cc269`.
+Actual paid seeds are under
+`.local/agri-mac17/ctest-paid-city-962d528f4fe8414e906acf6960f477ba/creator/`;
+native writable copies/captures are isolated in
+`.local/agri-mac17/native-01/session-01/`. Record your actual checkout and the
+[complete technical scope](docs/testing.md#advanced-food-logistics-agri-mac17)
+before a human run. This binary records base6e91f704 plus the frozen source;
+publication does not claim a later rebuild. Do not substitute an older mode.
+The paid mixed city ends with−6270 Funds and proves no economic stability.
+
+Use your own read-only Original files and a fresh private session. Select
+**7**, **Normal**, **Cities/Chengdu.map**, choose **Empty city** with **P**, then
+**Enter**. For a loaded check, copy an explicitly retained, earned Rule41
+checkpoint into a new writable directory and use `--load-sandbox` on that copy.
+F5 writes to the copy. Preserve the source checkpoint, its independent replay
+and Recovery evidence. Never manufacture funds, stock, inhabitants or arrivals
+by editing a save.
+
+**Ctrl-W** selects paid Warehouses; **Ctrl-K** selects Food Shops. With one
+selected, **Shift-L** changes its route; **Ctrl-Shift-L** cycles Warehouse routes
+backwards. Warehouses cycle **Automatic → Markets → Houses → Relay → Automatic**;
+Relay names the other paid Warehouse. A Food Shop toggles **Direct House /
+Parent Market**. The toolbar and Help expose the same controls. The immutable
+Shop/Market binding remains the parent identity; choosing Parent Market still
+requires real meal movement and accepted Market arrival.
+
+| Human check | Actions and expected evidence | Result |
+| --- | --- | --- |
+| Explicit mode and ordinary paid setup | Verify 41/3/57 before construction or loading. Build through normal controls and allow actual immigration, staffing and production. Refused placements spend nothing and allocate no identities. | NOT_RUN |
+| Acyclic Warehouse relay | Select Warehouse1, choose Relay to Warehouse2 and follow the actual loaded courier, arrival and later delivery. Attempt the opposite relay while the first binding would form a cycle: retain the precise refusal and unchanged route, funds, stocks and IDs. Switch through Markets/Houses/Automatic and verify the selected owner and route label. | NOT_RUN |
+| Warehouse direct House delivery | Choose Houses and observe a physical raw or meal trip to an eligible occupied House. Record accepted arrival and later actual consumption separately from dispatch and stock. A shortage or full recipient must expose its actual blocker. | NOT_RUN |
+| Shop → Market → House meals | Select the Shop with Ctrl-K, choose Parent Market and observe its actual loaded trip to the bound Market. Follow each earned meal grade through Market stock, physical Market→House arrival and House consumption, including genuine Salt/Spices grade5. Toggle Direct House and observe the inherited direct path in the same generation. | NOT_RUN |
+| Sole mixed inventory and limits | Inspect all seven raw and five meal columns, actual incoming cargo and reserved return room. Warehouse Food shares capacity32/per-kind4. Houses share capacity8, with raw Food capped at4 including incoming claims; meals use that same House account. Route changes create no mirror inventory, stock, receipt, need timer or capacity. | NOT_RUN |
+| In-flight policy change and blockers | Save during a real loaded trip, then change the future route. The already dispatched trip retains its destination, cargo, route witness and safe begun edge. Observe staff, operation, fire, cut-road and full-storage blockers through ordinary play; restore eligibility and verify continuation without discarding or duplicating cargo. | NOT_RUN |
+| Actual grade5 inspection | Verify positive earned grade5 output and the House's actual grade5 first receipt/consumption only after those events occur. Check its current FoodQuality requirement against the held/consumed portions; a dispatch or inspector must grant nothing. | NOT_RUN |
+| F5/F9 and Recovery | At loaded Warehouse relay and loaded grade5 Market→House movement, pause and record tick, IDs, target, cargo, reservations, edge progress and all12 stock columns. F5, one real paused step and F9 must restore the saved values; continue without a duplicate arrival. Reopen a genuine listed Recovery checkpoint into a separate manual target. | NOT_RUN |
+| Zoom, picking and layout | At 1×/2×/4× use Z or the wheel, inspect both Warehouses, Shop, Market, House and actual loaded courier. Check small/large windows, Help, panel scrolling, focus loss and cancellation. Record physical display density and actual pointer selection separately from keyboard selection. | NOT_RUN |
+| Bounded mixed-city continuation | Follow actual arrivals and consumption for every occupied paid House for20400 ticks after observed maturity, with mixed raw/meals and the other real production chains. Record missed demands, shortages, staff, fires, Funds and upkeep. A bounded success does not establish universal fairness or economic stability. | NOT_RUN |
+
+The inherited lifetime82-body/58-channel bounds and eight-row retirement journal
+remain. No refund, automatic migration, replacement Food ledger or inspector
+authority is admitted. The current lineage has nine supported plant kinds;
+Fish and Meat make eleven production origins. Do not infer two additional
+plants from that count. All Rule41 human observations above remain **NOT_RUN**
+until a person performs and records them.
+
+## Historical Rule38 validation
+
 The retained Rule38 automated matrix passes 451/451 tests in each of Debug, Release and
 ASan/UBSan, independent 74-case core comparisons and historical persistence.
 The real paid Rule38 city passes all 14 whole-city gates through 120000 ticks,
@@ -149,8 +216,10 @@ Human observation or automation; raw events if available:
 This is a separate explicit successor; the Rule38 instructions and their old
 owner refusals above stay exact. Choose regular **9 Complete reconfiguration**
 or `--complete-agriculture-reconfiguration` and verify rule39/schema55 before
-using owner Drain/Demolish. The complete cold Alpha03 matrix is still **RUNNING**;
-its final result must be recorded separately from the existing Rule38 matrix.
+using owner Drain/Demolish. The completed MAC15 cold Alpha04 matrix passes
+458/458 tests in each of Debug, Release and ASan/UBSan, with separate independent
+core and historical checks; see the [executed technical scope](docs/testing.md#cold-alpha04-matrix-and-independent-checks).
+These results are separate from the existing Rule38 matrix and complete no human row.
 
 The bounded Rule39 native smoke observes actual Cocoa/Metal menu9, an empty
 Chengdu start, the owner Help guidance and exact loaded-cargo F5/F9. Its selected

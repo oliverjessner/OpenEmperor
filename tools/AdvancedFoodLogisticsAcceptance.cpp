@@ -1,0 +1,373 @@
+// Supplied-source paid QA. The planner emits ordinary player commands;
+// World alone owns admission, funds, immigration, navigation and inventories.
+#include "../tests/LuxuryProgressionFixture.h"
+#include "../tests/OriginalLongplayFixture.h"
+#include "../tests/CheckpointRecoveryProof.h"
+#include "../tests/AdvancedFoodLogisticsFixture.h"
+#include "FoodNativePlaytest.h"
+#include <deque>
+#include <map>
+#include <set>
+#include <openssl/evp.h>
+
+namespace l=oe_luxury_progression;
+namespace p=oe_food_playtest;
+namespace t=oe_advanced_food_logistics_fixture;
+namespace {
+using Id=sim::BuildingId;using C=sim::CommandType;
+constexpr const char* usage="openemperor-advanced-food-logistics-acceptance --data ABS --output FRESH_.local/agri-mac17/SUBDIR [--map Cities/Chengdu.map] [--replay PRIOR_RUN_DIR]";
+struct Input {
+    fs::path path;std::string bytes;fs::perms mode;fs::file_time_type modified;
+    explicit Input(fs::path value):path(std::move(value)) {
+        l::no_symlinks(path);l::check(fs::is_regular_file(path)&&fs::file_size(path)<=64U*1024U*1024U,"Require bounded regular supplied input");
+        bytes=l::q::f::read_text(path);mode=fs::status(path).permissions();modified=fs::last_write_time(path);
+    }
+    void unchanged()const {l::check(l::q::f::read_text(path)==bytes&&fs::status(path).permissions()==mode&&fs::last_write_time(path)==modified,"Read-only source/replay input changed");}
+};
+struct Options {fs::path data,output,map="Cities/Chengdu.map",replay;};
+Options options(int argc,char** argv) {
+    std::map<std::string,std::string> values;
+    for(int n=1;n<argc;n+=2){l::check(n+1<argc,usage);const std::string key=argv[n];
+        l::check(key=="--data"||key=="--output"||key=="--map"||key=="--replay",usage);l::check(values.emplace(key,argv[n+1]).second,"Duplicate argument");}
+    l::check(values.contains("--data")&&values.contains("--output"),usage);Options o;l::no_symlinks(values.at("--data"));o.data=fs::canonical(values.at("--data"));
+    if(values.contains("--map"))o.map=values.at("--map");
+    l::check(!o.map.is_absolute()&&o.map==o.map.lexically_normal()&&o.map.parent_path()=="Cities"&&o.map.extension()==".map","Require supplied relative Cities/name.map");
+    if(values.contains("--replay")){l::no_symlinks(values.at("--replay"));o.replay=fs::canonical(values.at("--replay"));}
+    o.output=p::output_root(values.at("--output"),o.data,".local/agri-mac17");return o;
+}
+struct Context {
+    l::q::Context map;std::shared_ptr<const orig::OriginalRulesModel> model;
+    std::shared_ptr<const sim::OriginalTerrainFacts> terrain;std::shared_ptr<const sim::LandTradeBoundaryFacts> boundary;
+    Context(const fs::path& data,const fs::path& selected):map(oe_longplay_fixture::real_map_context(data,selected)),
+        model(l::save::prepare_advanced_food_logistics_rules_model(data)),terrain(l::save::prepare_playable_hunting_terrain_facts(data,selected)),
+        boundary(l::save::prepare_land_trade_boundary_facts(data,selected)) {}
+    sim::World create()const{return sim::World::create_advanced_food_logistics(map.policy,model,terrain,boundary);}
+    auto document(const sim::World& w)const{return l::save::make_document(map.data,map.map_relative,map.mask,w);}
+    sim::World restore(const l::save::SaveDocument& d)const {
+        l::check(d.source_schema_version==57&&d.world.rule_version==41,"Require exact Rule41/schema57");
+        return l::save::restore_advanced_food_logistics(d,map.data,map.mask,map.policy,model,terrain,boundary);
+    }
+};
+Json encode(const sim::Command& c) {return {{"type",static_cast<unsigned>(c.type)},{"cell",{c.cell.x,c.cell.y}},
+    {"owner",static_cast<unsigned>(c.building_id)},{"gateway",static_cast<unsigned>(c.trade_gateway)},
+    {"orientation",c.orientation},{"grade",c.recipe_grade},{"operating",c.operating_enabled},{"route",c.food_route_mode},{"route_target",static_cast<unsigned>(c.food_route_target)},{"priority",static_cast<unsigned>(c.workforce_priority)}};}
+sim::Command decode(const Json& j) {
+    sim::Command c{static_cast<C>(j.at("type").get<unsigned>()),{j.at("cell")[0].get<int>(),j.at("cell")[1].get<int>()}};
+    c.building_id=static_cast<Id>(j.at("owner").get<unsigned>());c.trade_gateway=static_cast<Id>(j.at("gateway").get<unsigned>());
+    c.orientation=j.at("orientation").get<std::uint8_t>();c.recipe_grade=j.at("grade").get<std::uint8_t>();c.operating_enabled=j.at("operating").get<bool>();c.food_route_mode=j.at("route").get<std::uint8_t>();c.food_route_target=static_cast<Id>(j.at("route_target").get<unsigned>());c.workforce_priority=static_cast<sim::WorkforcePriority>(j.at("priority").get<unsigned>());return c;
+}
+void execute(sim::World& w,sim::Command c,Json& commands,const char* why) {
+    const auto funds=w.treasury();const auto sequence=w.command_sequence();const auto result=w.execute(c);
+    l::check(result.accepted,std::string(why)+": "+result.reason);
+    commands.push_back({{"tick",w.ticks()},{"command",encode(c)},{"funds_before",funds},{"funds_after",w.treasury()},
+        {"sequence_before",sequence},{"sequence_after",w.command_sequence()},{"reason",why}});
+}
+bool road(const sim::World& w,sim::Cell c){return w.in_bounds(c)&&l::base::initial_road(w,c);}
+bool fields_reachable(const sim::World& w) {
+    for(const auto& farm:w.physical_food_growers_state()->farms) {
+        const auto& courier=w.courier(farm.courier_id);
+        for(const auto& field:w.agriculture_fields())if(field.farm_id==farm.farm_id) {
+            const auto route=std::find_if(courier.dynamic_target_routes.begin(),courier.dynamic_target_routes.end(),
+                [&](const auto& r){return r.first==field.field_id;});
+            if(route==courier.dynamic_target_routes.end()||!route->second||route->second->size()<2)return false;
+        }
+    }return true;
+}
+// QA construction search only. It never supplies a route to a live actor;
+// every selected tile is paid and World subsequently computes the real route.
+bool connect(sim::World& w,p::Plan& paid,Id owner) {
+    if(w.find_building_route(owner,paid.market))return true;
+    const auto index=[&](sim::Cell c){return std::size_t(c.y)*std::size_t(w.width())+std::size_t(c.x);};
+    std::vector<int> previous(std::size_t(w.width()*w.height()),-2);std::deque<sim::Cell> queue;
+    for(const auto c:paid.roads)if(road(w,c)&&previous[index(c)]==-2){previous[index(c)]=-1;queue.push_back(c);}
+    std::set<std::pair<int,int>> goals;
+    for(const auto c:w.building_cells(owner))for(const auto d:std::array<sim::Cell,4>{{{1,0},{0,1},{-1,0},{0,-1}}}) {
+        const sim::Cell n{c.x+d.x,c.y+d.y};if(w.in_bounds(n)&&(road(w,n)||w.validate({C::PlaceRoad,n}).accepted))goals.emplace(n.x,n.y);
+    }
+    std::optional<sim::Cell> found;
+    while(!queue.empty()&&!found) {
+        const auto c=queue.front();queue.pop_front();if(goals.contains({c.x,c.y})){found=c;break;}
+        for(const auto d:std::array<sim::Cell,4>{{{1,0},{0,1},{-1,0},{0,-1}}}) {
+            const sim::Cell n{c.x+d.x,c.y+d.y};if(!w.in_bounds(n)||previous[index(n)]!=-2)continue;
+            if(!road(w,n)&&!w.validate({C::PlaceRoad,n}).accepted)continue;
+            if(w.transport_edge_blocker(c,n)!=sim::BuildBlocker::None)continue;
+            previous[index(n)]=static_cast<int>(index(c));queue.push_back(n);
+        }
+    }
+    if(!found)return false;std::vector<sim::Cell> path;auto c=*found;
+    while(previous[index(c)]!=-1) {path.push_back(c);const auto parent=previous[index(c)];c={parent%w.width(),parent/w.width()};}
+    if(path.size()>300)return false;std::reverse(path.begin(),path.end());
+    auto candidate=w;auto next=paid;for(const auto cell:path)if(!road(candidate,cell)&&!p::buy(candidate,next,{C::PlaceRoad,cell}))return false;
+    if(!candidate.find_building_route(owner,next.market)||!fields_reachable(candidate))return false;w=std::move(candidate);paid=std::move(next);return true;
+}
+bool outside_fields(const sim::World& w,const p::Plan& paid,sim::Object kind,sim::Cell c) {
+    const auto farm=w.building(paid.farm).cell;
+    for(const auto at:sim::building_footprint_cells(w.profile(),w.rule_version(),kind,c))
+        if(at.x>=farm.x-3&&at.x<=farm.x+5&&at.y>=farm.y-3&&at.y<=farm.y+5)return false;
+    return true;
+}
+Id body(sim::World& w,p::Plan& paid,C type) {
+    const auto kind=*sim::placed_object(type);std::vector<sim::Cell> cells;
+    for(const auto r:paid.roads)for(int y=-7;y<=7;++y)for(int x=-7;x<=7;++x)if(w.in_bounds({r.x+x,r.y+y}))cells.push_back({r.x+x,r.y+y});
+    std::sort(cells.begin(),cells.end(),[](auto a,auto b){return a.y!=b.y?a.y<b.y:a.x<b.x;});cells.erase(std::unique(cells.begin(),cells.end()),cells.end());
+    const auto distance=[&](sim::Cell c){int best=10000;for(const auto r:paid.roads)best=std::min(best,p::distance(c,r));return best;};
+    std::stable_sort(cells.begin(),cells.end(),[&](auto a,auto b){return distance(a)<distance(b);});unsigned attempts=0;
+    for(const auto c:cells)if(outside_fields(w,paid,kind,c)&&w.validate({type,c}).accepted) {
+        if(++attempts>80)break;auto candidate=w;auto next=paid;if(!p::buy(candidate,next,{type,c}))continue;const auto id=*candidate.building_owner_at(c);
+        if(connect(candidate,next,id)){w=std::move(candidate);paid=std::move(next);return id;}
+    }
+    throw std::runtime_error("Finite source-bound paid body search failed command="+std::to_string(static_cast<unsigned>(type)));
+}
+struct Scene {p::Plan paid;Id mill{},shop{},mine{},gateway{},fourth_field{},warehouse1{},soy_farm{},third_farm{},quay{},tent{},hemp{},hemp_field{},pump{};std::vector<Id> fields,material_sources,material_plants,food_sources;};
+Scene plan(const Context& context,const sim::World& base) {
+    auto layout=p::city_blueprints().front();std::vector<sim::Cell> origins;
+    std::string last_refusal="No complete initial paid blueprint";
+    if(context.map.map_relative=="Cities/Chengdu.map")origins.push_back({107,134});else origins=p::clear_origins(base,layout);
+    if(origins.size()>48)origins.resize(48);
+    for(const auto origin:origins) {
+        auto w=base;Scene s;if(!p::city(w,s.paid,layout,origin))continue;
+        try {
+            const auto farm=w.building(s.paid.farm).cell;
+            for(const auto type:{C::PlaceOriginalWheatField,C::PlaceOriginalRiceField,C::PlaceOriginalCabbageField}) {
+                bool placed=false;for(int y=farm.y-3;y<=farm.y+5&&!placed;++y)for(int x=farm.x-3;x<=farm.x+5&&!placed;++x) {
+                    sim::Command c{type,{x,y}};c.building_id=s.paid.farm;if(!w.validate(c).accepted)continue;
+                    if(p::buy(w,s.paid,c)){placed=true;if(type==C::PlaceOriginalCabbageField)s.fourth_field=*w.building_owner_at(c.cell);}
+                }
+                l::check(placed,"Paid distinct raw field not admitted");
+            }
+            s.shop=body(w,s.paid,C::PlaceOriginalFoodShop);s.mill=body(w,s.paid,C::PlaceOriginalMill);s.mine=body(w,s.paid,C::PlaceOriginalSaltMine);
+            while(s.paid.homes.size()<12){const auto home=body(w,s.paid,C::PlaceHousehold);s.paid.homes.push_back(home);}
+            std::vector<sim::Cell> gateways;
+            for(int y=0;y<w.height();++y)for(int x=0;x<w.width();++x)if(context.boundary->boundary_footprint({x,y},2,2)&&w.validate({C::PlaceWarehouse,{x,y}}).accepted)gateways.push_back({x,y});
+            std::stable_sort(gateways.begin(),gateways.end(),[&](auto a,auto b){return p::distance(a,w.building(s.mill).cell)<p::distance(b,w.building(s.mill).cell);});
+            bool bound=false;unsigned attempts=0;
+            for(const auto c:gateways) {
+                if(++attempts>64)break;auto candidate=w;auto next=s.paid;if(!p::buy(candidate,next,{C::PlaceWarehouse,c}))continue;
+                const auto gateway=*candidate.building_owner_at(c);if(!connect(candidate,next,gateway))continue;
+                if(!p::buy(candidate,next,sim::configure_supplement_import(s.mill,gateway)))continue;
+                w=std::move(candidate);s.paid=std::move(next);s.gateway=gateway;bound=true;break;
+            }
+            l::check(bound,"No complete source-bound paid boundary gateway with a real road route");
+            l::check(p::buy(w,s.paid,sim::set_mill_recipe(s.mill,5)),"Paid Grade5 selection refused");
+            l::check(p::buy(w,s.paid,sim::set_building_operation(s.mine,false)),"Initial paid Mine pause refused");
+            l::check(fields_reachable(w),"Paid Fields lack actual prepared physical Grower routes");t::valid(w);return s;
+        }catch(const std::exception& e){last_refusal=e.what();continue;}
+    }throw std::runtime_error("Sparse source-bound paid Grade5 city planner found no complete admitted city: "+last_refusal);
+}
+Id leaf(sim::World& w,p::Plan& paid,C type,Id owner) {
+    const auto origin=w.building(owner).cell;
+    for(int y=origin.y-3;y<=origin.y+5;++y)for(int x=origin.x-3;x<=origin.x+5;++x) {
+        sim::Command c{type,{x,y}};c.building_id=owner;
+        if(!w.validate(c).accepted)continue;auto candidate=w;auto next=paid;
+        if(!p::buy(candidate,next,c)||!fields_reachable(candidate))continue;
+        const auto id=*candidate.building_owner_at(c.cell);w=std::move(candidate);paid=std::move(next);return id;
+    }
+    throw std::runtime_error("Paid source has no complete physically reachable child placement");
+}
+Id oriented_body(sim::World& w,p::Plan& paid,C type) {
+    std::vector<sim::Command> candidates;
+    for(int y=0;y<w.height();++y)for(int x=0;x<w.width();++x)for(std::uint8_t direction=0;direction<4;++direction) {
+        sim::Command c{type,{x,y}};c.orientation=direction;if(w.validate(c).accepted)candidates.push_back(c);
+    }
+    std::stable_sort(candidates.begin(),candidates.end(),[&](const auto& a,const auto& b){return p::distance(a.cell,w.building(paid.farm).cell)<p::distance(b.cell,w.building(paid.farm).cell);});
+    if(candidates.size()>80)candidates.resize(80);
+    for(const auto c:candidates) {
+        auto candidate=w;auto next=paid;
+        if(!p::buy(candidate,next,c))continue;const auto id=*candidate.building_owner_at(c.cell);
+        if(connect(candidate,next,id)){w=std::move(candidate);paid=std::move(next);return id;}
+    }
+    throw std::runtime_error("No bounded source-qualified oriented producer can join the paid road network");
+}
+void extend_plan(const Context& context,Scene& city) {
+    auto w=context.create();for(const auto& c:city.paid.commands)l::check(w.execute(c).accepted,"Initial accepted paid recipe no longer replays");
+    city.warehouse1=body(w,city.paid,C::PlaceWarehouse);
+    city.soy_farm=body(w,city.paid,C::PlaceOriginalFoodFarm);city.fields.push_back(leaf(w,city.paid,C::PlaceOriginalSoybeanField,city.soy_farm));
+    city.third_farm=body(w,city.paid,C::PlaceOriginalFoodFarm);
+    city.fields.push_back(leaf(w,city.paid,C::PlaceOriginalMilletField,city.third_farm));city.fields.push_back(leaf(w,city.paid,C::PlaceOriginalRiceField,city.third_farm));
+    city.quay=oriented_body(w,city.paid,C::PlaceOriginalFishingQuay);city.tent=body(w,city.paid,C::PlaceOriginalHuntersTent);
+    city.hemp=body(w,city.paid,C::PlaceOriginalHempFarm);city.hemp_field=leaf(w,city.paid,C::PlaceOriginalHempField,city.hemp);
+    for(const auto [source_kind,plant_kind]:std::array<std::pair<C,C>,3>{{
+        {C::PlaceOriginalTeaCuringShed,C::PlaceOriginalTeaBush},{C::PlaceOriginalLacquerRefinery,C::PlaceOriginalLacquerTree},
+        {C::PlaceOriginalSilkwormShed,C::PlaceOriginalMulberryTree}}}) {
+        const auto id=body(w,city.paid,source_kind);city.material_sources.push_back(id);city.material_plants.push_back(leaf(w,city.paid,plant_kind,id));
+    }
+    city.pump=oriented_body(w,city.paid,C::PlaceIrrigationPump);
+    city.food_sources={city.paid.farm,city.soy_farm,city.third_farm,city.quay,city.tent};
+    for(const auto& row:w.agriculture_fields())if(std::find(city.fields.begin(),city.fields.end(),row.field_id)==city.fields.end())city.fields.push_back(row.field_id);
+    const auto initial=[&](sim::Command c){l::check(p::buy(w,city.paid,c),"Ordinary paid initial logistics policy was refused");};
+    initial(sim::set_warehouse_food_route(city.warehouse1,sim::WarehouseFoodRouteMode::Relay,city.gateway));
+    initial(sim::set_warehouse_food_route(city.gateway,sim::WarehouseFoodRouteMode::Markets));
+    initial(sim::set_shop_meal_route(city.shop,sim::ShopMealRouteMode::ParentMarket));
+    initial(sim::set_mill_recipe(city.mill,1));
+    for(const auto id:{city.paid.market,city.mill,city.shop,city.gateway,city.soy_farm,city.third_farm,city.quay,city.tent,city.hemp,city.pump})initial(sim::set_building_operation(id,false));
+    for(const auto id:city.material_sources)initial(sim::set_building_operation(id,false));
+    initial(sim::set_building_operation(city.fourth_field,false));
+    l::check(w.ticks()==0&&!w.total_population()&&w.buildings().size()<=82&&t::channels(w)<=58,"Paid mixed plan exceeded actual budget or granted work/people");t::valid(w);
+}
+Json ids(const std::vector<Id>& input){Json result=Json::array();for(const auto id:input)result.push_back(static_cast<unsigned>(id));return result;}
+std::vector<Id> decode_ids(const Json& input){l::check(input.is_array()&&input.size()<=82,"Invalid bounded paid ID list");std::vector<Id> result;for(const auto& id:input)result.push_back(static_cast<Id>(id.get<unsigned>()));return result;}
+Json encode(const Scene& s) {
+    Json commands=Json::array();for(const auto& c:s.paid.commands)commands.push_back(encode(c));
+    return {{"format","openemperor-advanced-food-paid-plan-v1"},{"commands",commands},
+        {"mill",static_cast<unsigned>(s.mill)},{"shop",static_cast<unsigned>(s.shop)},{"mine",static_cast<unsigned>(s.mine)},
+        {"gateway",static_cast<unsigned>(s.gateway)},{"warehouse1",static_cast<unsigned>(s.warehouse1)},
+        {"farm",static_cast<unsigned>(s.paid.farm)},{"market",static_cast<unsigned>(s.paid.market)},
+        {"soy_farm",static_cast<unsigned>(s.soy_farm)},{"third_farm",static_cast<unsigned>(s.third_farm)},
+        {"quay",static_cast<unsigned>(s.quay)},{"tent",static_cast<unsigned>(s.tent)},
+        {"hemp",static_cast<unsigned>(s.hemp)},{"hemp_field",static_cast<unsigned>(s.hemp_field)},{"pump",static_cast<unsigned>(s.pump)},
+        {"fourth_field",static_cast<unsigned>(s.fourth_field)},{"homes",ids(s.paid.homes)},
+        {"fields",ids(s.fields)},{"material_sources",ids(s.material_sources)},{"material_plants",ids(s.material_plants)},{"food_sources",ids(s.food_sources)}};
+}
+Scene decode_scene(const Json& j) {
+    l::check(j.at("format")=="openemperor-advanced-food-paid-plan-v1"&&j.at("commands").size()<=2048,"Invalid bounded paid Rule41 replay plan");Scene s;
+    for(const auto& c:j.at("commands"))s.paid.commands.push_back(decode(c));
+    const auto get=[&](const char* name){return static_cast<Id>(j.at(name).get<unsigned>());};
+    s.mill=get("mill");s.shop=get("shop");s.mine=get("mine");s.gateway=get("gateway");s.warehouse1=get("warehouse1");s.fourth_field=get("fourth_field");
+    s.paid.farm=get("farm");s.paid.market=get("market");s.soy_farm=get("soy_farm");s.third_farm=get("third_farm");s.quay=get("quay");s.tent=get("tent");s.hemp=get("hemp");s.hemp_field=get("hemp_field");s.pump=get("pump");
+    s.paid.homes=decode_ids(j.at("homes"));s.fields=decode_ids(j.at("fields"));s.material_sources=decode_ids(j.at("material_sources"));s.material_plants=decode_ids(j.at("material_plants"));s.food_sources=decode_ids(j.at("food_sources"));return s;
+}
+bool all_origins(const sim::World& w) {
+    std::array<bool,9> positive{};
+    for(const auto& row:w.physical_food_growers_state()->fields)if(row.returned)for(const auto& field:w.agriculture_fields())if(field.field_id==row.field_id)positive[static_cast<std::size_t>(field.crop)]=true;
+    for(const auto& row:w.seasonal_agriculture_state()->hemp_farms)if(row.last_receipt)positive[5]=true;
+    for(const auto& row:w.plantations_state()->plants)if(row.returned){const auto kind=w.building(row.plant_id).kind;positive[kind==sim::Object::OriginalTeaBush26?6:kind==sim::Object::OriginalLacquerTree27?7:8]=true;}
+    return std::all_of(positive.begin(),positive.end(),[](bool v){return v;})&&
+        std::any_of(w.fishing_state()->quays.begin(),w.fishing_state()->quays.end(),[](const auto& row){return row.unloaded>0;})&&
+        std::any_of(w.hunting_state()->tents.begin(),w.hunting_state()->tents.end(),[](const auto& row){return row.unloaded>0;});
+}
+std::uint64_t used_all(const sim::World& w,Id id){const auto& row=t::stock(w,id);return std::accumulate(row.consumed.begin(),row.consumed.end(),std::uint64_t{0});}
+std::uint64_t received_all(const sim::World& w,Id id){const auto& row=t::stock(w,id);return std::accumulate(row.received.begin(),row.received.end(),std::uint64_t{0});}
+std::string sha256(std::string_view bytes) {
+    std::array<unsigned char,EVP_MAX_MD_SIZE> digest{};unsigned length=0;l::check(EVP_Digest(bytes.data(),bytes.size(),digest.data(),&length,EVP_sha256(),nullptr)==1&&length==32,"QA publication SHA256 failed");
+    constexpr char hex[]="0123456789abcdef";std::string out;for(unsigned n=0;n<length;++n){out.push_back(hex[digest[n]>>4U]);out.push_back(hex[digest[n]&15U]);}return out;
+}
+} // namespace
+int main(int argc,char** argv) {
+    fs::path output;
+    try {
+        if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
+        const auto o=options(argc,argv);output=o.output;Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map);Context context(o.data,o.map);
+        auto w=context.create();Scene city;std::optional<Input> prior;
+        if(o.replay.empty()){city=plan(context,w);extend_plan(context,city);}else {prior.emplace(o.replay/"plan.json");city=decode_scene(Json::parse(prior->bytes));}
+        l::write(output/"plan.json",encode(city));Json commands=Json::array(),checkpoints=Json::array();
+        for(const auto& c:city.paid.commands)execute(w,c,commands,"paid-initial-plan");
+        l::check(!w.ticks()&&!w.total_population()&&w.buildings().size()<=82&&t::channels(w)<=58,"Paid initial city granted work/people or exceeded unchanged bounds");
+        oe_checkpoint_recovery::Proof recovery(output,context.map.data,sha256);
+        const auto capture=[&](const std::string& label) {
+            t::valid(w);const auto manual=output/(label+".save.json");l::save::write_save(manual,context.document(w),context.map.data,context.map.mask);
+            const auto document=l::save::read_save(manual);auto restored=context.restore(document);l::check(restored.snapshot()==w.snapshot(),"Exact57 source-bound checkpoint changed World");
+            const auto canonical=output/(label+".roundtrip.json");l::save::write_save(canonical,context.document(restored),context.map.data,context.map.mask);
+            l::check(l::q::f::read_text(manual)==l::q::f::read_text(canonical),"Canonical57 checkpoint bytes differ");
+            recovery.capture(label,document,context.map.mask,w,manual,[&](const auto& d){return context.restore(d);});
+            if(!o.replay.empty()){Input previous(o.replay/manual.filename());l::check(previous.bytes==l::q::f::read_text(manual),"Independent Rule41 process checkpoint differs");previous.unchanged();}
+            checkpoints.push_back({{"label",label},{"tick",w.ticks()},{"file",manual.filename().string()},{"canonical_roundtrip_exact",true},{"recovery_exact",true},{"separate_process_exact",!o.replay.empty()}});
+            std::cout<<"checkpoint "<<label<<" tick="<<w.ticks()<<" bodies="<<w.buildings().size()<<" channels="<<t::channels(w)<<std::endl;
+        };
+        std::optional<sim::World> paired;std::set<std::string> events;unsigned phase=0;std::uint8_t grade=1;std::optional<std::uint64_t> maturity;
+        Id direct_house{},direct_shop_house{};sim::ProcessedFoodAmounts direct_amounts{},direct_shop_amounts{};
+        std::map<Id,std::pair<std::uint64_t,std::uint64_t>> fairness;std::array<bool,5> stages{};bool import_settled=false;
+        std::int64_t minimum_funds=w.treasury();std::optional<std::int64_t> post_maturity_minimum;
+        int maximum_workers_used=0,maximum_workforce_supply=0;Json shortage=nullptr;std::map<Id,std::uint64_t> previous_missed;
+        const auto observe_budget=[&]{minimum_funds=std::min(minimum_funds,w.treasury());if(maturity)post_maturity_minimum=std::min(post_maturity_minimum.value_or(w.treasury()),w.treasury());
+            maximum_workers_used=std::max(maximum_workers_used,w.workforce_used());maximum_workforce_supply=std::max(maximum_workforce_supply,w.workforce_supply());};
+        const auto observe_shortage=[&]{for(const auto home:city.paid.homes){const auto& stock=t::stock(w,home);const auto missed=previous_missed[home];
+            if(shortage.is_null()&&w.household_population(home)>0&&stock.missed_demands>missed)shortage={{"observed",true},{"house",static_cast<unsigned>(home)},
+                {"shortage_tick",w.ticks()},{"phase_at_shortage",phase},{"missed_before",missed},{"missed_after",stock.missed_demands},
+                {"received_before",received_all(w,home)},{"consumed_before",used_all(w,home)},{"amounts_at_shortage",stock.amounts},{"population_at_shortage",w.household_population(home)}};
+            previous_missed[home]=stock.missed_demands;
+            if(!shortage.is_null()&&!shortage.contains("recovery_tick")&&shortage.at("house")==static_cast<unsigned>(home)&&w.ticks()>shortage.at("shortage_tick").get<std::uint64_t>()&&
+                stock.quality_witness&&stock.quality_witness->tick>shortage.at("shortage_tick").get<std::uint64_t>()&&
+                received_all(w,home)>shortage.at("received_before").get<std::uint64_t>()&&used_all(w,home)>shortage.at("consumed_before").get<std::uint64_t>()) {
+                const auto& arrival=*stock.quality_witness;shortage["recovery_tick"]=w.ticks();shortage["arrival_tick"]=arrival.tick;
+                shortage["arrival_transfer"]={{"courier_id",static_cast<unsigned>(arrival.transfer.courier_id)},{"sequence",arrival.transfer.sequence}};
+                shortage["arrival_source"]=static_cast<unsigned>(w.courier(arrival.transfer.courier_id).owner);shortage["received_after"]=received_all(w,home);shortage["consumed_after"]=used_all(w,home);
+                shortage["scope"]="A real occupied-House missed-demand increment, then a later actual Food arrival and sole consumption event. Includes the staged Market pause; no universal steady-state claim.";
+            }}};
+        const auto act=[&](sim::Command c,const char* why){execute(w,c,commands,why);observe_budget();if(paired){const auto result=paired->execute(c);l::check(result.accepted,"Paired actual control refused");l::check(paired->snapshot()==w.snapshot(),"Paired control diverged");}};
+        const auto operate=[&](Id id,bool enabled){if(w.building(id).operating_enabled!=enabled)act(sim::set_building_operation(id,enabled),enabled?"resume-paid-source":"pause-paid-source");};
+        const auto event=[&](const char* name,bool condition){if(condition&&events.insert(name).second)capture(name);};
+        const auto first_market_raw=[&](std::size_t g,Id expected){for(const auto& row:w.food_warehouses_state()->markets)if(row.market_id==city.paid.market)return row.first_received[g]&&row.first_received[g]->source==expected;return false;};
+        const auto first_market_meal=[&](std::size_t g){const auto& row=t::market_history(w,city.paid.market);return row.first_meals[g]&&row.first_meals[g]->source==city.shop;};
+        const auto latest=[&](Id owner)->std::optional<sim::ProcessedFoodTrip> {for(const auto& row:w.processed_food_state()->trips)if(row.source==owner)return row;return {};};
+        capture("paid-empty");
+        for(unsigned elapsed=0;elapsed<120000;++elapsed) {
+            if((phase==5||phase==7)&&w.salt_spices_meals_state()->orders.size()<8&&t::supplements(w,city.mill).amounts[1]==0&&w.validate(sim::import_spices(city.mill)).accepted) {
+                act(sim::import_spices(city.mill),"paid-finite-Spices-order");event("prepaid-spices",true);
+            }
+            w.tick();if(paired){paired->tick();l::check(paired->snapshot()==w.snapshot(),"Post-maturity20400 restored World diverged");}
+            observe_budget();observe_shortage();
+            const auto wh1=latest(city.warehouse1),wh2=latest(city.gateway),shop=latest(city.shop);
+            event("loaded-warehouse-relay",phase==1&&wh1&&wh1->target==city.gateway&&t::cargo(*wh1)>0);
+            event("loaded-warehouse-house",phase==3&&wh1&&sim::original_house_kind(w.building(wh1->target).kind)&&t::cargo(*wh1)>0);
+            event("loaded-shop-market",phase>=4&&shop&&shop->target==city.paid.market&&t::cargo(*shop)>0);
+            if(!w.salt_spices_meals_state()->orders.empty())event("loaded-spices-caravan",w.salt_spices_meals_state()->orders.back().boundary_tick&&!w.salt_spices_meals_state()->orders.back().completed_tick);
+            event("loaded-grade5-market-house",phase>=5&&std::any_of(w.processed_food_state()->trips.begin(),w.processed_food_state()->trips.end(),[&](const auto& row){return row.source==city.paid.market&&row.loaded[11]>row.delivered[11]+row.returned[11];}));
+            if(phase==0&&t::stock(w,city.warehouse1).received[0]>0) {
+                l::check(t::warehouse_history(w,city.warehouse1).first_received[0]->source==city.paid.farm,"Relay origin bypassed real paid Farm");capture("warehouse1-input");
+                for(const auto id:city.food_sources)operate(id,false);operate(city.gateway,true);phase=1;
+            }else if(phase==1&&t::stock(w,city.gateway).received[0]>0) {
+                l::check(t::warehouse_history(w,city.gateway).first_received[0]->source==city.warehouse1,"Warehouse relay bypassed actual input");capture("relay-arrival");operate(city.paid.market,true);phase=2;
+            }else if(phase==2&&t::house_consumed(w,0)>0&&first_market_raw(0,city.gateway)) {
+                stages[0]=true;capture("relay-market-house-consumed");operate(city.paid.market,false);operate(city.gateway,false);
+                act(sim::set_warehouse_food_route(city.warehouse1,sim::WarehouseFoodRouteMode::Houses),"direct-Warehouse-House-policy");operate(city.paid.farm,true);phase=3;
+            }else if(phase==3) {
+                if(direct_house==Id{}&&wh1&&wh1->phase==sim::OriginalGoodsTransferPhase::Completed&&sim::original_house_kind(w.building(wh1->target).kind)) {
+                    direct_house=wh1->target;direct_amounts=wh1->delivered;capture("direct-warehouse-arrival");
+                }
+                bool consumed=false;if(direct_house!=Id{}){const auto& h=t::stock(w,direct_house);for(std::size_t g=0;g<7;++g)consumed|=direct_amounts[g]>0&&h.consumed[g]>h.received[g]-static_cast<std::uint64_t>(direct_amounts[g]);}
+                if(consumed){stages[1]=true;capture("direct-warehouse-consumed");operate(city.warehouse1,false);operate(city.paid.market,true);operate(city.mill,true);operate(city.shop,true);phase=4;}
+            }else if(phase==4&&t::house_consumed(w,6+grade)>0&&first_market_meal(grade-1)) {
+                capture("market-grade"+std::to_string(grade)+"-consumed");
+                if(grade<4){++grade;if(grade==4)operate(city.soy_farm,true);act(sim::set_mill_recipe(city.mill,grade),"next-real-meal-grade");}
+                else {stages[2]=true;operate(city.soy_farm,false);operate(city.mine,true);operate(city.gateway,true);phase=5;}
+            }else if(phase==5) {
+                const auto& orders=w.salt_spices_meals_state()->orders;if(!orders.empty()&&orders.back().completed_tick&&!import_settled){import_settled=true;operate(city.gateway,false);}
+                const auto& m=t::mill(w,city.mill);const auto& raw=t::stock(w,city.mill).amounts;unsigned distinct=0;for(std::size_t g=0;g<7;++g)distinct+=raw[g]>0;
+                if(import_settled&&m.requested_grade!=5&&!m.active&&raw[4]==0&&distinct==3)act(sim::set_mill_recipe(city.mill,5),"three-base-Salt-Spices-Grade5");
+                event("active-grade5",m.active&&m.active->grade==5);
+                if(m.grade5.first_completions[1]&&t::house_consumed(w,11)>0&&first_market_meal(4)) {
+                    stages[3]=true;capture("grade5-market-consumed");act(sim::set_shop_meal_route(city.shop,sim::ShopMealRouteMode::DirectHouse),"retain-existing-direct-Shop-House-path");phase=6;
+                }
+            }else if(phase==6) {
+                event("loaded-direct-shop-house",shop&&shop->loaded[11]>shop->delivered[11]+shop->returned[11]&&sim::original_house_kind(w.building(shop->target).kind));
+                if(direct_shop_house==Id{}&&shop&&shop->phase==sim::OriginalGoodsTransferPhase::Completed&&shop->delivered[11]>0&&sim::original_house_kind(w.building(shop->target).kind)) {
+                    direct_shop_house=shop->target;direct_shop_amounts=shop->delivered;capture("direct-shop-arrival");operate(city.paid.market,false);
+                }
+                if(direct_shop_house!=Id{}){const auto& h=t::stock(w,direct_shop_house);if(h.consumed[11]>h.received[11]-static_cast<std::uint64_t>(direct_shop_amounts[11])) {
+                    stages[4]=true;capture("direct-shop-consumed");for(const auto id:city.food_sources)operate(id,true);operate(city.fourth_field,true);operate(city.hemp,true);operate(city.pump,true);for(const auto id:city.material_sources)operate(id,true);
+                    operate(city.gateway,true);operate(city.warehouse1,true);operate(city.paid.market,true);
+                    act(sim::set_warehouse_food_route(city.warehouse1,sim::WarehouseFoodRouteMode::Relay,city.gateway),"acyclic-mixed-city-relay");
+                    act(sim::set_shop_meal_route(city.shop,sim::ShopMealRouteMode::ParentMarket),"mixed-city-Shop-Market-policy");phase=7;
+                }}
+            }
+            if(phase==7) {
+                if(!maturity&&all_origins(w)&&std::all_of(city.paid.homes.begin(),city.paid.homes.end(),[&](Id id){return used_all(w,id)>0;})) {
+                    maturity=w.ticks();observe_budget();capture("mixed-maturity");paired=context.restore(l::save::read_save(output/"mixed-maturity.save.json"));
+                    for(const auto home:city.paid.homes)fairness[home]={used_all(w,home),received_all(w,home)};
+                }
+                const auto next=static_cast<std::uint8_t>(1+(w.ticks()/816)%5);if(t::mill(w,city.mill).requested_grade!=next)act(sim::set_mill_recipe(city.mill,next),"bounded-mixed-meal-grade-cycle");
+                if(maturity&&w.ticks()>=*maturity+20400){capture("continued-20400");break;}
+            }
+            if(wh2)l::check(wh2->target!=city.warehouse1,"Automatic Warehouse ping-pong appeared despite directed acyclic policy");
+            if(w.ticks()%503==0){t::valid(w);if(paired)*paired=sim::World::restore_advanced_food_logistics(paired->snapshot(),context.map.policy,context.model,context.terrain,context.boundary);}
+        }
+        l::check(std::all_of(stages.begin(),stages.end(),[](bool p){return p;})&&maturity&&w.ticks()==*maturity+20400,"Paid actual city failed A–E or full20400 post-maturity continuation");
+        l::check(post_maturity_minimum&& !shortage.is_null()&&shortage.contains("recovery_tick"),"Actual scenario did not earn a real occupied-House shortage followed by later arrival and consumption");
+        Json house_rows=Json::array();for(const auto home:city.paid.homes){const auto used=used_all(w,home)-fairness.at(home).first,received=received_all(w,home)-fairness.at(home).second;
+            l::check(used>0&&received>0,"An occupied paid House permanently starved during the bounded continuation");house_rows.push_back({{"house",static_cast<unsigned>(home)},{"consumed_delta",used},{"received_delta",received},{"missed_demands",t::stock(w,home).missed_demands}});}
+        t::valid(w);model.unchanged();source.unchanged();if(prior)prior->unchanged();
+        l::write(output/"commands.json",commands);l::write(output/"report.json",{{"format","openemperor-advanced-food-logistics-acceptance-v1"},{"status","PASS"},{"rule",41},{"policy",3},{"schema",57},
+            {"contract",sim::advanced_food_logistics_contract},{"contract_revision",1},{"map",o.map.generic_string()},{"A_warehouse_relay",stages[0]},{"B_warehouse_house",stages[1]},
+            {"C_shop_market_house",stages[2]},{"D_grade5_market_house",stages[3]},{"E_direct_shop_house",stages[4]},
+            {"all_supported_nine_plant_origins",all_origins(w)},{"requested_plant_kind_count",11},{"supported_plant_kind_count",9},{"production_origin_count_including_fishing_hunting",11},
+            {"plant_wording_scope","Current lineage supports nine actual plant kinds; Fish and Meat make eleven production origins. No extra plant kind is invented."},
+            {"maturity_tick",*maturity},{"continuation_ticks",20400},{"final_tick",w.ticks()},{"paid_initial_commands",city.paid.commands.size()},
+            {"retained_bodies",w.buildings().size()},{"retained_channels",t::channels(w)},{"house_continuation",house_rows},{"actual_grade5_house_consumption",t::consumed5(w)},
+            {"funds",{{"minimum",minimum_funds},{"minimum_after_maturity",*post_maturity_minimum},{"final",w.treasury()}}},
+            {"workforce",{{"final_used",w.workforce_used()},{"final_supply",w.workforce_supply()},{"final_required",w.workforce_required()},{"final_active_required",w.active_workforce_required()},
+                {"maximum_used",maximum_workers_used},{"maximum_supply",maximum_workforce_supply}}},{"shortage_recovery",shortage},
+            {"checkpoints",checkpoints},{"recovery",recovery.report()},{"source_bytes_mode_mtime_unchanged",true},{"snapshot_stock_funds_or_population_injection",false},
+            {"native_metal","NOT_RUN"},{"human_acceptance","NOT_RUN"},{"claim_scope","Bounded sparse supplied-source paid A–E chains, nine actual plant kinds plus fishing/hunting, and20400 same-city restored ticks; no universal economic stability."}});
+        std::cout<<"PASS paid advanced Food logistics A–E, actual origins and20400 continuation\n";return 0;
+    }catch(const std::exception& e){if(!output.empty())try{l::write(output/"report.json",{{"status","FAIL"},{"reason",e.what()}});}catch(...){}std::cerr<<"Advanced Food acceptance FAIL: "<<e.what()<<'\n';return 1;}
+}

@@ -25,10 +25,10 @@ bool overlaps(ui::Rect a,ui::Rect b) {
         std::int64_t{a.y}<std::int64_t{b.y}+b.h &&
         std::int64_t{b.y}<std::int64_t{a.y}+a.h;
 }
-ui::Layout agriculture_layout(int width,int height,int density,bool industry=false,bool supplements=false) {
+ui::Layout agriculture_layout(int width,int height,int density,bool industry=false,bool supplements=false,bool advanced=false) {
     return ui::make_layout(width*density,height*density,width,height,true,
         true,true,true,true,true,true,false,false,true,industry,true,false,
-        true,true,true,true,true,supplements);
+        true,true,true,true,true,supplements,advanced);
 }
 std::string document(const ui::AgricultureHelp& help) {
     std::string text;
@@ -160,6 +160,21 @@ void supplements_help_is_bounded_and_generation_specific() {
     check(older.find("grade 5 remains unavailable")!=std::string::npos&&older.find("Ctrl-M")==std::string::npos,
         "Rule39 Help gained Rule40 supplements or controls");
 }
+void advanced_food_help_is_bounded_and_historical_text_stays_exact() {
+    for(const auto size:std::array<std::array<int,2>,4>{{{900,600},{1100,700},{1280,800},{1920,1080}}})
+        for(const int density:{1,2})for(const bool industry:{false,true}) {
+            const auto layout=agriculture_layout(size[0],size[1],density,industry,true,true);
+            const auto help=ui::prepare_agriculture_help(layout.map,layout.scale,true,true,true,true);
+            check(help.page()!=nullptr,"Rule41 Help unavailable at supported viewport");
+            const auto text=document(help);
+            for(const char* phrase:{"Ctrl-K","Shift-L","Ctrl-Shift-L","Automatic / Markets / Houses / Relay", "parent Market", "grades1-5"})
+                check(text.find(phrase)!=std::string::npos,"Rule41 Help omitted actual routing or meal guidance");
+            for(const auto& page:help.pages())bounded_page(help,page,layout.map);
+        }
+    const auto older=document(ui::prepare_agriculture_help({0,0,1200,800},1,true,true,true));
+    check(older.find("Shift-L")==std::string::npos&&older.find("Ctrl-K")==std::string::npos,
+        "Historical40 Help gained41 routing controls");
+}
 void unavailable_layouts() {
     for (const auto map:std::array<ui::Rect,8>{{{}, {0,0,900,0}, {0,0,0,600}, {0,0,-1,600},
         {0,0,200,600}, {0,0,900,100},
@@ -178,7 +193,7 @@ void unavailable_layouts() {
 
 int main() {
     try {
-        layouts_and_paging();hits_are_visible_and_bounded();content_survives_wrapping();complete_owner_help_keeps_historical_controls_exact();supplements_help_is_bounded_and_generation_specific();unavailable_layouts();
+        layouts_and_paging();hits_are_visible_and_bounded();content_survives_wrapping();complete_owner_help_keeps_historical_controls_exact();supplements_help_is_bounded_and_generation_specific();advanced_food_help_is_bounded_and_historical_text_stays_exact();unavailable_layouts();
         std::cout<<"Agriculture Help: all controls/content reachable; complete contained rows/buttons at900x600 through1920x1080,1x/2x density; navigation reuses prepared pages PASS\n";
         return 0;
     } catch (const std::exception& error) {

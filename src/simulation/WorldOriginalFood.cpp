@@ -84,13 +84,17 @@ template<class Food> int incoming_raw(const Food& food,BuildingId target) {
     }
     return result;
 }
-template<class Food> auto available_load(const Food& food,BuildingId owner,BuildingId target,Object target_kind,CourierRole role,bool warehouses=false) {
+template<class Food> auto available_load(const Food& food,BuildingId owner,BuildingId target,Object target_kind,CourierRole role,bool warehouses=false,bool advanced=false) {
     auto result=account(food.stocks,owner).amounts;
     if constexpr(std::is_same_v<Food,ProcessedFoodState>) {
         for(std::size_t g=0;g<result.size();++g) {
-            if(role==CourierRole::OriginalWarehouseFood) {
-                if(target_kind!=Object::Empty && ((g>=processed_food_first_meal)!=(target_kind==Object::OriginalFoodShop66)))result[g]=0;
-            } else if((g>=processed_food_first_meal)!=meal_role(role))result[g]=0;
+            const bool mixed=advanced&&((role==CourierRole::OriginalFoodToHouse&&original_house_kind(target_kind))||
+                (role==CourierRole::OriginalWarehouseFood&&(target_kind==Object::Warehouse||original_house_kind(target_kind)||target_kind==Object::Empty)));
+            if(!mixed){
+                if(role==CourierRole::OriginalWarehouseFood) {
+                    if(target_kind!=Object::Empty && ((g>=processed_food_first_meal)!=(target_kind==Object::OriginalFoodShop66)))result[g]=0;
+                } else if((g>=processed_food_first_meal)!=meal_role(role))result[g]=0;
+            }
         }
         if(target_kind==Object::OriginalMill53)for(std::size_t g=0;g<processed_food_first_meal;++g) {
             int reserved=0;for(const auto& trip:food.trips)if(trip.target==target&&trip.phase==OriginalGoodsTransferPhase::Loaded)reserved+=remaining(trip)[g];
@@ -243,6 +247,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
     constexpr bool processing=std::is_same_v<Food,ProcessedFoodState>;
     const bool warehouses=food_warehouses_enabled(profile,rule);
     const bool grade5=simulation::salt_spices_meals_enabled(profile,rule);
+    const bool advanced=simulation::advanced_food_logistics_enabled(profile,rule);
     constexpr bool hunting=std::is_same_v<Food,HuntingFoodState> || processing;
     constexpr bool fishing=std::is_same_v<Food,FishingFoodState> || hunting;
     if(simulation::multi_field_agriculture_enabled(profile,rule)) {
@@ -373,13 +378,14 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
         const bool raw_to_house=c->role==CourierRole::OriginalFoodToHouse&&source.kind==Object::Market&&original_house_kind(target.kind);
         const bool meals_to_shop=processing&&c->role==CourierRole::OriginalMealsToShop&&source.kind==Object::OriginalMill53&&
             (target.kind==Object::OriginalFoodShop66||(warehouses&&target.kind==Object::Warehouse));
-        const bool meals_to_house=processing&&c->role==CourierRole::OriginalMealsToHouse&&source.kind==Object::OriginalFoodShop66&&original_house_kind(target.kind);
+        const bool meals_to_house=processing&&c->role==CourierRole::OriginalMealsToHouse&&source.kind==Object::OriginalFoodShop66&&(original_house_kind(target.kind)||(advanced&&target.kind==Object::Market));
         const bool warehouse_leg=warehouses&&c->role==CourierRole::OriginalWarehouseFood&&source.kind==Object::Warehouse&&
-            (target.kind==Object::OriginalMill53||target.kind==Object::Market||target.kind==Object::OriginalFoodShop66);
+            (target.kind==Object::OriginalMill53||target.kind==Object::Market||target.kind==Object::OriginalFoodShop66||(advanced&&(target.kind==Object::Warehouse||original_house_kind(target.kind))));
         if(!raw_to_market&&!raw_to_house&&!meals_to_shop&&!meals_to_house&&!warehouse_leg)invalid("Food actor has incompatible owner or target");
         if constexpr(processing)for(std::size_t g=0;g<trip.loaded.size();++g) {
             const bool meals=warehouse_leg ? target.kind==Object::OriginalFoodShop66:meal_role(c->role);
-            if(((g>=processed_food_first_meal)!=meals)&&
+            const bool mixed=advanced&&(raw_to_house||(warehouse_leg&&(target.kind==Object::Warehouse||original_house_kind(target.kind))));
+            if(!mixed&&((g>=processed_food_first_meal)!=meals)&&
                 (trip.loaded[g]||trip.delivered[g]||trip.returned[g]))invalid("Food cargo changed ingredient/graded-meal identity");
             if(!grade5&&g==processed_food_count-1&&(trip.loaded[g]||trip.delivered[g]||trip.returned[g]))invalid("Grade5 meals require an unavailable real supplement contract");
         }
@@ -483,7 +489,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
             if (b.kind==Object::Market && stock.consumed[g]) invalid("Market cannot consume household Food");
             if constexpr(processing) {
                 const bool meals=g>=processed_food_first_meal;
-                if(((!grade5&&g==processed_food_count-1) || (food_source(b.kind,fishing,hunting)&&meals) || (b.kind==Object::Market&&meals) ||
+                if(((!grade5&&g==processed_food_count-1) || (food_source(b.kind,fishing,hunting)&&meals) || (b.kind==Object::Market&&meals&&!advanced) ||
                     (b.kind==Object::OriginalFoodShop66&&!meals)) &&
                    (stock.amounts[g]||stock.received[g]||stock.departed[g]||stock.returned[g]||stock.consumed[g]))
                     invalid("Processed Food account admits a foreign or unavailable grade identity");
@@ -522,7 +528,7 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
                 if constexpr(processing)if(!grade5&&(witness.accepted[processed_food_count-1]||witness.consumed_before[processed_food_count-1]))invalid("House witness contains unavailable grade5 meals");
                 const auto c=std::find_if(couriers.begin(),couriers.end(),[&](const auto& actor){return actor.id==witness.transfer.courier_id;});
                 const auto* latest=trip_for(food.trips,witness.transfer.courier_id);
-                if (c==couriers.end() || (c->role!=CourierRole::OriginalFoodToHouse&&!(processing&&c->role==CourierRole::OriginalMealsToHouse)) || !latest || !witness.transfer.sequence ||
+                if (c==couriers.end() || (c->role!=CourierRole::OriginalFoodToHouse&&!(processing&&c->role==CourierRole::OriginalMealsToHouse)&&!(advanced&&c->role==CourierRole::OriginalWarehouseFood)) || !latest || !witness.transfer.sequence ||
                     witness.transfer.sequence>latest->transfer.sequence || !witness.tick || witness.tick>ticks || witness.transfer.sequence>witness.tick ||
                     witness.tick<b.placed_tick || witness.tick-b.placed_tick<120 || accepted<=0 || accepted>4)
                     invalid("Food quality witness has no possible paid Distributor arrival");
@@ -569,10 +575,10 @@ void validate_food(const Food& food,const Buildings& buildings,const Couriers& c
         if (!food_source(b.kind,fishing,hunting)) {
             bool pruned=false;Counters delivered{};
             for (const auto& c:couriers) if (warehouses ?
-                (b.kind==Object::Warehouse ? c.role==CourierRole::OriginalFoodToMarket||c.role==CourierRole::OriginalMealsToShop:
-                 b.kind==Object::Market||b.kind==Object::OriginalMill53 ? c.role==CourierRole::OriginalFoodToMarket||c.role==CourierRole::OriginalWarehouseFood:
+                (b.kind==Object::Warehouse ? c.role==CourierRole::OriginalFoodToMarket||c.role==CourierRole::OriginalMealsToShop||(advanced&&c.role==CourierRole::OriginalWarehouseFood):
+                 b.kind==Object::Market||b.kind==Object::OriginalMill53 ? c.role==CourierRole::OriginalFoodToMarket||c.role==CourierRole::OriginalWarehouseFood||(advanced&&b.kind==Object::Market&&c.role==CourierRole::OriginalMealsToHouse):
                  b.kind==Object::OriginalFoodShop66 ? c.role==CourierRole::OriginalMealsToShop||c.role==CourierRole::OriginalWarehouseFood:
-                 c.role==CourierRole::OriginalFoodToHouse||c.role==CourierRole::OriginalMealsToHouse):
+                 c.role==CourierRole::OriginalFoodToHouse||c.role==CourierRole::OriginalMealsToHouse||(advanced&&c.role==CourierRole::OriginalWarehouseFood)):
                 (b.kind==Object::Market||b.kind==Object::OriginalMill53 ? c.role==CourierRole::OriginalFoodToMarket:
                  b.kind==Object::OriginalFoodShop66 ? c.role==CourierRole::OriginalMealsToShop:
                  c.role==CourierRole::OriginalFoodToHouse||(processing&&c.role==CourierRole::OriginalMealsToHouse))) {
@@ -789,13 +795,14 @@ void World::advance_original_food() {
     }
 }
 CourierDispatchDecision World::original_food_dispatch_status(const CourierState& c) const {
+    if(advanced_food_logistics_enabled())return advanced_food_dispatch_status(c);
     return with_original_food([&](auto& food) -> CourierDispatchDecision {
 
-    const auto carried_kind=available_load(food,c.owner,c.owner,Object::Empty,c.role,food_warehouses_enabled());
+    const auto carried_kind=available_load(food,c.owner,c.owner,Object::Empty,c.role,food_warehouses_enabled(),advanced_food_logistics_enabled());
     if (!volume(carried_kind)) return {CourierDispatchStatus::NoStock,{}};
     const auto target_space=[&](BuildingId target) {
         auto space=original_food_headroom(target);
-        if(food_processing_enabled()&&c.role==CourierRole::OriginalFoodToHouse) {
+        if(food_processing_enabled()&&!advanced_food_logistics_enabled()&&c.role==CourierRole::OriginalFoodToHouse) {
             int raw=0;const auto& held=account(food.stocks,target).amounts;
             for(std::size_t g=0;g<processed_food_first_meal;++g)raw+=held[g];
             space=std::min(space,std::max(0,4-raw-incoming_raw(food,target)));
@@ -982,27 +989,32 @@ void World::dispatch_original_food(CourierState& c) {
     if (route==c.dynamic_target_routes.end() || !route->second) throw std::logic_error("Food dispatch lost its shared cached route");
     auto candidate=food;auto& source=account(candidate.stocks,c.owner);const auto* previous=trip_for(candidate.trips,c.id);
     if (previous && previous->transfer.sequence==UINT64_MAX) return;
-    const auto& destination=building(target);const auto available=available_load(food,c.owner,target,destination.kind,c.role,food_warehouses_enabled());
+    const auto& destination=building(target);const auto available=available_load(food,c.owner,target,destination.kind,c.role,food_warehouses_enabled(),advanced_food_logistics_enabled());
     auto headroom=original_food_headroom(target);
-    if(food_processing_enabled()&&c.role==CourierRole::OriginalFoodToHouse) {
+    if(food_processing_enabled()&&!advanced_food_logistics_enabled()&&c.role==CourierRole::OriginalFoodToHouse) {
         int raw=0;const auto& held=account(candidate.stocks,target).amounts;
         for(std::size_t g=0;g<processed_food_first_meal;++g)raw+=held[g];
         headroom=std::min(headroom,std::max(0,4-raw-incoming_raw(candidate,target)));
     }
     const auto amount=std::min({4,volume(available),headroom});if (!amount) return;
     typename std::remove_cvref_t<decltype(food.trips)>::value_type next{{c.id,previous ? previous->transfer.sequence+1:1},c.owner,target};
-    next.loaded=quality_aware_food_dispatch_enabled()&&c.role==CourierRole::OriginalFoodToHouse ?
-        quality_aware_target_raw_load(available,headroom,home(original_economy_->houses,target).house,original_rules_model_->house_rules()):
-        portions(available,amount);
+    if constexpr(std::is_same_v<std::remove_cvref_t<decltype(food)>,ProcessedFoodState>) {
+        if(advanced_food_logistics_enabled())next.loaded=advanced_food_load(c,target);
+        else next.loaded=quality_aware_food_dispatch_enabled()&&c.role==CourierRole::OriginalFoodToHouse ?
+            quality_aware_target_raw_load(available,headroom,home(original_economy_->houses,target).house,original_rules_model_->house_rules()):portions(available,amount);
+    } else next.loaded=portions(available,amount);
     if(!volume(next.loaded))return;
     for (std::size_t g=0;g<next.loaded.size();++g) {source.amounts[g]-=next.loaded[g];add(source.departed[g],static_cast<std::uint64_t>(next.loaded[g]));}
     if (auto* prior=trip_for(candidate.trips,c.id)) *prior=next;
     else candidate.trips.insert(std::lower_bound(candidate.trips.begin(),candidate.trips.end(),c.id,[](const auto& trip,CourierId key){return trip.transfer.courier_id<key;}),next);
     auto path=*route->second;
+    auto logistics=advanced_food_logistics_;
+    if constexpr(std::is_same_v<std::remove_cvref_t<decltype(food)>,ProcessedFoodState>)
+        if(logistics)prepare_food_routing_dispatch(*logistics,c,next);
     // No actual movement fields are changed until every bounded DTO check and
     // the route allocation have completed successfully.
     validate_food(candidate,buildings_,couriers_,original_economy_->houses,ticks_,profile_,rule_version_,false,true,fishing_ ? &*fishing_:nullptr,hunting_ ? &*hunting_:nullptr,multi_field_agriculture_ ? &*multi_field_agriculture_:nullptr,physical_food_growers_ ? &*physical_food_growers_:nullptr,seasonal_agriculture_?&*seasonal_agriculture_:nullptr,irrigation_productivity_?&*irrigation_productivity_:nullptr,food_processing_?&*food_processing_:nullptr,agriculture_reconfiguration_enabled()?&*agriculture_reconfiguration_:nullptr);
-    food=std::move(candidate);c.path=std::move(path);c.target=target;c.last_dispatched_target=target;c.path_vertex=0;c.edge_progress=0;
+    food=std::move(candidate);advanced_food_logistics_=std::move(logistics);c.path=std::move(path);c.target=target;c.last_dispatched_target=target;c.path_vertex=0;c.edge_progress=0;
     c.route_pending=false;c.route_checked_revision.reset();c.phase=CourierPhase::ToWarehouse;
 
     });
@@ -1011,13 +1023,20 @@ void World::cancel_original_food(BuildingId owner) {
     return with_original_food([&](auto& food) {
 
     for (auto& c:couriers_) if (c.owner==owner && original_food_courier(c.role) && c.phase==CourierPhase::ToWarehouse) {
-        auto candidate=food;auto* trip=trip_for(candidate.trips,c.id);
+        auto candidate=food;auto logistics=advanced_food_logistics_;auto* trip=trip_for(candidate.trips,c.id);
         if (!trip) throw std::logic_error("loaded Food actor lost its trip");trip->phase=OriginalGoodsTransferPhase::Returning;
         const auto here=c.path.at(c.path_vertex);const auto& source=building(owner);
         const bool already_home=!c.edge_progress && building_contains(source.id,here);
-        if (already_home) return_load(candidate,*trip);
+        if (already_home) {
+            return_load(candidate,*trip);
+            if(logistics&&(c.role==CourierRole::OriginalWarehouseFood||c.role==CourierRole::OriginalMealsToHouse)) {
+                auto witness=std::find_if(logistics->dispatches.begin(),logistics->dispatches.end(),[&](const auto& d){return d.transfer==trip->transfer;});
+                if(witness==logistics->dispatches.end())invalid("Cancelled Food trip lost its real dispatch epoch");
+                witness->returned_tick=ticks_;
+            }
+        }
         validate_food(candidate,buildings_,couriers_,original_economy_->houses,ticks_,profile_,rule_version_,false,true,fishing_ ? &*fishing_:nullptr,hunting_ ? &*hunting_:nullptr,multi_field_agriculture_ ? &*multi_field_agriculture_:nullptr,physical_food_growers_ ? &*physical_food_growers_:nullptr,seasonal_agriculture_?&*seasonal_agriculture_:nullptr,irrigation_productivity_?&*irrigation_productivity_:nullptr,food_processing_?&*food_processing_:nullptr,agriculture_reconfiguration_enabled()?&*agriculture_reconfiguration_:nullptr);
-        food=std::move(candidate);
+        food=std::move(candidate);advanced_food_logistics_=std::move(logistics);
         if (already_home) {c.path.clear();c.path_vertex=0;c.edge_progress=0;c.route_pending=false;c.route_checked_revision.reset();c.phase=CourierPhase::IdleAtWorkshop;}
         else {c.phase=CourierPhase::Returning;mark_route_pending(c);if (!c.edge_progress) reroute_v2(c);}
     }
@@ -1027,7 +1046,7 @@ void World::cancel_original_food(BuildingId owner) {
 void World::arrive_original_food(CourierState& c) {
     return with_original_food([&](auto& food) {
 
-    auto candidate=food;auto houses=original_economy_->houses;auto processing=food_processing_;auto warehouses=food_warehouses_;auto* trip=trip_for(candidate.trips,c.id);
+    auto candidate=food;auto houses=original_economy_->houses;auto processing=food_processing_;auto warehouses=food_warehouses_;auto logistics=advanced_food_logistics_;auto* trip=trip_for(candidate.trips,c.id);
     if (!trip) throw std::logic_error("Food arrival lost its latest trip");
     if (c.phase==CourierPhase::ToWarehouse) {
         const auto& target=building(c.target);const auto cargo=remaining(*trip);
@@ -1069,6 +1088,12 @@ void World::arrive_original_food(CourierState& c) {
                         if(at==rows.end()||at->market_id!=target.id)invalid("Food arrival lost its exact paid Market");
                         for(std::size_t g=0;g<processed_food_first_meal;++g)if(cargo[g]>0&&!at->first_received[g])
                             at->first_received[g]=FoodProcessingArrival{trip->transfer,trip->source,ticks_,cargo[g]};
+                        if(logistics){
+                            auto market=std::find_if(logistics->markets.begin(),logistics->markets.end(),[&](const auto& m){return m.market_id==target.id;});
+                            if(market==logistics->markets.end())invalid("Market meal arrival lost its paid Rule41 provenance");
+                            for(std::size_t grade=0;grade<5;++grade)if(cargo[7+grade]>0&&!market->first_meals[grade])
+                                market->first_meals[grade]=FoodProcessingArrival{trip->transfer,trip->source,ticks_,cargo[7+grade]};
+                        }
                     }
                     if(c.role==CourierRole::OriginalWarehouseFood) {
                         auto& rows=warehouses->warehouses;
@@ -1095,15 +1120,25 @@ void World::arrive_original_food(CourierState& c) {
             }
             for (std::size_t g=0;g<cargo.size();++g) {stock.amounts[g]+=cargo[g];add(stock.received[g],static_cast<std::uint64_t>(cargo[g]));trip->delivered[g]=cargo[g];}
             trip->phase=OriginalGoodsTransferPhase::Completed;
+            if(logistics&&(c.role==CourierRole::OriginalWarehouseFood||c.role==CourierRole::OriginalMealsToHouse)) {
+                auto witness=std::find_if(logistics->dispatches.begin(),logistics->dispatches.end(),[&](const auto& d){return d.transfer==trip->transfer;});
+                if(witness==logistics->dispatches.end())invalid("Actual Food arrival lost its exact dispatch epoch");
+                witness->accepted_tick=ticks_;
+            }
         }
         validate_food(candidate,buildings_,couriers_,houses,ticks_,profile_,rule_version_,false,true,fishing_ ? &*fishing_:nullptr,hunting_ ? &*hunting_:nullptr,multi_field_agriculture_ ? &*multi_field_agriculture_:nullptr,physical_food_growers_ ? &*physical_food_growers_:nullptr,seasonal_agriculture_?&*seasonal_agriculture_:nullptr,irrigation_productivity_?&*irrigation_productivity_:nullptr,processing?&*processing:nullptr,agriculture_reconfiguration_enabled()?&*agriculture_reconfiguration_:nullptr);
-        food=std::move(candidate);original_economy_->houses=std::move(houses);food_processing_=std::move(processing);food_warehouses_=std::move(warehouses);c.phase=CourierPhase::Returning;
+        food=std::move(candidate);original_economy_->houses=std::move(houses);food_processing_=std::move(processing);food_warehouses_=std::move(warehouses);advanced_food_logistics_=std::move(logistics);c.phase=CourierPhase::Returning;
         if (valid_return_path(c)) {std::reverse(c.path.begin(),c.path.end());c.path_vertex=0;}
         else {c.path={c.path.back()};c.path_vertex=0;c.route_pending=true;c.route_checked_revision.reset();reroute_v2(c);}
     } else {
         if (volume(remaining(*trip))) return_load(candidate,*trip);
+        if(logistics&&(c.role==CourierRole::OriginalWarehouseFood||c.role==CourierRole::OriginalMealsToHouse)) {
+            auto witness=std::find_if(logistics->dispatches.begin(),logistics->dispatches.end(),[&](const auto& d){return d.transfer==trip->transfer;});
+            if(witness==logistics->dispatches.end())invalid("Physical Food return lost its exact dispatch epoch");
+            witness->returned_tick=ticks_;
+        }
         validate_food(candidate,buildings_,couriers_,houses,ticks_,profile_,rule_version_,false,true,fishing_ ? &*fishing_:nullptr,hunting_ ? &*hunting_:nullptr,multi_field_agriculture_ ? &*multi_field_agriculture_:nullptr,physical_food_growers_ ? &*physical_food_growers_:nullptr,seasonal_agriculture_?&*seasonal_agriculture_:nullptr,irrigation_productivity_?&*irrigation_productivity_:nullptr,processing?&*processing:nullptr,agriculture_reconfiguration_enabled()?&*agriculture_reconfiguration_:nullptr);
-        food=std::move(candidate);food_processing_=std::move(processing);c.path.clear();c.path_vertex=0;c.phase=CourierPhase::IdleAtWorkshop;
+        food=std::move(candidate);food_processing_=std::move(processing);advanced_food_logistics_=std::move(logistics);c.path.clear();c.path_vertex=0;c.phase=CourierPhase::IdleAtWorkshop;
         c.route_pending=false;c.route_checked_revision.reset();
     }
 
