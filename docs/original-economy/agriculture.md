@@ -20,6 +20,111 @@ keep their exact contracts; the new gameplay supplies no raw Harvest parity.
 **X Irrigation yields, Rule33/schema49**, separately adds authored water-driven
 productive work; see [AGRI-MAC08](#irrigation-productivity-agri-mac08).
 
+## Advanced Food logistics (AGRI-MAC17)
+
+Explicit **Rule41/policy3/schema57**, marker
+`authored-advanced-food-logistics-v1`, revision1, inherits Rule40. Select regular
+**7 Food logistics (41)** or `--advanced-food-logistics`. Rules1–40/schemas1–56,
+normal defaults and recommended Rule18 remain exact, without migration or
+cross-generation overwrite. All new routing is **AUTHORED** gameplay; it is not
+an Original Warehouse, Market or assistant reconstruction.
+
+The sole twelve-column `ProcessedFoodState` still owns seven raw Food kinds
+and five grade-tagged Dinners28 lots. Salt8/Spices9 remain in their existing
+separate supplement account. No route, inspector, first receipt, configured
+policy or restored relationship grants portions or satisfies a need.
+
+Select a paid Warehouse with **Ctrl-W**. **Routing / Shift-L** cycles
+**Automatic → Markets → Houses → Relay → Automatic**; **Ctrl-Shift-L** cycles
+backward, including after a refused forward choice. Relay binds the other paid
+Warehouse and refuses a self-target, missing/closed target or directed cycle.
+Automatic retains Mill/Market/Shop supply and permits occupied Houses; Markets
+admits raw Food, Houses admits qualified raw/meals, and Relay carries typed raw
+or meals only to that partner. There is no automatic Warehouse-to-Warehouse
+fallback. The player-defined acyclic graph prevents unrequested endless
+Warehouse ping-pong; incoming stock is never automatically mirrored or returned
+merely because another Warehouse has headroom.
+
+**Ctrl-K** selects a paid FoodShop. Its same routing control selects **Direct
+Houses** or **Parent Market**. The latter physically moves held meals to that
+Shop's immutable earlier paid parent Market. The Market's existing Food courier
+can then carry actual raw Food and Dinners grades1–5 to occupied Houses. Direct
+Mill→Shop→House remains available. Mills do not deliver directly to Markets;
+Warehouse meals still go to Shops or Houses, not directly to Markets.
+
+All new legs reuse existing counted Food channels and shared navigation. A new
+policy applies only to the next real load. A loaded journey retains its exact
+source/target, cargo, dispatch policy and physical acceptance/return epochs even
+when the player changes future routing. Pauses, fire, staff loss, cuts and full
+receivers keep actual cargo and source return room; failed or rejected arrivals
+never credit the target. Staffing at both Warehouses gates a relay. Stock-owner
+Drain/removal keeps inherited real-cargo and stock blockers, closed paid IDs and
+the exact removal horizon. A policy reference alone does not transfer stock.
+
+Warehouse Food remains shared32/per-kind4; Market and Shop compartments remain
+shared16, House shared8 with at most4 raw portions, and carts remain4. Real
+incoming and loaded return reservations count against those bounds. Meals keep
+their grade identity at every hop. All82 lifetime bodies,58 movement channels,
+five Farms,32 Food fields and eight retirement rows remain unchanged.
+
+House eligibility requires actual residents and positive physical refill need.
+Selection reads current source-row FoodQuality and current stored quality,
+retains a qualifying physical mixed load where possible, otherwise chooses a
+bounded high-score subset of at most4 actual portions. At dispatch its score
+must meet that current requirement/quality floor. A later quality or need increase
+earned during travel is not predicted and does not invalidate a legitimate trip;
+its real arrival still uses the unchanged blend. Stock, raw/total headroom and all
+actual incoming reservations constrain the query. Missing qualified Food has an actual
+blocker; no hypothetical future production or payment grants coverage. Earliest
+physical depletion is ranked first; canonical cyclic ties prevent a nearer empty
+House from winning every equal-deadline turn. Prepared route distances determine
+physical ETA/return opportunities, and only usable actual incoming trips extend
+coverage. Rendering, hover and inspection never run route preparation or commands.
+
+The original accepted blend is unchanged. Arrival alone assigns its existing
+quality witness; the sole ordinary House event consumes one portion, meals first,
+with the existing per-kind consumed history. New Market meal first receipts bind
+an earlier actual Shop input, parent identity, counted courier and physical hop.
+Warehouse relay/direct-House evidence retains the same source/cargo/received
+accounts and causal first receipts. Additional saved routing and provenance are
+bounded metadata, never a second Food inventory.
+
+The current lineage contains **nine plant kinds**: five Food crops, Hemp, Tea,
+Lacquer and Mulberry. Fish and Meat make eleven production origins, not eleven
+plants. MAC17 covers the existing catalog; it adds no guessed plant or commodity.
+Finite Salt deposits, Spices offers and Grade5 supplement debits stay unchanged.
+Executed matrix, supplied-city and native evidence are maintained in
+[testing](../testing.md#advanced-food-logistics-agri-mac17); the user's unassisted
+[Human Playtest](../../HUMAN_PLAYTEST.md) remains separate.
+
+### Complete Agriculture status matrix
+
+These statuses describe the explicitly selected authored gameplay lineage.
+They do not assert Original runtime reproduction. Historical selectors keep
+their exact contracts; each row links its versioned implementation above or below.
+
+| Capability | Status | Implemented authority and remaining boundary |
+|---|---|---|
+| Five Food crops: Wheat, Millet, Rice, Cabbage, Soy→BeanCurd | PASS | Five crops active from Rule27 through its authored direct-credit adapter; physical Grower work/harvest/return from Rule31. Typed stock/consumption and source fertility100 for Rice retain their own generation. Timing and units are authored. |
+| Hemp, Tea, Lacquer, Mulberry | PASS | Four material plants with real work/pickup/source return and existing Goods/Aux processing; nine total plant kinds with the five Food crops. |
+| Fishing and Hunting | PASS | Finite physical Fish/Meat work, actual boat/hunter cargo and unload; seven raw Food kinds. Ecology and movement remain authored. |
+| Multi-field work and physical Growers | PASS | Shared Farm labor, bounded assignments, begun-edge safety, reservations and actual return; Rules30/31 onward. |
+| Seasons and irrigation productivity | PASS | Rule32 seasonal work/loss and Rule33 earned wet-work bonuses; no direct water-to-stock grant or universal Rice Pump requirement. |
+| Mills and FoodShops | PASS | Real input, committed recipe debit, staffed completion and physical output; five Dinners grades share one commodity/account. |
+| Salt and Spices | PASS | Rule40 finite paid Salt work and prepaid gateway-bound physical Spices; separate supplements, real Grade5 recipe alternatives. |
+| Food Warehouses | PASS | Sole Food account rows, shared32/per-kind4, real inputs/outputs and source-return reservations; two existing bodies/channels. |
+| Warehouse relay and direct House delivery | PASS | Rule41 acyclic player routes, actual cargo/acceptance/consumption and interruption/restore coverage. |
+| Shop→Market→House graded meals | PASS | Rule41 actual parent-Market arrival, first receipts and grades1–5 consumption. Direct Shop→House remains available. |
+| Quality, shortages and destination selection | PASS | Current actual need/quality, bounded physical loads, incoming commitments and deadline/canonical ties. Later needs earned during travel are not predicted. |
+| Safe reconfiguration | PASS | Explicit Drain, physical settlement and removal with retained closed history, no refund/stock discard or lifetime-budget expansion. |
+| Save/Load and Recovery | PASS | Exact versioned documents, loaded cargo and atomic hostile-save refusal; no migration or historical overwrite. |
+| Long-run universal stability/fairness | PARTIAL | Bounded paid acceptance measures real consumption, shortages, workers and Funds. The mixed city incurs debt; no universal economic or House-retention claim. |
+| Original timing/yield/units and ecology reproduction | BLOCKED | Existing raw-Harvest numeric/live-context and source-unit evidence gates remain; authored gameplay does not close them. |
+| Original worker/boat/animal and processor artwork | PARTIAL | Qualified static/stage assets and labelled authored fallback; native animation registration remains unqualified. |
+| Complete MAC17 cold/native technical closure | PASS |529/529 each Debug/Release/ASan+UBSan, independent74×3 and full historical comparisons; scoped Cocoa/Metal startup, loaded full-byte F5/F9 and1×/2×/4×. Exact scopes/receipts are in the testing guide. |
+| Native automated mouse and unassisted human play | NOT_RUN | Separate acceptance from synthetic SDL and keyboard/native captures. |
+| Distribution/independent clean-Mac acceptance | NOT_RUN | Local builds and private diagnostic bundles do not establish distribution. |
+
 ## Salt, Spices and grade5 meals (AGRI-MAC16)
 
 Explicit **Rule40/policy3/schema56**, marker `authored-salt-spices-grade5-v1`,

@@ -192,11 +192,11 @@ void version_matrix() {
         }
         // New generations have explicit City-v16 admission and inherited
         // capabilities; neither exact generation identity aliases the other.
-        for (const std::uint32_t version:{37U,38U,39U,40U,41U}) {
+        for (const std::uint32_t version:{37U,38U,39U,40U,41U,42U}) {
             const bool expected=profile==sim::RulesProfile::CityV16 &&
-                (version==37 || version==38 || version==39 || version==40);
+                (version==37 || version==38 || version==39 || version==40 || version==41);
             check(sim::rule_version_supported(profile,version)==expected,
-                "Rule37/38/39/40 admission or future Rule41 boundary changed");
+                "Rule37–41 admission or future Rule42 boundary changed");
             for (const auto& [enabled,message]:std::array{
                 std::pair{sim::original_economy_enabled(profile,version),"Successor economy gate changed"},
                 std::pair{sim::original_influence_enabled(profile,version),"Successor influence gate changed"},
@@ -224,12 +224,13 @@ void version_matrix() {
                 check(enabled==expected,message);
             check(sim::irrigated_harvest_enabled(profile,version)==(expected && version==37),
                 "Irrigated-harvest identity escaped exact Rule37");
-            check(sim::quality_aware_food_dispatch_enabled(profile,version)==(expected && (version==38 || version==39 || version==40)),
+            check(sim::quality_aware_food_dispatch_enabled(profile,version)==(expected && (version==38 || version==39 || version==40 || version==41)),
                 "Quality-aware Food dispatch escaped its explicit Rule38/39 lineage");
-            check(sim::complete_agriculture_reconfiguration_enabled(profile,version)==(expected && (version==39 || version==40)),
+            check(sim::complete_agriculture_reconfiguration_enabled(profile,version)==(expected && (version==39 || version==40 || version==41)),
                 "Complete Agriculture reconfiguration escaped its Rule39/40 lineage");
-            check(sim::salt_spices_meals_enabled(profile,version)==(expected && version==40),
-                "Salt/Spices meals escaped exact Rule40");
+            check(sim::salt_spices_meals_enabled(profile,version)==(expected && (version==40 || version==41)),
+                "Salt/Spices meals escaped the explicit Rule40/41 lineage");
+            check(sim::advanced_food_logistics_enabled(profile,version)==(expected && version==41),"Advanced Food logistics escaped exact Rule41");
             check(!sim::original_safe_demolition_enabled(profile,version) &&
                 !sim::original_music_venues_enabled(profile,version) &&
                 !sim::original_venue_house_service_enabled(profile,version) &&
@@ -251,7 +252,7 @@ void version_matrix() {
             else
                 rejects([&] { (void)sim::profile_rules(profile,version); },"unsupported");
         }
-        for (const auto unknown:{41U,999U,UINT32_MAX}) {
+        for (const auto unknown:{42U,999U,UINT32_MAX}) {
             check(!sim::rule_version_supported(profile,unknown) &&
                 !sim::original_economy_enabled(profile,unknown) &&
                 !sim::salt_spices_meals_enabled(profile,unknown) &&
@@ -435,7 +436,8 @@ void development_gate() {
         maps::map_rules_policy_version(sim::RulesProfile::CityV16,38)==3 &&
         maps::map_rules_policy_version(sim::RulesProfile::CityV16,39)==3 &&
         maps::map_rules_policy_version(sim::RulesProfile::CityV16,40)==3 &&
-        maps::map_rules_policy_version(sim::RulesProfile::CityV16,41)==0 &&
+        maps::map_rules_policy_version(sim::RulesProfile::CityV16,41)==3 &&
+        maps::map_rules_policy_version(sim::RulesProfile::CityV16,42)==0 &&
         maps::map_rules_policy_version(sim::RulesProfile::CityV16,999)==0 &&
         maps::map_rules_policy_version(sim::RulesProfile::CityV11,7)==0 &&
         !sim::original_economy_enabled(static_cast<sim::RulesProfile>(255),7),

@@ -267,6 +267,7 @@ add_library(openemperor-simulation STATIC
     src/simulation/WorldBridge.cpp
     src/simulation/WorldSourceCellRamp.cpp
     src/simulation/WorldSaltSpicesMeals.cpp
+    src/simulation/WorldAdvancedFoodLogistics.cpp
     src/simulation/WorldLandTrade.cpp
     src/simulation/WorldRamp.cpp
     src/simulation/WorldFire.cpp
@@ -838,6 +839,13 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-salt-spices-meals-view-tests)
     add_test(NAME salt-spices-meals-view COMMAND openemperor-salt-spices-meals-view-tests)
     set_tests_properties(salt-spices-meals-view PROPERTIES TIMEOUT 600)
+    add_executable(openemperor-advanced-food-logistics-view-tests
+        tests/AdvancedFoodLogisticsViewTests.cpp ${original_menu_test_sources})
+    target_link_libraries(openemperor-advanced-food-logistics-view-tests PRIVATE
+        openemperor-recovery SDL3::SDL3 openemperor-version Threads::Threads ZLIB::ZLIB OpenSSL::Crypto)
+    openemperor_enable_warnings(openemperor-advanced-food-logistics-view-tests)
+    add_test(NAME advanced-food-logistics-view COMMAND openemperor-advanced-food-logistics-view-tests)
+    set_tests_properties(advanced-food-logistics-view PROPERTIES TIMEOUT 600)
     add_executable(openemperor-food-warehouses-presentation-tests
         tests/FoodProcessingPresentationTests.cpp ${original_menu_test_sources})
     target_compile_definitions(openemperor-food-warehouses-presentation-tests PRIVATE OPENEMPEROR_FOOD_WAREHOUSES_ACCEPTANCE=1)
@@ -1522,6 +1530,30 @@ if(BUILD_TESTING)
             set_tests_properties(salt-spices-meals-save PROPERTIES TIMEOUT 600)
         endif()
     endforeach()
+    foreach(advanced_food_layer world save)
+        if(advanced_food_layer STREQUAL "world")
+            set(advanced_food_test tests/AdvancedFoodLogisticsWorldTests.cpp)
+            set(advanced_food_cases policy-boundaries
+                raw-relay-wheat raw-relay-millet raw-relay-rice raw-relay-cabbage raw-relay-beancurd raw-relay-fish raw-relay-meat
+                raw-direct-wheat raw-direct-millet raw-direct-rice raw-direct-cabbage raw-direct-beancurd raw-direct-fish raw-direct-meat
+                meal-market-grade1 meal-market-grade2 meal-market-grade3 meal-market-grade4 meal-market-grade5
+                meal-warehouse-grade1 meal-warehouse-grade2 meal-warehouse-grade3 meal-warehouse-grade4 meal-warehouse-grade5
+                direct-shop-preserved loaded-relay-policy-cut loaded-return qualified-shortage full-capacity-closed-target natural-fire-staff paired-20400
+                full-warehouse32-relay staff-loss-warehouse-house
+                full-house8 simultaneous-warehouse-house rejected-shop-market-meals)
+        else()
+            set(advanced_food_test tests/AdvancedFoodLogisticsSaveTests.cpp)
+            set(advanced_food_cases relay house grade5-market hostile historical)
+        endif()
+        add_executable(openemperor-advanced-food-logistics-${advanced_food_layer}-tests ${advanced_food_test})
+        target_link_libraries(openemperor-advanced-food-logistics-${advanced_food_layer}-tests PRIVATE openemperor-recovery ZLIB::ZLIB)
+        openemperor_enable_warnings(openemperor-advanced-food-logistics-${advanced_food_layer}-tests)
+        foreach(advanced_food_case IN LISTS advanced_food_cases)
+            add_test(NAME advanced-food-logistics-${advanced_food_layer}-${advanced_food_case}
+                COMMAND openemperor-advanced-food-logistics-${advanced_food_layer}-tests --case ${advanced_food_case})
+            set_tests_properties(advanced-food-logistics-${advanced_food_layer}-${advanced_food_case} PROPERTIES TIMEOUT 600)
+        endforeach()
+    endforeach()
     foreach(reconfiguration_layer world edge save)
         if(reconfiguration_layer STREQUAL "world")
             set(reconfiguration_test tests/AgricultureReconfigurationWorldTests.cpp)
@@ -1793,6 +1825,9 @@ if(BUILD_TESTING)
         add_test(NAME salt-spices-meals-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_salt_spices_meals_cli.py --executable $<TARGET_FILE:openemperor>)
         set_tests_properties(salt-spices-meals-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME advanced-food-logistics-cli COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_advanced_food_logistics_cli.py --executable $<TARGET_FILE:openemperor>)
+        set_tests_properties(advanced-food-logistics-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-reconfiguration-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/AgricultureReconfigurationCliTests.py $<TARGET_FILE:openemperor>)
         set_tests_properties(agriculture-reconfiguration-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
@@ -2530,6 +2565,11 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-salt-spices-meals-acceptance)
     add_test(NAME salt-spices-meals-acceptance-cli COMMAND openemperor-salt-spices-meals-acceptance --help)
     set_tests_properties(salt-spices-meals-acceptance-cli PROPERTIES TIMEOUT 30)
+    add_executable(openemperor-advanced-food-logistics-acceptance tools/AdvancedFoodLogisticsAcceptance.cpp)
+    target_link_libraries(openemperor-advanced-food-logistics-acceptance PRIVATE openemperor-original-longplay-view-support openemperor-recovery)
+    openemperor_enable_warnings(openemperor-advanced-food-logistics-acceptance)
+    add_test(NAME advanced-food-logistics-acceptance-cli COMMAND openemperor-advanced-food-logistics-acceptance --help)
+    set_tests_properties(advanced-food-logistics-acceptance-cli PROPERTIES TIMEOUT 30)
     add_executable(openemperor-agriculture-reconfiguration-acceptance tools/AgricultureReconfigurationAcceptance.cpp)
     target_link_libraries(openemperor-agriculture-reconfiguration-acceptance PRIVATE openemperor-original-longplay-view-support openemperor-recovery)
     openemperor_enable_warnings(openemperor-agriculture-reconfiguration-acceptance)
@@ -2721,6 +2761,12 @@ if(BUILD_TESTING)
             --executable $<TARGET_FILE:openemperor-salt-spices-meals-acceptance>
             --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
         set_tests_properties(salt-spices-meals-paid-city-real PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME advanced-food-logistics-paid-city-real COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_advanced_food_logistics_replay.py
+            --executable $<TARGET_FILE:openemperor-advanced-food-logistics-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
+        set_tests_properties(advanced-food-logistics-paid-city-real PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
             SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-paid-complete-reconfiguration-city-real COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_paid_complete_city.py

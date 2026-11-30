@@ -472,6 +472,29 @@
   migration or cross-schema overwrite. See
   [Salt and Spices](docs/original-economy/agriculture.md#salt-spices-and-grade5-meals-agri-mac16).
 
+- Advanced Food logistics is explicit Rule41/policy3/schema57, marker
+  `authored-advanced-food-logistics-v1`, revision1, regular7 /
+  `--advanced-food-logistics`. Inherit40 and retain its sole twelve-column
+  Food authority and separate finite Salt/Spices account. Existing Warehouse
+  and Shop Food channels carry all new legs; no additional bodies/channels.
+  Warehouse routes select Automatic, Markets, Houses or an explicit acyclic
+  paid Warehouse relay. A Shop selects direct occupied Houses or its immutable
+  parent Market; no direct Mill-to-Market or Warehouse-meal-to-Market shortcut.
+  Actual source load, accepted arrival and physical return retain distinct
+  accounts, reservations, keys and causal first receipts. Additional state is
+  routing/provenance only: two Warehouse/two Shop rows, four Market five-grade
+  first-receipt rows and four latest dispatch-policy/acceptance/return witnesses.
+  Configuration changes apply only to future trips. Keep32 shared Warehouse
+  Food,4 per kind,16 shared Market,8 House and4 raw House slots including real
+  incoming/return commitments. House loads use physical quantities, current
+  source-row FoodQuality and current quality; no dispatch grant or blend change.
+  Rank actual depletion deadlines with canonical cyclic ties; only usable real
+  incoming ETAs extend coverage. Reuse prepared routes, movement, lifecycle and
+  one-portion consumption. Preserve full typed histories, closed-owner horizons,
+  exact57 restore/Recovery and historical no-overwrite. Rules1–40/schemas1–56
+  and defaults remain exact; Human acceptance stays separate. See
+  [advanced Food logistics](docs/original-economy/agriculture.md#advanced-food-logistics-agri-mac17).
+
 - Saves are OpenEmperor JSON, never original Emperor savegames. Validate complete
   identities, versions, source hashes, geometry, accounting, goods, paths and limits
   before atomic publication. Derived indexes/caches do not become saved authority.

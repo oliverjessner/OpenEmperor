@@ -63,7 +63,9 @@ public:
         original_rule_version_==simulation::kIrrigatedHarvestRuleVersion ||
         original_rule_version_==simulation::kQualityAwareFoodDispatchRuleVersion ||
         original_rule_version_==simulation::kCompleteAgricultureReconfigurationRuleVersion ||
-        original_rule_version_==simulation::kSaltSpicesMealsRuleVersion; }
+        original_rule_version_==simulation::kSaltSpicesMealsRuleVersion ||
+        original_rule_version_==simulation::kAdvancedFoodLogisticsRuleVersion; }
+    bool advanced_food_logistics_setup() const { return original_rule_version_==simulation::kAdvancedFoodLogisticsRuleVersion; }
     bool salt_spices_meals_setup() const { return original_rule_version_==simulation::kSaltSpicesMealsRuleVersion; }
     bool complete_agriculture_reconfiguration_setup() const { return original_rule_version_==simulation::kCompleteAgricultureReconfigurationRuleVersion; }
     bool quality_aware_food_dispatch_setup() const { return original_rule_version_==simulation::kQualityAwareFoodDispatchRuleVersion; }

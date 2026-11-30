@@ -131,9 +131,14 @@ HOUSING_SIMULATION_DEPENDENCIES = ("original-rules-model", "original-desirabilit
 # SaltMine37 model capability and new directly included DTO require matching
 # fresh archives. These reviewed ABI/source pins establish no Original Salt,
 # trade, Mill, recipe, actor, clock or Grade5 gameplay parity.
+# AGRI-MAC17 appends explicit Rule41 routing commands/APIs and default-empty
+# provenance for the same twelve-column Food authority and existing channels.
+# Historical probe calls and all core DTO/numerical pins remain exact. The new
+# direct routing DTO and matching fresh archives are reviewed ABI boundaries;
+# these pins establish no Original Food-logistics or actor-clock parity.
 REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalCultureState.h": "c577ef5b6111833508a718b967be649597dce55e",
-    "World.h": "f9fd50cf27a913b1d50a5f38045a89e17b98c629",
+    "World.h": "2b1fcdf81a9295ecb98ded4dafdc59901c907201",
     "GrowerNavigationState.h": "b08f36ade9f77e064936bbe247070d4ed52302ec",
     "GrowerLifecycleState.h": "ebd1494add1e99f72948a36df5d5eea5c45a4401",
     "GrowerSourceFacts.h": "c4bbdd4ab08d1eb41bfeb87fc20c576cf8df01d1",
@@ -145,6 +150,7 @@ REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "MultiFieldAgricultureState.h": "8f0e0b59aa1196ceaaabaa74afbd5d8843c7b1bc",
     "FoodProcessingState.h": "205c29c5d206633d556e200add3a7ba16406bf6f",
     "SaltSpicesMealsState.h": "1ef1c050887e676088dab068063bf57bba57fc45",
+    "AdvancedFoodLogisticsState.h": "297b914ffe4b3e3d2c226dc5b90bec659cd1fa95",
     "AgricultureReconfigurationState.h": "a21fde4adab91ccf763a668014cbdf2e5426257f",
     "FoodWarehousesState.h": "d4bf79e8230261a6aa6e51d71a50b4358df8400f",
     "IrrigationProductivityState.h": "02087bce419492bdfabf5c0414f23a2194f185de",
@@ -572,7 +578,7 @@ def current_source_hashes() -> dict[str,str]:
         "WorldSeasonalHemp.cpp", "SeasonalAgricultureRules.cpp", "WorldPlantations.cpp",
         "WorldOriginalHemp.cpp", "WorldIrrigationProductivity.cpp", "WorldFoodProcessing.cpp",
         "WorldFoodWarehouses.cpp", "WorldAgricultureReconfiguration.cpp", "WorldOriginalIndustry.cpp",
-        "WorldSaltSpicesMeals.cpp", "WorldOriginalHousing.cpp", "WorldLandTrade.cpp",
+        "WorldSaltSpicesMeals.cpp", "WorldAdvancedFoodLogistics.cpp", "WorldOriginalHousing.cpp", "WorldLandTrade.cpp",
         "WorldOriginalFinance.cpp", "WorldFire.cpp", "WorldOriginalDemolition.cpp")]
     sources.append(ROOT / "src/persistence/OriginalGrowerContext.cpp")
     sources.append(ROOT / "src/simulation/IrrigatedHarvestContract.h")

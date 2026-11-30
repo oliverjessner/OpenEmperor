@@ -104,6 +104,7 @@ void validate_agriculture_housing_rows(const WorldSnapshot& s) {
 template<class Food> void historical_agriculture_food_state(const WorldSnapshot& s,const Food& state,BuildingId id,
     std::uint64_t first,const OriginalHousingEvaluation& proof) {
     constexpr bool processing=std::is_same_v<Food,ProcessedFoodState>;
+    const bool advanced=processing&&simulation::advanced_food_logistics_enabled(s.profile,s.rule_version);
     if (proof.food_quality_witness || proof.food_received!=OriginalFoodCounters{} || proof.food_consumed!=OriginalFoodCounters{})
         invalid("Agriculture Housing cannot project five crops into legacy Food evidence");
     const auto key=std::pair{id,proof.tick};
@@ -133,7 +134,7 @@ template<class Food> void historical_agriculture_food_state(const WorldSnapshot&
     const auto actor=std::find_if(s.couriers.begin(),s.couriers.end(),[&](const auto& row){return row.id==witness.transfer.courier_id;});
     const auto trip=std::find_if(state.trips.begin(),state.trips.end(),
         [&](const auto& row){return row.transfer.courier_id==witness.transfer.courier_id;});
-    if (actor==s.couriers.end() || (actor->role!=CourierRole::OriginalFoodToHouse&&!(processing&&actor->role==CourierRole::OriginalMealsToHouse)) || trip==state.trips.end() ||
+    if (actor==s.couriers.end() || (actor->role!=CourierRole::OriginalFoodToHouse&&!(processing&&actor->role==CourierRole::OriginalMealsToHouse)&&!(advanced&&actor->role==CourierRole::OriginalWarehouseFood)) || trip==state.trips.end() ||
         !witness.transfer.sequence || witness.transfer.sequence>trip->transfer.sequence || witness.transfer.sequence>witness.tick ||
         !witness.tick || witness.tick<first || witness.tick>proof.tick || !current.quality_witness ||
         current.quality_witness->tick<witness.tick ||
@@ -151,7 +152,8 @@ template<class Food> void historical_agriculture_food_state(const WorldSnapshot&
     const auto travel=static_cast<std::uint64_t>(std::max<std::int64_t>(processing?1:2,
         gap(market.cell.x,source_size.width,target.cell.x,target_size.width)+gap(market.cell.y,source_size.height,target.cell.y,target_size.height)))*
         static_cast<std::uint64_t>(profile_rules(s.profile,s.rule_version).courier_edge_ticks);
-    const auto source_kind=processing&&actor->role==CourierRole::OriginalMealsToHouse?Object::OriginalFoodShop66:Object::Market;
+    const auto source_kind=advanced&&actor->role==CourierRole::OriginalWarehouseFood?Object::Warehouse:
+        processing&&actor->role==CourierRole::OriginalMealsToHouse?Object::OriginalFoodShop66:Object::Market;
     if (market.kind!=source_kind || witness.tick<=market.placed_tick || witness.tick-market.placed_tick<travel || witness.tick-first<travel)
         invalid("Agriculture Housing Food witness predates actual paid Market/occupied target travel");
     if (trip->transfer==witness.transfer && (trip->phase!=OriginalGoodsTransferPhase::Completed || trip->source!=actor->owner ||

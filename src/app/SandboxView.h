@@ -154,6 +154,10 @@ public:
     static std::unique_ptr<SandboxView> create_quality_aware_food_dispatch(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
         bool paid_starter=true);
+    // Explicit Rule41/schema57: physical Food relays and Market meals.
+    static std::unique_ptr<SandboxView> create_advanced_food_logistics(
+        maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
+        bool paid_starter=true);
     // Explicit Rule40/schema56: finite supplements and physical grade5 meals.
     static std::unique_ptr<SandboxView> create_salt_spices_meals(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
@@ -707,6 +711,8 @@ private:
     bool action_enabled(sandbox_ui::Action action) const;
     void perform_action(sandbox_ui::Action action);
     void select_supplement_building(simulation::Object kind);
+    void cycle_food_route(bool backwards=false);
+    void append_prepared_food_logistics(simulation::BuildingId,std::vector<std::string>&) const;
     void cancel_gesture();
     void refresh_hover(bool force_road_plan=false);
     void invalidate_road_preview_cache();
@@ -972,6 +978,9 @@ private:
     bool irrigated_harvest() const {
         return simulation::irrigated_harvest_enabled(rules_,requested_rule_version_);
     }
+    bool advanced_food_logistics() const {
+        return simulation::advanced_food_logistics_enabled(rules_,requested_rule_version_);
+    }
     bool salt_spices_meals() const {
         return simulation::salt_spices_meals_enabled(rules_,requested_rule_version_);
     }
@@ -1106,6 +1115,7 @@ private:
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> food_processing_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> salt_mine_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> food_warehouse_lines_;
+    std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> advanced_food_lines_;
     std::vector<std::pair<simulation::BuildingId,simulation::DemolitionStatus>> agriculture_demolition_status_;
     std::uint64_t agriculture_inspection_tick_=UINT64_MAX,agriculture_inspection_sequence_=UINT64_MAX;
     std::uint64_t agriculture_inspection_prepare_count_=0;

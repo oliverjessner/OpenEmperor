@@ -105,6 +105,26 @@ complete original-game compatibility.
   Unqualified Tent/animal/Hunter sprites use labelled authored fallbacks. The
   [hunting contract](docs/original-economy/agriculture.md#playable-hunting-agri-mac03)
   separates these rules from historical Original research and saves.
+- **Advanced Food routing is explicit and bounded.** Rule41/schema57 reuses
+  existing Warehouse/Shop/Market channels for physical relays and direct House
+  supply. Warehouse relays require an explicit acyclic player-defined route;
+  there is no automatic relay fallback or extra capacity. Paused/full/unreachable
+  destinations can retain stock or genuine returning cargo until repaired.
+  A Shop's meal relay is restricted to its immutable parent Market. Source
+  Drain/removal still requires actual stock/work/cargo settlement; changing a
+  future route cannot discard an existing load. The separate mode preserves
+  Rule40 and older paths/saves. See [controls and
+  policy](docs/original-economy/agriculture.md#advanced-food-logistics-agri-mac17).
+  Technical completion, native automation and the outstanding human playtest
+  retain separate evidence tiers. The paid mixed logistics city ends its
+  20,400-tick continuation with **−6270 Funds** after real installed upkeep;
+  it proves no economic stability. Seasonal/shortage and staffing observations
+  are bounded evidence, not universal House retention or fairness guarantees.
+  The matching529×3 cold matrix, independent core/historical comparisons and
+  scoped native Cocoa/Metal/F5/F9/zoom pass; native mouse, human and distribution
+  acceptance remain NOT_RUN. See the [exact technical
+  scope](docs/testing.md#advanced-food-logistics-agri-mac17).
+
 - **Rule40 Salt, Spices and Grade5 use finite authored sources.** Each paid
   Salt Mine has a lifetime16-portion deposit and eight-portion stock cap;
   prepaid Spices supply is limited to16 portions across eight orders. Mine

@@ -133,6 +133,17 @@ then require staffed work and real Mill→Shop→House delivery and consumption.
 [Rules, controls and limits](docs/original-economy/agriculture.md#salt-spices-and-grade5-meals-agri-mac16),
 [executed checks](docs/testing.md#salt-spices-and-grade5-meals-agri-mac16).
 
+**7 Food logistics (41)** or `--advanced-food-logistics` adds explicit physical
+Warehouse relays, direct Warehouse→House supply and FoodShop→Market→House meals
+of all five grades. Ctrl-W/Ctrl-K select an owner; Shift-L changes its future
+routing (Ctrl-Shift-L cycles backward). Existing stock, capacity, FoodQuality,
+physical movement and the sole Food event remain authoritative. See the
+[route controls and limits](docs/original-economy/agriculture.md#advanced-food-logistics-agri-mac17).
+The [technical checks](docs/testing.md#advanced-food-logistics-agri-mac17)
+separate paid logistics evidence, real Funds/staffing limitations and outstanding
+human acceptance; the complete Agriculture status matrix is in the contract.
+
+
 
 The [human playtest checklist](HUMAN_PLAYTEST.md) and
 [technical checks](docs/testing.md#final-agriculture-integration-agri-mac14)

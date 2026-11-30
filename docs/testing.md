@@ -5,6 +5,220 @@ revision, dirty-worktree status, map, profile, rule version and save schema with
 each result. A display version alone does not identify the behavior tested.
 OpenEmperor saves are JSON documents; original Emperor savegames are unsupported.
 
+## Advanced Food logistics (AGRI-MAC17)
+
+Explicit **Rule41/policy3/schema57**, marker
+`authored-advanced-food-logistics-v1`, revision1, extends Rule40 through the
+existing physical Food couriers and sole twelve-column account. Regular **7** /
+`--advanced-food-logistics` selects it. The
+[routing contract](original-economy/agriculture.md#advanced-food-logistics-agri-mac17)
+defines Warehouse policies, Shop-to-parent-Market meals, current-row quality,
+deadline/cursor selection and unchanged capacities. Rules1–40/schemas1–56,
+default selections, Salt/Spices and their recipe balances remain exact.
+
+### Focused development evidence
+
+The matching assertion-enabled native Debug build passes **46/46** focused
+checks (`.local/agri-mac17/dev-focused-08.xml`,13.14 seconds):37 independent
+World cases, five Save/Recovery cases, SDL View, CLI, acceptance CLI and Help.
+Each raw kind and meal grade has positive relay/direct consumption coverage.
+The Warehouse32 case earns all stock through paid production and real recipes;
+the staffing case loses and reacquires actual workers without injected state.
+Further real cases fill House8, reserve two distinct loaded Warehouse sources
+for the same House without exceeding raw4/total8, refuse current/begun Road
+removal atomically, and reject a loaded Shop→Market meal at the paused target
+before its one-time physical source return, repair and actual House consumption.
+Hostile saves cover unpaid targets, premature dispatch/input/arrival clocks,
+forged first receipts, duplicate/orphan cargo, capacities, source reservations,
+wrong generations and atomic failed publication. A loaded policy change keeps
+its original journey. A closed target or road cut retains real cargo and return
+room. Inspector frames retain zero route preparation and World mutation.
+
+Retained failures are evidence of development, not passing runs: focused02
+exposed a missing Warehouse role in retained House quality validation; focused05
+exposed a Grade1/full-storage fixture that had left the Mill's default Grade2
+recipe selected. Actual01 found a report audit using a nonexistent dispatch
+field and treating an empty physical return as returned cargo; actual02 found
+an unjustified nonnegative-Funds assertion. Their outputs remain under
+`.local/agri-mac17/`. Corrections preserve real gameplay, signed finance,
+physical causality and the original deadlines.
+
+The paid mixed-city report records Funds and staffing rather than assuming
+economic success. Its observed paid-empty/mature/final Funds are
+**9389 / −1926 / −6270**. Whole-run and post-maturity minima are both−6270;
+the inherited installed upkeep can incur signed debt. This city establishes
+no financial stability. The catalog has **nine plant kinds plus Fish and Meat**,
+eleven production origins; there are no two additional plant kinds.
+
+The complete paid development acceptance passes independently in Creator and
+Replay (`.local/agri-mac17/dev-actual-03.xml` and
+`.local/agri-mac17/ctest-paid-city-de8163b8211c47019b2b6a77f6587d3d/`).
+Each process checks23 complete canonical Save/Load documents and publishes23
+real Recovery event checkpoints with fresh restoration at publication. Normal
+Recovery retains only its start and latest five checkpoints. The QA report's
+`checkpoint_limit=32` bounds selected QA events, not Recovery retention.
+All A–E chains have accepted arrivals and later House consumption: raw
+Farm→Warehouse1→Warehouse2→Market, direct Warehouse→House, Shop→Market meals
+grades1–5, genuine Salt/Spices Grade5 and inherited direct Shop→House.
+All12 Food kinds are actually consumed. Five Food crop returns, Hemp receipt,
+three plantation returns and actual Fish/Meat unloads establish eleven positive
+production origins; this does not claim House use of every material product.
+The43-body/46-channel city matures at tick25485 and continues exactly20400 ticks
+to45885. Final actual workforce is212 used/212 active required from291 residents.
+A real occupied-House missed demand at397 precedes actual delivery at2944 and
+sole consumption at3304; staged Market pause is part of this recovery evidence,
+not a universal steady-state guarantee. Creator/Replay canonical bytes, observed
+Funds/workforce/shortage counters and protected supplied-source bytes match.
+
+The matching full Alpha runs independently reproduce that acceptance in all
+three configurations. Read-only cross-configuration audit confirms all23 manual
+and23 roundtrip documents per Creator/Replay across six runs are whole-byte
+equal:138 manual and138 roundtrip payloads. All138 Recovery publications have
+matching canonical hashes/metadata; the30 retained latest payloads and six starts
+also compare as full bytes. Normal five-checkpoint rotation is preserved.
+
+| Configuration | Actual paid Creator/Replay root under `.local/agri-mac17/` |
+| --- | --- |
+| Debug |`ctest-paid-city-f63abc3a9eef47fdbe7c06dd2b57e1ce/` |
+| Release |`ctest-paid-city-962d528f4fe8414e906acf6960f477ba/` |
+| ASan/UBSan |`ctest-paid-city-5047268133e84d8ba6d519075eaefbcf/` |
+
+Each final House consumption vector in raw7/meal5 order is
+`[62,59,56,19,41,176,26,56,14,13,24,9]`. No broader material-product House-use,
+universal fairness/retention or financial-stability claim follows.
+Receipt `.local/agri-mac17/final-01/actual-alpha-cross-configuration-01.json`,
+SHA256 `676c3c8e993436ca8ce20da8c760cda2f2016b742175a9c7da95283dfc47ce8b`.
+
+The cold Alpha01 candidate is frozen at953 technical files, manifest
+`.local/agri-mac17/final-01/frozen-source.json`, SHA256
+`8ffe5a6e134b09b33ed9523bf2dbe6cdf4cea3cede796201ba09550bbf0cc269`.
+Its529 registered cases retain all483 predecessor cases and exact deadlines,
+scheduling/skip/failure properties. The private native toolchain SHA256 is
+`e56108247ec3e5f29e9f667fa715982e831e7ec1dafa3383bd954e97d488cb43`;
+Debug and sanitizer retain assertions with `-g1 -O1`, Release uses its ordinary
+optimization. Recorded cold command (use fresh suffixes when repeating):
+
+```sh
+CMAKE_GENERATOR=Ninja \
+CMAKE_TOOLCHAIN_FILE="$PWD/.local/agri-mac17/native-validation.cmake" \
+python3 tools/alpha_check.py --system-sdl --jobs 8 \
+  --data .local/gog-extracted/app \
+  --build-dir .local/agri-mac17/alpha01-debug \
+  --release-build-dir .local/agri-mac17/alpha01-release \
+  --sanitize-build-dir .local/agri-mac17/alpha01-sanitize \
+  --report .local/agri-mac17/alpha-final-01.json
+```
+
+The complete cold Alpha01 matrix is **PASS**:
+
+| Stage | Actual result |
+| --- | --- |
+| Debug |529/529 PASS;0 skipped;2172.832s |
+| Release |529/529 PASS;0 skipped;1798.541s |
+| ASan/UBSan |529/529 PASS;0 skipped;12460.591s |
+| Historical-profile endurance |PASS:100000 ticks and12 real JSON roundtrips per configuration |
+| Render stress / session lifecycles |PASS:3000 frames each Debug/San,100 sessions,owned texture counters zero |
+| Read-only supplied inputs |PASS:all9 used files unchanged;configured Original acceptance |
+| Full inventory and frozen source |PASS:all529 unique registered cases ran in each build;953 technical files retain exact bytes/modes |
+
+The full report is `.local/agri-mac17/alpha-final-01.json`, SHA256
+`dc4bc2e39071a81771e4968feca8499952556e8cec5589c7052215b6e27c7217`.
+Root independently checked every actual JUnit/inventory and the frozen tree in
+`.local/agri-mac17/final-01/root-matrix-verification-01.json`.
+Release executable `.local/agri-mac17/alpha01-release/openemperor` has SHA256
+`1e46f3034807d859491d536634621f00da908154c639d669cf614ab71f0c6b67`.
+These builds record base `6e91f704fb252bc031bc379d3041513c9f0b8098` plus
+the frozen working tree; publication does not claim a later rebuild.
+On macOS LeakSanitizer is disabled because the Apple runtime does not support
+that mode; ASan/UBSan and project-owned resource counters remain enabled.
+
+Automated mouse acceptance, the user's unassisted Human Playtest and distribution
+acceptance remain **NOT_RUN**. See the
+[human checklist](../HUMAN_PLAYTEST.md#advanced-food-logistics--rule41--policy3--schema57).
+
+The independent Debug core preflight passes **74/74** with46 parity,
+18 corrected-bug,6 unverified and4 unsupported classifications. Its portable
+public report changes only current source fingerprints108→110; every numerical
+case, vector, observation and other public field remains literal-equal.
+The30 parity contract controls also pass. These additive World/API fingerprints
+require matching fresh archives and establish no Original logistics parity.
+Matching final Debug/Release/Sanitizer comparisons now each pass **74/74**;
+their complete portable reports equal the maintained public evidence. All
+frozen sources, Alpha receipts and linked-library guards remain unchanged.
+Receipts are `.local/agri-mac17/core-alpha01-{debug,release,sanitize}-01/`
+and the adjacent `*-verification.json` files. Historical complete-document and
+paid replay comparisons also pass in matching Debug:
+246 artifacts/137 paid saves from Rules24–35, plus the unchanged Rule36
+24000-tick plan/trace,20 checkpoints,40 complete canonical/roundtrip files and
+six actual Recovery payloads. Frozen source, Original/model inputs, prior
+archives/baselines and matching libraries remain unchanged. The private
+historical receipt is `.local/agri-mac17/historical-debug-01/verification.json`.
+The recent Rule39/schema55 and Rule40/schema56 comparisons also pass:
+47 complete canonical and47 complete roundtrip payloads remain literal-equal
+to the protected prior Creator bytes, with47 real Recovery events validated at
+publication. Rule39 covers nine paid empty/settled owner lifecycles and64-tick
+restored continuations; it adds no active-cargo claim. Rule40 covers both genuine
+Grade5 recipes, loaded Salt/Spices and meal legs and the full12000-tick
+continuation. Actual Recovery rotation remains five checkpoints; the QA event
+selection bound is32. Both current children exit0 and the prepared159-file prior
+baseline seal, complete sources, Alpha/toolchain and libraries remain unchanged.
+Receipt: `.local/agri-mac17/recent-historical-alpha01-01/verification.json`.
+The final aggregate is
+`.local/agri-mac17/final-01/independent-core-historical-agent.json`, SHA256
+`2c65576b1ac9cf362949d16c279bb23edd5ca52a5fc54faffd6b313a1ef2248d`.
+
+### Native Cocoa/Metal observation, 2026-12-01
+
+The isolated diagnostic session is
+`.local/agri-mac17/native-01/session-01/`. Its three own apps use the exact
+Release binary above and17 official public compatibility JSONs,20 regular files
+per bundle. No Original assets are bundled. Actual diagnostics report **Cocoa /
+Metal / SDL3.4.14**, logical/window/framebuffer1100×700 and backing density1.0;
+this is not a Retina2 test. General settings remain CityV11. Regular menu7,
+Normal/Chengdu/Empty city starts exact41/3/57 at tick0 with12000 Funds, zero
+residents and zero paid bodies. F5 writes its own exact57 target. Controls Help
+and Food-processing Help were opened; this does not assert all13 native pages.
+
+Both loaded seeds are genuine retained Release acceptance checkpoints.
+Warehouse27→26 carries one Wheat portion on counted channel18 at tick1956,
+begun edge1. Initial F5 equals the source's full326230 bytes. A real paused step
+and F5 establish tick1957/edge2; a further unsaved step visibly reaches1958.
+F9 and F5 restore the entire tick1957 payload, SHA256
+`9e481b429d02c766c61fae5082654693b6db526def3f1fd6cb313fffae7a0e82`.
+Market11→House7 carries four actual Grade5 meals on channel4 at21684/edge1.
+Initial F5 equals its full595189 source bytes. The same real sequence reaches
+saved21685/edge2, unsaved21686 and exact restored21685, SHA256
+`594875195723f350a4d9858458c77ce47cd33b449ddebf171ef98b206bdfae94`.
+
+Keyboard selection exposes the actual Warehouse relay and FoodShop inspectors.
+Source stock can be empty while genuine courier cargo is owned in transit.
+Top-level route/status/staff text was observed; all scrolled twelve-column rows
+and native pointer picking remain outside this smoke. Qualified static Warehouse,
+House and road art appears alongside labelled authored Mill/FoodShop/SaltMine
+fallback. Original animation parity is not established.
+
+Camera1×/2×/4× was visibly captured for both loaded contexts with unchanged full
+paused save bytes. The first CUA `z` attempt maps to application Y on this native
+keyboard layout and selects an unplaced tool; it did not zoom or place a body.
+That attempt is preserved and excluded from zoom evidence. Corrected CUA `y`
+delivers application Z and records1→2→4→1. Four ordinary launches quit normally;
+F1's initial diagnostics toggle was closed, and actual Help used H.
+The preservation verifier passes for the complete953-file source, Alpha,
+Original tree, supplied paid inputs, prior native evidence, own bundles and linked
+libraries. Private preparation SHA256 is
+`14e471ad44cc19db76fd3da6fc456914b16b86060a6b74468551e8c25ce89a08`.
+Raw-event/independent audit receipts accompany the root observations in that
+session. The four raw streams contain150 events/150 retained records, zero
+overwritten and no mouse-button/wheel/motion records. Global SDL Quit correctly
+has window_id0 while its observed app window remains2. Captures contain actual
+JPEG bytes at1100×732 including the32px titlebar, despite the preserved `.png`
+filenames; no image conversion or invented DPI result is claimed.
+Native mouse automation, human play and distribution remain **NOT_RUN**.
+Independent native audit:
+`.local/agri-mac17/native-01/session-01/independent-native-audit-01.json`,
+**SCOPED_PASS**, SHA256
+`17fc181457eb0254e08c12eb0e150ae4dbe6b23bdfb1726087c28fe655a9e98a`.
+
 ## Salt, Spices and grade5 meals (AGRI-MAC16)
 
 Explicit Rule40/policy3/schema56, marker `authored-salt-spices-grade5-v1`,

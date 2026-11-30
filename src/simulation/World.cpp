@@ -326,6 +326,10 @@ bool courier_can_target(CourierRole role,const BuildingState& target,
     }
     if(role==CourierRole::SaltMineCourier)return salt_spices_meals_enabled(profile,rule_version)&&target.placed&&target.kind==Object::OriginalMill53;
     if(role==CourierRole::SupplementCaravan)return salt_spices_meals_enabled(profile,rule_version)&&target.placed&&target.kind==Object::Warehouse;
+    if(advanced_food_logistics_enabled(profile,rule_version)&&target.placed) {
+        if(role==CourierRole::OriginalWarehouseFood&&(target.kind==Object::Warehouse||original_house_kind(target.kind)))return true;
+        if(role==CourierRole::OriginalMealsToHouse&&target.kind==Object::Market)return true;
+    }
     if(role==CourierRole::OriginalWarehouseFood) return food_warehouses_enabled(profile,rule_version) && target.placed &&
         (target.kind==Object::OriginalMill53 || target.kind==Object::Market || target.kind==Object::OriginalFoodShop66);
     if(role==CourierRole::OriginalFoodToMarket && food_warehouses_enabled(profile,rule_version) && target.placed && target.kind==Object::Warehouse) return true;
@@ -580,6 +584,8 @@ const ProfileRules& profile_rules(RulesProfile profile,std::uint32_t version) {
     static constexpr ProfileRules city_v16_v26{26,32,64,32,5,800};
     static constexpr ProfileRules city_v16_v27{27,32,64,32,5,800};
     static constexpr ProfileRules city_v16_v28{28,32,64,32,5,800};
+    static constexpr ProfileRules city_v16_v41{41,32,64,32,5,800};
+    if(advanced_food_logistics_enabled(profile,version))return city_v16_v41;
     static constexpr ProfileRules city_v16_v40{40,32,64,32,5,800};
     if(salt_spices_meals_enabled(profile,version))return city_v16_v40;
     static constexpr ProfileRules city_v16_v39{39,32,64,32,5,800};
@@ -692,6 +698,7 @@ World::World(int width,int height,std::vector<std::uint8_t> buildable,RulesProfi
         else agriculture_.emplace();
     }
     if(food_warehouses_enabled()) food_warehouses_.emplace();
+    if(advanced_food_logistics_enabled())advanced_food_logistics_.emplace();
     if(agriculture_reconfiguration_enabled()) agriculture_reconfiguration_.emplace();
     if(multi_field_agriculture_enabled()) multi_field_agriculture_.emplace();
     if(physical_food_growers_enabled()) physical_food_growers_.emplace();
@@ -1040,6 +1047,8 @@ std::int64_t World::construction_cost(CommandType type) const {
     case CommandType::SetBuildingOperation:
     case CommandType::SetBuildingWorkforcePriority:
     case CommandType::BeginAgricultureDrain:
+    case CommandType::SetWarehouseFoodRoute:
+    case CommandType::SetShopMealRoute:
     case CommandType::SetMillRecipe: return 0;
     case CommandType::ConfigureLandTrade: return authored_land_trade_enabled()?land_trade_license_cost:0;
     case CommandType::ImportPottery:
@@ -1604,6 +1613,7 @@ CommandResult World::validate(Command command) const {
 }
 
 CommandResult World::validate_impl(Command command,bool check_irrigation_crossings) const {
+    if(command.type==CommandType::SetWarehouseFoodRoute||command.type==CommandType::SetShopMealRoute)return validate_food_routing_command(command);
     if(command.type==CommandType::PlaceOriginalSaltMine||command.type==CommandType::ConfigureSupplementImport||command.type==CommandType::ImportSpices)return validate_supplement_command(command);
     if(command.type==CommandType::SetMillRecipe) {
         const auto row=food_processing_ ? std::find_if(food_processing_->mills.begin(),food_processing_->mills.end(),[&](const auto& m){return m.mill_id==command.building_id;}):std::vector<MillProcessing>::const_iterator{};
@@ -2139,6 +2149,7 @@ CommandResult World::execute(Command command) {
 }
 
 CommandResult World::execute_impl(Command command,bool refresh_after,bool influence_prepared,bool irrigation_prepared) {
+    if(command.type==CommandType::SetWarehouseFoodRoute||command.type==CommandType::SetShopMealRoute)return execute_food_routing_command(command);
     if(command.type==CommandType::PlaceOriginalSaltMine||command.type==CommandType::ConfigureSupplementImport||command.type==CommandType::ImportSpices)return execute_supplement_command(command);
     if(command.type==CommandType::SetMillRecipe) {
         auto result=validate(command);if(!result.accepted || !result.changed)return result;
@@ -2300,12 +2311,14 @@ CommandResult World::execute_impl(Command command,bool refresh_after,bool influe
         auto& b=add_v10_building(kind);b.placed_tick=ticks_;
         processed_food_->stocks.push_back(ProcessedFoodStock{b.id});
         if(kind==Object::OriginalMill53)food_processing_->mills.push_back(MillProcessing{b.id});
-        else food_processing_->shops.push_back({b.id,*parent});
+        else {food_processing_->shops.push_back({b.id,*parent});if(advanced_food_logistics_)advanced_food_logistics_->shops.push_back({b.id});}
         if(salt_spices_meals_&&kind==Object::OriginalMill53)salt_spices_meals_->stocks.push_back({b.id});
         add_v10_courier(b.id,kind==Object::OriginalMill53 ? CourierRole::OriginalMealsToShop:CourierRole::OriginalMealsToHouse,Good::Food);
         break;
     }
-    case CommandType::SetMillRecipe: throw std::logic_error("recipe command bypassed its handler");
+    case CommandType::SetWarehouseFoodRoute:
+    case CommandType::SetShopMealRoute:
+    case CommandType::SetMillRecipe: throw std::logic_error("recipe/routing command bypassed its handler");
     case CommandType::PlaceOriginalFishingQuay:
     case CommandType::PlaceOriginalHuntersTent:
     case CommandType::PlaceIrrigationDitch:
@@ -2503,6 +2516,7 @@ CommandResult World::execute_impl(Command command,bool refresh_after,bool influe
                 if(food_warehouses_enabled()) {
                     processed_food_->stocks.push_back(ProcessedFoodStock{b.id});
                     food_warehouses_->warehouses.push_back(FoodWarehouseHistory{b.id});
+                    if(advanced_food_logistics_)advanced_food_logistics_->warehouses.push_back({b.id});
                     add_v10_courier(b.id,CourierRole::OriginalWarehouseFood,Good::Food);
                 }
             }
@@ -2645,6 +2659,7 @@ CommandResult World::execute_impl(Command command,bool refresh_after,bool influe
             else original_production_->food.stocks.push_back(OriginalFoodStock{id});
             add_v10_courier(id,CourierRole::OriginalFoodToHouse,Good::Food);
             if(food_warehouses_enabled())food_warehouses_->markets.push_back(FoodWarehouseMarket{id});
+            if(advanced_food_logistics_)advanced_food_logistics_->markets.push_back({id});
         }
         else add_v10_courier(id,CourierRole::MarketFoodDistribution,Good::Food);
         break;
@@ -5288,6 +5303,13 @@ std::string World::canonical_state() const {
             out<<','<<bool(house.first_consumption);if(house.first_consumption)out<<','<<house.first_consumption->tick<<','<<unsigned(house.first_consumption->grade);if(salt_spices_meals_enabled()){arrival(house.first_grade5);out<<','<<bool(house.first_grade5_consumption);if(house.first_grade5_consumption){const auto& g=*house.first_grade5_consumption;out<<','<<g.tick;for(auto n:g.received_before)out<<','<<n;for(auto n:g.consumed_before)out<<','<<n;quality(g.arrival);}}}
 
     }
+    if(advanced_food_logistics_) {
+        const auto& a=*advanced_food_logistics_;out<<'|'<<advanced_food_logistics_contract<<':'<<advanced_food_logistics_revision;
+        for(const auto& r:a.warehouses)out<<"|food-route:"<<static_cast<std::uint32_t>(r.warehouse_id)<<','<<unsigned(r.route)<<','<<static_cast<std::uint32_t>(r.relay_target)<<','<<r.configured_tick<<','<<r.command_sequence;
+        for(const auto& r:a.shops)out<<"|meal-route:"<<static_cast<std::uint32_t>(r.shop_id)<<','<<unsigned(r.route)<<','<<r.configured_tick<<','<<r.command_sequence;
+        for(const auto& r:a.markets){out<<"|market-meals:"<<static_cast<std::uint32_t>(r.market_id);for(const auto& f:r.first_meals){out<<','<<bool(f);if(f)out<<','<<static_cast<std::uint32_t>(f->transfer.courier_id)<<','<<f->transfer.sequence<<','<<static_cast<std::uint32_t>(f->source)<<','<<f->tick<<','<<f->amount;}}
+        for(const auto& r:a.dispatches)out<<"|food-route-dispatch:"<<static_cast<std::uint32_t>(r.transfer.courier_id)<<','<<r.transfer.sequence<<','<<static_cast<std::uint32_t>(r.source)<<','<<static_cast<std::uint32_t>(r.target)<<','<<r.dispatch_tick<<','<<r.configured_tick<<','<<r.command_sequence<<','<<r.accepted_tick<<','<<r.returned_tick<<','<<unsigned(r.route)<<','<<static_cast<std::uint32_t>(r.relay_target);
+    }
     if(salt_spices_meals_){
         const auto& s=*salt_spices_meals_;out<<'|'<<salt_spices_meals_contract<<':'<<salt_spices_meals_revision<<','<<s.model_source.format_version<<','<<s.model_source.sha256<<','<<s.model_source.byte_count<<','<<int(s.model_source.difficulty)<<','<<s.source_map_sha256<<','<<s.next_order_id<<','<<s.next_caravan_id;
         const auto tick=[&](const auto& t){out<<','<<bool(t);if(t)out<<','<<*t;};
@@ -5562,7 +5584,7 @@ WorldSnapshot World::snapshot() const {
     s.original_goods=original_goods_;
     s.original_production=original_production_;
     s.agriculture=agriculture_;
-    s.hunting_food=hunting_food_;s.hunting=hunting_;s.processed_food=processed_food_;s.food_processing=food_processing_;s.salt_spices_meals=salt_spices_meals_;s.food_warehouses=food_warehouses_;s.agriculture_reconfiguration=agriculture_reconfiguration_;
+    s.hunting_food=hunting_food_;s.hunting=hunting_;s.processed_food=processed_food_;s.food_processing=food_processing_;s.salt_spices_meals=salt_spices_meals_;s.advanced_food_logistics=advanced_food_logistics_;s.food_warehouses=food_warehouses_;s.agriculture_reconfiguration=agriculture_reconfiguration_;
     s.multi_field_agriculture=multi_field_agriculture_;
     s.physical_food_growers=physical_food_growers_;
     s.seasonal_agriculture=seasonal_agriculture_;
@@ -5616,6 +5638,7 @@ World World::restore_impl(const WorldSnapshot& s,std::vector<std::uint8_t> mask,
         throw std::invalid_argument("Transient grower navigation cannot be restored as historical saved authority");
     performance::increment(performance::Counter::WorldRestores);
     validate_salt_spices_meals_snapshot(s);
+    validate_advanced_food_logistics_snapshot(s);
     validate_agriculture_reconfiguration_snapshot(s);
     validate_irrigation_productivity_snapshot(s);validate_food_processing_snapshot(s);validate_food_warehouses_snapshot(s);
     validate_seasonal_agriculture_snapshot(s);
@@ -5648,7 +5671,7 @@ World World::restore_impl(const WorldSnapshot& s,std::vector<std::uint8_t> mask,
     w.original_goods_=s.original_goods;
     w.original_production_=s.original_production;
     w.agriculture_=s.agriculture;
-    w.hunting_food_=s.hunting_food;w.hunting_=s.hunting;w.processed_food_=s.processed_food;w.food_processing_=s.food_processing;w.salt_spices_meals_=s.salt_spices_meals;w.food_warehouses_=s.food_warehouses;w.agriculture_reconfiguration_=s.agriculture_reconfiguration;
+    w.hunting_food_=s.hunting_food;w.hunting_=s.hunting;w.processed_food_=s.processed_food;w.food_processing_=s.food_processing;w.salt_spices_meals_=s.salt_spices_meals;w.advanced_food_logistics_=s.advanced_food_logistics;w.food_warehouses_=s.food_warehouses;w.agriculture_reconfiguration_=s.agriculture_reconfiguration;
     w.multi_field_agriculture_=s.multi_field_agriculture;
     w.physical_food_growers_=s.physical_food_growers;
     w.seasonal_agriculture_=s.seasonal_agriculture;

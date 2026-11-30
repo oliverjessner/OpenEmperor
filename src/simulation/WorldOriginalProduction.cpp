@@ -987,6 +987,7 @@ void World::tick_original_production() {
     if (irrigation_enabled()) refresh_irrigation();
     validate_agriculture_reconfiguration_state();
     validate_salt_spices_meals_state();
+    validate_advanced_food_logistics_state();
     validate_original_food_state();validate_food_processing_state();validate_food_warehouses_state();validate_original_industry_state();
     validate_irrigation_productivity_state();validate_plantations_state();validate_physical_food_growers_state();validate_seasonal_agriculture_state();
     validate_original_services_state();validate_original_water_state();validate_original_housing_state();validate_original_music_venues_state();validate_original_venue_house_service_state();
