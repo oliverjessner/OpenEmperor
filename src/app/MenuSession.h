@@ -86,6 +86,9 @@ public:
     bool original_market_logistics_setup() const { return original_rule_version_==simulation::kOriginalMarketLogisticsRuleVersion; }
     original::Difficulty original_difficulty() const { return original_difficulty_; }
     bool original_paid_starter() const { return original_paid_starter_; }
+    // The same read-only selection summary drawn before an Agriculture start.
+    // Empty outside the applicable setup; never constructs a candidate World.
+    std::vector<std::string> start_summary_lines() const;
     std::string recovery_history_id() const { return autosave_ ? autosave_->history_id():std::string{}; }
     struct DiagnosticButtonHit {
         int action;

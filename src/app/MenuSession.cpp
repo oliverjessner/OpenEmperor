@@ -31,25 +31,26 @@ struct OriginalChoice {
     SDL_Keycode shortcut;
     const char* label;
     const char* detail;
+    std::uint32_t save_schema=0; // Frozen display identity, not save authority.
 };
 constexpr OriginalChoice original_choices[]={
-    {AdvancedFoodLogisticsNewGame,simulation::kAdvancedFoodLogisticsRuleVersion,SDLK_7,"7 Food logistics (41)","Physical Warehouse relays, direct House Food and Market meals | AUTHORED"},
-    {SaltSpicesMealsNewGame,simulation::kSaltSpicesMealsRuleVersion,SDLK_0,"0 Salt & Spices (40)","Finite Salt, paid Spices imports and physical grade5 meals | AUTHORED"},
-    {CompleteAgricultureReconfigurationNewGame,simulation::kCompleteAgricultureReconfigurationRuleVersion,SDLK_9,"9 Reconfigure owners (39)","Drain and retire settled agriculture owners | AUTHORED"},
-    {QualityAwareFoodDispatchNewGame,simulation::kQualityAwareFoodDispatchRuleVersion,SDLK_8,"8 Quality-aware Food (38)","Physical raw Food deliveries consider occupied House quality needs | AUTHORED"},
-    {IrrigatedHarvestNewGame,simulation::kIrrigatedHarvestRuleVersion,SDLK_J,"J Irrigated harvest (37)","Earned wet growth, physical harvest and safe reconfiguration | AUTHORED"},
-    {AgricultureReconfigurationNewGame,simulation::kAgricultureReconfigurationRuleVersion,SDLK_R,"R Reconfigure (36)","Drain, remove and rebuild paid agriculture | AUTHORED"},
-    {FoodWarehousesNewGame,simulation::kFoodWarehousesRuleVersion,SDLK_V,"V Food warehouses (35)","Paid Food storage and physical redistribution | AUTHORED"},
-    {FoodProcessingNewGame,simulation::kFoodProcessingRuleVersion,SDLK_Q,"Q Food processing (34)","Paid Mill -> Food Shop -> House; graded meals | AUTHORED"},
-    {IrrigationProductivityNewGame,simulation::kIrrigationProductivityRuleVersion,SDLK_X,"X Irrigation yields (33)","Actual wet work earns +25% progress | Physical harvest and return | AUTHORED"},
-    {SeasonalAgricultureNewGame,simulation::kSeasonalAgricultureRuleVersion,SDLK_Z,"Z Seasons (32)","Seasonal field work | Physical Food and Hemp return | AUTHORED"},
-    {PhysicalFoodGrowersNewGame,simulation::kPhysicalFoodGrowersRuleVersion,SDLK_E,"E Physical Growers (31)","Field work | Real crop return | AUTHORED"},
-    {MultiFieldAgricultureNewGame,simulation::kMultiFieldAgricultureRuleVersion,SDLK_C,"C Multi-field Agriculture (30)","Shared Farm labor | 8 fields/Farm | AUTHORED"},
-    {PlayableHuntingNewGame,simulation::kPlayableHuntingRuleVersion,SDLK_Y,"Y Playable Hunting (rule 29)","Seven Foods | Physical hunters and animals | AUTHORED finite ecology"},
-    {PlayableFishingNewGame,simulation::kPlayableFishingRuleVersion,SDLK_F,"F Playable Fishing (rule 28)","Six Foods | Physical fishing boats | AUTHORED finite fishing grounds"},
-    {PlayableAgricultureNewGame,simulation::kPlayableAgricultureRuleVersion,SDLK_P,"P Playable Agriculture (rule 27)","Five crops | AUTHORED80-tick harvests | Physical Food deliveries"},
-    {OriginalIrrigationNewGame,simulation::kOriginalIrrigationRuleVersion,SDLK_G,"G Agriculture Irrigation (26)","Paid pumps and ditch networks; unchanged harvest adapters; yield bonuses PARTIAL"},
-    {OriginalAgricultureNewGame,simulation::kOriginalPlantationsRuleVersion,SDLK_A,"A Agriculture (rule 25)","Paid plantations; AUTHORED Wheat/Millet; Rice/Cabbage/Soy locked"},
+    {AdvancedFoodLogisticsNewGame,simulation::kAdvancedFoodLogisticsRuleVersion,SDLK_7,"7 Food logistics (41)","Physical Warehouse relays, direct House Food and Market meals | AUTHORED",57},
+    {SaltSpicesMealsNewGame,simulation::kSaltSpicesMealsRuleVersion,SDLK_0,"0 Salt & Spices (40)","Finite Salt, paid Spices imports and physical grade5 meals | AUTHORED",56},
+    {CompleteAgricultureReconfigurationNewGame,simulation::kCompleteAgricultureReconfigurationRuleVersion,SDLK_9,"9 Reconfigure owners (39)","Drain and retire settled agriculture owners | AUTHORED",55},
+    {QualityAwareFoodDispatchNewGame,simulation::kQualityAwareFoodDispatchRuleVersion,SDLK_8,"8 Quality-aware Food (38)","Physical raw Food deliveries consider occupied House quality needs | AUTHORED",54},
+    {IrrigatedHarvestNewGame,simulation::kIrrigatedHarvestRuleVersion,SDLK_J,"J Irrigated harvest (37)","Earned wet growth, physical harvest and safe reconfiguration | AUTHORED",53},
+    {AgricultureReconfigurationNewGame,simulation::kAgricultureReconfigurationRuleVersion,SDLK_R,"R Reconfigure (36)","Drain, remove and rebuild paid agriculture | AUTHORED",52},
+    {FoodWarehousesNewGame,simulation::kFoodWarehousesRuleVersion,SDLK_V,"V Food warehouses (35)","Paid Food storage and physical redistribution | AUTHORED",51},
+    {FoodProcessingNewGame,simulation::kFoodProcessingRuleVersion,SDLK_Q,"Q Food processing (34)","Paid Mill -> Food Shop -> House; graded meals | AUTHORED",50},
+    {IrrigationProductivityNewGame,simulation::kIrrigationProductivityRuleVersion,SDLK_X,"X Irrigation yields (33)","Actual wet work earns +25% progress | Physical harvest and return | AUTHORED",49},
+    {SeasonalAgricultureNewGame,simulation::kSeasonalAgricultureRuleVersion,SDLK_Z,"Z Seasons (32)","Seasonal field work | Physical Food and Hemp return | AUTHORED",48},
+    {PhysicalFoodGrowersNewGame,simulation::kPhysicalFoodGrowersRuleVersion,SDLK_E,"E Physical Growers (31)","Field work | Real crop return | AUTHORED",47},
+    {MultiFieldAgricultureNewGame,simulation::kMultiFieldAgricultureRuleVersion,SDLK_C,"C Multi-field Agriculture (30)","Shared Farm labor | 8 fields/Farm | AUTHORED",46},
+    {PlayableHuntingNewGame,simulation::kPlayableHuntingRuleVersion,SDLK_Y,"Y Playable Hunting (rule 29)","Seven Foods | Physical hunters and animals | AUTHORED finite ecology",45},
+    {PlayableFishingNewGame,simulation::kPlayableFishingRuleVersion,SDLK_F,"F Playable Fishing (rule 28)","Six Foods | Physical fishing boats | AUTHORED finite fishing grounds",44},
+    {PlayableAgricultureNewGame,simulation::kPlayableAgricultureRuleVersion,SDLK_P,"P Playable Agriculture (rule 27)","Five crops | AUTHORED80-tick harvests | Physical Food deliveries",43},
+    {OriginalIrrigationNewGame,simulation::kOriginalIrrigationRuleVersion,SDLK_G,"G Agriculture Irrigation (26)","Paid pumps and ditch networks; unchanged harvest adapters; yield bonuses PARTIAL",42},
+    {OriginalAgricultureNewGame,simulation::kOriginalPlantationsRuleVersion,SDLK_A,"A Agriculture (rule 25)","Paid plantations; AUTHORED Wheat/Millet; Rice/Cabbage/Soy locked",41},
     {OriginalVenueHouseServiceNewGame,simulation::kOriginalVenueHouseServiceRuleVersion,SDLK_K,"K Venue House music (23)","Paid School to Theatre to physical House Music visits"},
     {OriginalMusicVenuesNewGame,simulation::kOriginalMusicVenuesRuleVersion,SDLK_B,"B Music venues (rule 22)","Paid Music School to Theatre; no House effect"},
     {OriginalNewGame,simulation::kOriginalProductionRuleVersion,SDLK_O,"O Original economy","Original model economy"},
@@ -267,6 +268,20 @@ bool MenuSession::map_rules_can_start() const {
     const auto request=selected_map_request();
     return state_==State::NewSandbox && request && map_preflight_.can_start() &&
         map_preflight_.result().request==*request;
+}
+std::vector<std::string> MenuSession::start_summary_lines() const {
+    if (state_!=State::NewSandbox || !original_agriculture_setup()) return {};
+    const auto request=selected_map_request();
+    if (!request) return {};
+    const auto choice=std::find_if(std::begin(original_choices),std::end(original_choices),
+        [&](const auto& entry){return entry.rule==request->rule_version;});
+    if (choice==std::end(original_choices) || !choice->save_schema) return {};
+    return {"Rule"+std::to_string(request->rule_version)+" / policy"+
+            std::to_string(request->policy_version)+" / schema"+std::to_string(choice->save_schema),
+        "Map: "+request->map_relative.generic_string(),
+        std::string(difficulty_names[static_cast<std::size_t>(original_difficulty_)])+" | "+
+            (original_paid_starter_ ? "Paid four-house starter: real purchases":
+                "Empty city: no paid buildings/people/stock")};
 }
 void MenuSession::start_new() {
     if (!map_rules_can_start()) {
@@ -1211,7 +1226,14 @@ bool MenuSession::render() {
         if (map_name.size()>columns) map_name=map_name.substr(0,columns-3)+"...";
         auto root_name="Data: "+settings_.data_root.string();
         if (root_name.size()>columns) root_name="Data: ..."+root_name.substr(root_name.size()-(columns-9));
-        if (!label(40,55,std::string(original_detail(*original_rule_version_))+
+        const auto summary=start_summary_lines();
+        if (!summary.empty()) {
+            for (std::size_t row=0;row<summary.size();++row) {
+                auto text=summary[row];
+                if (text.size()>columns) text=text.substr(0,columns-3)+"...";
+                if (!label(40,55+17*static_cast<int>(row),text)) return false;
+            }
+        } else if (!label(40,55,std::string(original_detail(*original_rule_version_))+
                 " (rule "+std::to_string(*original_rule_version_)+")") ||
             !label(40,72,map_name) || !label(40,88,root_name)) return false;
         const auto& check=map_preflight_.result();

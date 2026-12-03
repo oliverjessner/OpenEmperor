@@ -5,6 +5,35 @@ revision, dirty-worktree status, map, profile, rule version and save schema with
 each result. A display version alone does not identify the behavior tested.
 OpenEmperor saves are JSON documents; original Emperor savegames are unsupported.
 
+## Agriculture human-start correction
+
+The first post-playtest correction preserves Rule41/policy3/schema57 and all
+historical start defaults. The normal setup now shows the actual map,
+difficulty, generation and Paid/Empty choice used by the existing World factory.
+The updated [start instructions](../HUMAN_PLAYTEST.md#reproducible-current-build-start)
+use the menu; a fresh direct `--advanced-food-logistics` start remains paid.
+
+The fresh arm64 Release build passes all six selected menu/View/CLI checks in
+17.87 seconds, including actual paid purchases, an explicitly empty Hard city,
+exact F5/F9, historical generation controls and rejected CLI combinations.
+The initial new-test compile failed on a string/path fixture mismatch; its
+corrected build and the complete six-case run pass. No deadline was changed.
+
+Actual native Cocoa/Metal/SDL3.4.14 views separately show Normal/Chengdu Empty
+and Paid starts. Their F5 documents both retain41/3/57 and tick0: Empty has
+zero paid bodies, zero residents, zero construction and12000 Funds; Paid has
+19 bodies, zero residents,1404 construction and10596 Funds. The selected
+executable SHA256 is
+`35fb5c79c40e8f41e040cd7ee4a0241c3d7caba2df60850c110b70212010d7c4`;
+its build identifies base45b38e65a334 plus these reviewed source changes.
+Own app quit normally; full source/build/Original/bundle guards pass. Private
+logs, JUnit, actual saves and run identity are under
+`.local/agri-human-20261203/run-01/`. The69 retained input records have zero
+overwrites. A requested menu click at screenshot(300,420) instead arrives at
+SDL(606.9453125,354.0078125), so native automated mouse remains NOT_VERIFIED.
+Keyboard/native and scripted mouse evidence are separate; human and distribution
+acceptance remain NOT_RUN. The later ten prompts are not covered by this check.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

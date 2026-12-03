@@ -126,13 +126,50 @@ void generation_menu(t::Fixture& source,SDL_Window* window,SDL_Renderer* rendere
     click(menu,window,renderer,"7 Food logistics (41)");wait_map(menu,41);
     check(menu.advanced_food_logistics_setup()&&menu.original_agriculture_setup()&&!menu.salt_spices_meals_setup(),
         "Pointer7 selected an inherited generation");
+    const auto paid_summary=menu.start_summary_lines();
+    check(paid_summary.size()==3&&paid_summary[0]=="Rule41 / policy3 / schema57"&&
+        paid_summary[1]==std::string("Map: ")+t::f::map_relative&&
+        paid_summary[2].find("Normal | Paid four-house starter: real purchases")!=std::string::npos,
+        "Displayed Agriculture start summary lost its actual paid selection");
+    check(menu.render(),"Render actual paid Agriculture selection summary");
     key(menu,SDLK_ESCAPE);key(menu,SDLK_7);wait_map(menu,41);start(menu);
     check(menu.sandbox()->world().rule_version()==41&&menu.sandbox()->world().advanced_food_logistics_state()&&
         menu.sandbox()->world().ticks()==0&&!menu.sandbox()->world().total_population(),"Key7 lost exact41 or invented population/time");
+    check(!menu.sandbox()->world().buildings().empty()&&menu.sandbox()->world().construction_spent_total()>0&&
+        menu.sandbox()->world().treasury()+static_cast<std::int64_t>(menu.sandbox()->world().construction_spent_total())==12000,
+        "Displayed paid starter did not perform actual funded purchases");
+    for(const auto& row:menu.sandbox()->world().processed_food_state()->stocks)
+        check(std::all_of(row.amounts.begin(),row.amounts.end(),[](auto n){return n==0;}),
+            "Paid tick0 starter granted Food before physical production/arrival");
+    for(const auto& row:menu.sandbox()->world().original_goods_state()->stocks)
+        check(std::all_of(row.amounts.begin(),row.amounts.end(),[](auto n){return n==0;}),
+            "Paid tick0 starter granted Goods before physical production/arrival");
     check(std::string(SDL_GetWindowTitle(window)).find("save schema 57")!=std::string::npos,"Rule41 title selected another schema");
     save_restore(menu,41,57);const auto saved=oe::persistence::read_save(menu.settings().last_save);
     key(menu,SDLK_ESCAPE);bounds(menu,true);unchanged_defaults(menu);key(menu,SDLK_L);start(menu);
     check(menu.sandbox()->world().snapshot()==saved.world,"Listed57 save changed routing or paid state");
+    key(menu,SDLK_ESCAPE);key(menu,SDLK_7);wait_map(menu,41);
+    click(menu,window,renderer,"P Paid four-house starter");key(menu,SDLK_D);
+    const auto empty_summary=menu.start_summary_lines();
+    check(!menu.original_paid_starter()&&menu.original_difficulty()==oe::original::Difficulty::Hard&&
+        empty_summary.size()==3&&empty_summary[0]==paid_summary[0]&&empty_summary[1]==paid_summary[1]&&
+        empty_summary[2]=="Hard | Empty city: no paid buildings/people/stock",
+        "Displayed Empty city or difficulty did not follow actual menu selection");
+    for(unsigned n=0;n<3;++n)check(menu.render(),"Render selected Empty city summary without construction");
+    check(menu.sandbox()->world().snapshot()==saved.world,
+        "Read-only setup summary or selection mutated the retained city");
+    start(menu);const auto& empty_world=menu.sandbox()->world();
+    check(empty_world.rule_version()==41&&empty_world.ticks()==0&&empty_world.buildings().empty()&&
+        empty_world.couriers().empty()&&empty_world.total_population()==0&&
+        empty_world.treasury()==12000&&empty_world.construction_spent_total()==0&&
+        empty_world.processed_food_state()->stocks.empty()&&empty_world.processed_food_state()->trips.empty()&&
+        empty_world.original_goods_state()->stocks.empty()&&
+        empty_world.original_goods_state()->cargo.empty(),
+        "Displayed Empty city gained paid construction, residents, inventory or deliveries");
+    save_restore(menu,41,57);const auto empty_saved=oe::persistence::read_save(menu.settings().last_save);
+    check(empty_saved.map_relative==t::f::map_relative&&empty_saved.map_permissions_policy_version==3&&
+        empty_saved.world.original_economy->model_source->difficulty==oe::original::Difficulty::Hard,
+        "Actual Empty city save differs from displayed map/policy/difficulty");
     key(menu,SDLK_ESCAPE);key(menu,SDLK_0);wait_map(menu,40);start(menu);
     check(menu.sandbox()->world().rule_version()==40&&!menu.sandbox()->world().advanced_food_logistics_state(),"Historical0 gained Rule41 routing");
     save_restore(menu,40,56);key(menu,SDLK_ESCAPE);click(menu,window,renderer,"Play Original economy");wait_map(menu,18);
