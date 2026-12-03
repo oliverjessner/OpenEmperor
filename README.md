@@ -143,7 +143,27 @@ The [technical checks](docs/testing.md#advanced-food-logistics-agri-mac17)
 separate paid logistics evidence, real Funds/staffing limitations and outstanding
 human acceptance; the complete Agriculture status matrix is in the contract.
 
+For a reproducible **empty Agriculture city**, use the normal menu rather than
+the direct sandbox command. Build the current checkout as above, then launch
+that file with your own data and a new private session path:
 
+```sh
+mkdir -p .local/agri-human-start
+mkdir .local/agri-human-start/run-01 &&
+./build/openemperor --data "$PWD/.local/gog-extracted/app" \
+  --app-root "$PWD/.local/agri-human-start/run-01"
+```
+
+If the session already exists, choose a new suffix. Select **7 Food logistics
+(41)**, **Normal**, **Cities/Chengdu.map** and press **P** until **Empty city**
+is shown. Check the pre-start map, Rule41/policy3/schema57 and start type, then
+press **Enter**. Empty starts at tick0 with no paid city buildings, inhabitants
+or goods; map scenery/wildlife is separate. **Paid four-house starter** instead
+makes real purchases. The existing direct `--sandbox ...
+--advanced-food-logistics` fresh start selects that paid starter; it is not an
+empty-city shortcut. `--app-root` is menu-only, and no `--empty` flag exists.
+See the [current human-start steps](HUMAN_PLAYTEST.md#reproducible-current-build-start)
+for binary/run identification and separate native/save observations.
 
 The [human playtest checklist](HUMAN_PLAYTEST.md) and
 [technical checks](docs/testing.md#final-agriculture-integration-agri-mac14)

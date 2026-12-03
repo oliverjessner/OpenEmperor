@@ -6,12 +6,58 @@ captures have separate results in the [technical acceptance](docs/testing.md).
 
 ## Advanced Food logistics — Rule41 / policy3 / schema57
 
-Choose regular **7 Food logistics (41)** or the explicit
-`--advanced-food-logistics` mode and verify **Rule41 / policy3 / schema57**,
+Choose regular **7 Food logistics (41)** and verify **Rule41 / policy3 / schema57**,
 marker `authored-advanced-food-logistics-v1`, revision1. This inherits Rule40,
 including paid Salt/Spices and grade5 recipes. Older saves retain their exact
 generation. The Rule38 and Rule39 instructions below are historical checks for
 those separate modes.
+
+### Reproducible current-build start
+
+The recorded videos' analysis commit is
+`45b38e65a334967a9364c4665dd74731fd1c20e4`; that does not identify their executable.
+For the next run, build and launch the current checkout explicitly. From the
+repository root, use your own read-only data directory and a fresh session:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+cmake --build build --parallel
+mkdir -p .local/agri-human-start
+git rev-parse HEAD
+git status --porcelain --untracked-files=no
+./build/openemperor --version
+shasum -a 256 ./build/openemperor
+mkdir .local/agri-human-start/run-01 &&
+./build/openemperor --data "$PWD/.local/gog-extracted/app" \
+  --app-root "$PWD/.local/agri-human-start/run-01"
+```
+
+Choose another suffix if `run-01` exists; preserve earlier evidence. Keep the
+Git/dirty/version/hash output and Release configuration with this run's notes.
+The executable's embedded build revision may precede the latest commit; record
+both rather than treating a display version or analysis commit as its identity.
+Keep the build's adjacent `resources/Compatibility` metadata, which contains no
+Original assets. A missing data directory must be corrected before starting.
+
+Select **7 Food logistics (41)**, **Normal** and **Cities/Chengdu.map**. Press
+**P** until the displayed selection is **Empty city**, then confirm the visible
+map, Rule41/policy3/schema57, difficulty and start type before **Enter**.
+Empty must start paused at tick0 with no paid city buildings, inhabitants or
+goods and12000 Funds. Original scenery/wildlife is not paid city construction.
+Record the native start view and the actual F5 save separately; check its
+generation, map, tick, construction, inhabitants and inventories. These checks
+are **NOT_RUN** until performed for this build.
+
+To test the other start type, create a separate fresh session, select **Paid
+four-house starter** and verify real purchases/budget debits. On the supplied
+Chengdu layout the historical starter spends1404 and retains10596 at tick0;
+its buildings do not make an empty city. There are no free residents or goods.
+The unchanged fresh direct `--sandbox Cities/Chengdu.map
+--advanced-food-logistics` path selects the paid starter, not Empty city.
+There is no `--empty` flag; `--app-root` works only with the normal menu and
+must not be combined with a direct sandbox/load mode.
+
+### Retained Rule41 technical evidence
 
 The full cold candidate matrix passes **529/529** in each of Debug, Release and
 ASan/UBSan with zero skips, alongside **46/46** focused checks. Independent
@@ -33,9 +79,7 @@ before a human run. This binary records base6e91f704 plus the frozen source;
 publication does not claim a later rebuild. Do not substitute an older mode.
 The paid mixed city ends with−6270 Funds and proves no economic stability.
 
-Use your own read-only Original files and a fresh private session. Select
-**7**, **Normal**, **Cities/Chengdu.map**, choose **Empty city** with **P**, then
-**Enter**. For a loaded check, copy an explicitly retained, earned Rule41
+For a loaded check, copy an explicitly retained, earned Rule41
 checkpoint into a new writable directory and use `--load-sandbox` on that copy.
 F5 writes to the copy. Preserve the source checkpoint, its independent replay
 and Recovery evidence. Never manufacture funds, stock, inhabitants or arrivals
