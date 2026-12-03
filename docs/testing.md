@@ -72,6 +72,54 @@ current accessibility tree exposes no window zoom action; a failed action is
 not resize evidence. Scripted window coverage is separate. Human and
 distribution acceptance remain NOT_RUN; follow-up03–11 are not covered here.
 
+## Agriculture production inspection
+
+Rule41's normal production view now leads with operation, actual assigned /
+required staff, city workforce, source stock, activity and the next step. It
+keeps simultaneous blockers, real field links and all twelve typed Food
+stock/incoming/return columns. F1 retains technical provenance; Ctrl-O / Ctrl-N
+select existing Food / Hemp Farms. The existing reconfiguration visual cache
+now also admits41 through its shared lineage predicate; Rules35 and older
+still return an empty cache. No World rule, saved state or production changes.
+
+The final focused arm64 Release run in `checks-p03-03` passes9/9 registered
+checks in6.09 seconds: visual state, current View, Help/layout, seasonal and
+calendar presentation, physical Growers, visual presentation, input coordinates
+and Sandbox input. Actual paid cases earn missing-field/zero-staff states,
+fully staffed seasonal rest, Rice work, five harvest-work ticks, loaded return,
+source receipt, positive Hemp stock, Hemp4/Pottery/empty courier names and mixed
+Food. Field/F1/scroll navigation preserves full snapshots, routes and selected
+clock/speed; loaded F5/F9 is exact. Historical lineage controls remain included.
+Receipt SHA256:
+`75c4a6ac5bfd1be788c929be6228a0a3f2d1b17979c9ac90bb54e4ce6c76f40e`.
+
+The first new state test incorrectly left one real Farm road entrance intact;
+its failure is preserved. The corrected test removes and repurchases every
+actual entrance through ordinary paid commands, with the strict assertions
+unchanged. A subsequent9/9 pass preceded native review, which found technical
+Hemp copy in the normal next-step text and a late material-stock summary. Both
+were corrected and covered by the final complete run above.
+
+Matching native Cocoa/Metal/SDL3.4.14 views at1100×700 display Hemp35 stock1
+before activity, actual FoodFarm28 work70/80 and FoodFarm30's loaded cargo1
+separate from its existing source stock. Normal owner selection and F1 details
+are visible; the borrowed earned41 checkpoint remains an old gameplay proof,
+while this is a fresh inspection of the changed executable. Its SHA256 is
+`f2ae7a7f1a9a65ade734fc5711726400ebf6f2964bd1eed4c628616c4fed8276`.
+Final F5 is byte-equal to the source checkpoint, SHA
+`c25263c57131b3eb92bad8b3fbee2d7d3ce992bfd24bd759843362ed0c37dc4c`,
+at tick25485 / command sequence210. All43 retained native input records have
+zero overwrites. Own app is closed and source/build/Original/save/bundle guards
+pass. Native receipt SHA:
+`a6b0c8f664b8c97a092b80216c603e8635cc3ab9c872c7ac21f9220e9bf7e092`.
+
+Evidence remains private under `.local/agri-human-20261203/run-01/`. Native
+mouse/field links/Inspector scrolling remain NOT_VERIFIED: requesting an
+Inspector scroll at(955,275) delivers stale SDL(606.9453125,354.0078125) and
+zooms the map. No coordinate workaround is introduced; scripted event tests
+remain separate. Native resize, human and distribution acceptance are NOT_RUN.
+Follow-up04–11 are not covered by this focused result.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

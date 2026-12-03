@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace openemperor::agriculture_visual {
 
@@ -28,6 +29,7 @@ struct State {
     std::uint8_t harvest_progress=0,harvest_target=0;
     bool wet=false,working=false,blocked=false;
     bool operating=false,burning=false,staffed=false,draining=false;
+    bool road_connected=false;
     int workers=0,required_workers=0;
     int input=0,output=0,incoming=0,return_reserved=0;
     // Actual associated physical worker only. Cargo remains on that worker;
@@ -37,6 +39,9 @@ struct State {
     int cargo=0;
     bool returning=false;
     std::string reason;
+    // Independent active facts, in the same display order as the first reason.
+    // They never imply a new World dispatch priority or block physical returns.
+    std::vector<std::string> blockers;
     bool operator==(const State&) const=default;
 };
 
@@ -53,7 +58,7 @@ using Staffing=std::span<const std::pair<simulation::BuildingId,int>>;
 // Call only at World publication/tick/command/load boundaries. Production may
 // reuse its existing workers_assigned cache for this exact World epoch. Missing
 // entries delegate once per unique source to the existing public World query.
-// Explicit Rules36/37/38 only; other generations return an empty cache. Retired
+// Existing reconfiguration lineage only; Rules35 and older return an empty cache. Retired
 // bodies are absent. Drawing/hovering uses find() and these copied observations.
 Cache prepare(const simulation::World&,Staffing staffing={});
 const char* phase_name(Phase) noexcept;
