@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 namespace ui=openemperor::sandbox_ui;
@@ -175,6 +177,184 @@ void advanced_food_help_is_bounded_and_historical_text_stays_exact() {
     check(older.find("Shift-L")==std::string::npos&&older.find("Ctrl-K")==std::string::npos,
         "Historical40 Help gained41 routing controls");
 }
+bool same_rect(ui::Rect a,ui::Rect b) {
+    return a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h;
+}
+const ui::Button& button(const ui::Layout& layout,ui::Action action) {
+    const auto at=std::find_if(layout.buttons.begin(),layout.buttons.end(),
+        [=](const auto& value){return value.action==action;});
+    check(at!=layout.buttons.end(),"Grouped toolbar lost a required visible action");
+    return *at;
+}
+ui::Layout grouped_layout(int width,int height,int density,bool panel,ui::ToolGroup group,
+        std::size_t page=0,bool advanced=true) {
+    return ui::make_layout(width*density,height*density,width,height,panel,
+        true,true,true,true,true,true,true,true,true,false,true,false,
+        true,true,true,true,true,true,advanced,group,page);
+}
+constexpr std::array groups{ui::ToolGroup::City,ui::ToolGroup::Agriculture,
+    ui::ToolGroup::FoodLogistics,ui::ToolGroup::Materials};
+constexpr std::array permanent{ui::Action::Select,ui::Action::Pause,ui::Action::Step,
+    ui::Action::Speed1,ui::Action::Speed2,ui::Action::Speed4,ui::Action::Save,ui::Action::Load};
+constexpr std::array navigation{ui::Action::ToolGroupCity,ui::Action::ToolGroupAgriculture,
+    ui::Action::ToolGroupFood,ui::Action::ToolGroupMaterials,
+    ui::Action::ToolPagePrevious,ui::Action::ToolPageNext};
+constexpr std::array top_controls{ui::Action::TogglePanel,ui::Action::ToggleHelp,ui::Action::ToggleIncome};
+template<class Values>bool has(const Values& values,ui::Action action) {
+    return std::find(values.begin(),values.end(),action)!=values.end();
+}
+void grouped_catalog_keeps_the_complete_paid_tool_contract() {
+    // Independent inventory of the existing Rule41 construction/inspection
+    // commands and recipe/route controls. Select stays permanent; the old
+    // Industry-page switch is replaced by the Materials group.
+    const std::set expected{ui::Action::Road,ui::Action::Clay,ui::Action::Pottery,
+        ui::Action::Warehouse,ui::Action::RemoveRoad,ui::Action::Household,ui::Action::ServicePost,
+        ui::Action::Market,ui::Action::Reset,ui::Action::FireWatch,ui::Action::Desirability,
+        ui::Action::Well,ui::Action::HealthPost,ui::Action::Bridge,ui::Action::Ramp,
+        ui::Action::OriginalHempFarm,ui::Action::OriginalHempField,ui::Action::OriginalFoodFarm,
+        ui::Action::OriginalWheatField,ui::Action::OriginalMilletField,
+        ui::Action::OriginalAncestorShrine,ui::Action::OriginalWaterWell,
+        ui::Action::OriginalDaoistShrine,ui::Action::OriginalBuddhistShrine,
+        ui::Action::OriginalConfucianAcademy,ui::Action::OriginalMusicSchool,
+        ui::Action::OriginalAcrobatSchool,ui::Action::OriginalDramaSchool,
+        ui::Action::OriginalLoggingShed,ui::Action::OriginalBronzeSmelter,
+        ui::Action::OriginalBronzewareMaker,ui::Action::OriginalLacquerwareMaker,
+        ui::Action::OriginalPaperMaker,ui::Action::OriginalWeaver,
+        ui::Action::OriginalTeaCuringShed,ui::Action::OriginalLacquerRefinery,
+        ui::Action::OriginalSilkwormShed,ui::Action::OriginalTeaBush,
+        ui::Action::OriginalLacquerTree,ui::Action::OriginalMulberryTree,
+        ui::Action::OriginalElitePlot,ui::Action::OriginalRiceField,
+        ui::Action::OriginalCabbageField,ui::Action::OriginalSoybeanField,
+        ui::Action::IrrigationDitch,ui::Action::IrrigationPump,ui::Action::RemoveIrrigationDitch,
+        ui::Action::RotateIrrigationPump,ui::Action::IrrigationOverlay,
+        ui::Action::OriginalFishingQuay,ui::Action::RotateFishingQuay,
+        ui::Action::OriginalHuntersTent,ui::Action::OriginalMill,ui::Action::OriginalFoodShop,
+        ui::Action::CycleMillRecipe,ui::Action::OriginalSaltMine,
+        ui::Action::ConfigureSupplementImport,ui::Action::ImportSpices,
+        ui::Action::CycleFoodRoute,ui::Action::PreviousFoodRoute};
+    std::set<ui::Action> catalog;
+    std::set<std::string> names;
+    for(const auto group:groups) {
+        const auto actions=ui::tool_group_actions(group);
+        const auto* name=ui::tool_group_name(group);
+        check(name&&*name&&names.insert(name).second,"Tool groups need distinct visible names");
+        check(!actions.empty(),"A regular tool group is empty");
+        for(const auto action:actions) {
+            check(!has(permanent,action)&&!has(navigation,action)&&!has(top_controls,action),
+                "Group catalog duplicated a permanent or navigation control");
+            check(catalog.insert(action).second,"A paid tool occurs in more than one group or slot");
+        }
+    }
+    check(catalog==expected,"Grouped Rule41 toolbar omitted or invented an existing paid tool/control");
+}
+void grouped_pages_keep_geometry_hits_and_permanent_controls_stable() {
+    check(ui::tool_page_size==10,"Tool page widened beyond its bounded two-by-five aperture");
+    for(const auto size:std::array<std::array<int,2>,4>{{{900,600},{1100,700},{1680,960},{1920,1080}}})
+        for(const int density:{1,2})for(const bool panel:{false,true}) {
+            const auto baseline=grouped_layout(size[0],size[1],density,panel,ui::ToolGroup::City);
+            const ui::Rect output{0,0,size[0]*density,size[1]*density};
+            check(baseline.scale==density&&baseline.panel_open==panel,
+                "Grouped toolbar changed the supported display-density/panel contract");
+            check(contains(output,baseline.map)&&contains(output,baseline.top)&&
+                contains(output,baseline.toolbar)&&contains(output,baseline.status),
+                "Grouped layout contains an unavailable main viewport");
+            const auto full_page=ui::tool_group_actions(ui::ToolGroup::City);
+            check(full_page.size()>=ui::tool_page_size,"Full tool aperture control is unavailable");
+            std::array<ui::Rect,ui::tool_page_size> tool_slots{};
+            for(std::size_t i=0;i<tool_slots.size();++i)tool_slots[i]=button(baseline,full_page[i]).rect;
+            std::set<ui::Action> reachable;
+            for(const auto group:groups) {
+                const auto catalog=ui::tool_group_actions(group);
+                const auto pages=(catalog.size()+ui::tool_page_size-1)/ui::tool_page_size;
+                for(std::size_t page=0;page<pages;++page) {
+                    const auto layout=grouped_layout(size[0],size[1],density,panel,group,page);
+                    check(layout.tool_group==group&&layout.tool_page==page&&layout.tool_pages==pages,
+                        "Tool pagination lost the selected group/page or reachable page count");
+                    check(same_rect(layout.map,baseline.map)&&same_rect(layout.panel,baseline.panel)&&
+                        same_rect(layout.top,baseline.top)&&same_rect(layout.toolbar,baseline.toolbar)&&
+                        same_rect(layout.status,baseline.status)&&same_rect(layout.tool_context,baseline.tool_context),
+                        "Changing tool group/page moved the map, inspector or fixed toolbar");
+                    check(contains(layout.toolbar,layout.tool_context)&&layout.tool_context.h>=48*density,
+                        "Active-tool context cannot contain three complete bounded text lines");
+                    for(const auto action:permanent)
+                        check(same_rect(button(layout,action).rect,button(baseline,action).rect),
+                            "Tool paging moved or hid a permanent game control");
+                    for(const auto action:navigation)
+                        check(same_rect(button(layout,action).rect,button(baseline,action).rect),
+                            "Tool paging moved or hid group/page navigation");
+                    for(const auto action:top_controls)
+                        check(same_rect(button(layout,action).rect,button(baseline,action).rect),
+                            "Tool paging moved Help or another fixed top control");
+                    check(button(layout,ui::Action::ToolPagePrevious).enabled==(page>0)&&
+                        button(layout,ui::Action::ToolPageNext).enabled==(page+1<pages),
+                        "Page navigation enablement permits an unreachable page");
+                    std::vector<ui::Action> visible;
+                    std::set<ui::Action> unique;
+                    for(std::size_t i=0;i<layout.buttons.size();++i) {
+                        const auto& b=layout.buttons[i];
+                        check(unique.insert(b.action).second,"Toolbar submits a duplicate action/hit target");
+                        check(contains(has(top_controls,b.action)?layout.top:layout.toolbar,b.rect),
+                            "Tool control has no complete positive rectangle in its visible surface");
+                        check(!overlaps(b.rect,layout.tool_context),"Active-tool explanation overlaps a control");
+                        const auto x=b.rect.x+b.rect.w*.5,y=b.rect.y+b.rect.h*.5;
+                        check(layout.ui_at(x,y)&&layout.button_at(x,y)==b.action,
+                            "Drawn control and actual hit testing disagree");
+                        check(!layout.button_at(b.rect.x+b.rect.w,y)&&
+                            !layout.button_at(x,b.rect.y+b.rect.h),
+                            "Control hit extends beyond its visible half-open bounds");
+                        for(std::size_t j=i+1;j<layout.buttons.size();++j)
+                            check(!overlaps(b.rect,layout.buttons[j].rect),"Grouped toolbar hit rectangles overlap");
+                        if(!has(permanent,b.action)&&!has(navigation,b.action)&&!has(top_controls,b.action)) {
+                            visible.push_back(b.action);
+                            check(reachable.insert(b.action).second,"One paid tool is reachable on multiple group/pages");
+                        }
+                    }
+                    const auto first=page*ui::tool_page_size;
+                    const auto count=std::min(ui::tool_page_size,catalog.size()-first);
+                    check(visible.size()==count&&std::equal(visible.begin(),visible.end(),catalog.begin()+first),
+                        "Displayed tool page skipped, repeated or reordered its selected catalog slice");
+                    for(std::size_t i=count;i<tool_slots.size();++i) {
+                        const auto blank=tool_slots[i];
+                        check(!layout.button_at(blank.x+blank.w*.5,blank.y+blank.h*.5),
+                            "An empty page slot retained an invisible hit target");
+                    }
+                    check(!layout.button_at(layout.tool_context.x+layout.tool_context.w*.5,
+                        layout.tool_context.y+layout.tool_context.h*.5),
+                        "Active-tool context text acts as an invisible button");
+                    const auto nan=std::numeric_limits<double>::quiet_NaN();
+                    check(!layout.button_at(nan,layout.toolbar.y)&&!layout.button_at(-1,-1)&&
+                        !layout.button_at(output.w,output.h),"Invalid/outside input reached a toolbar action");
+                }
+                const auto last=grouped_layout(size[0],size[1],density,panel,group,pages-1);
+                const auto clamped=grouped_layout(size[0],size[1],density,panel,group,
+                    std::numeric_limits<std::size_t>::max());
+                check(clamped.tool_page==last.tool_page&&clamped.buttons.size()==last.buttons.size(),
+                    "Out-of-range tool page was not bounded to its last reachable page");
+                for(std::size_t i=0;i<last.buttons.size();++i)
+                    check(clamped.buttons[i].action==last.buttons[i].action&&
+                        same_rect(clamped.buttons[i].rect,last.buttons[i].rect)&&
+                        clamped.buttons[i].enabled==last.buttons[i].enabled,
+                        "Clamped tool page retained foreign controls or hit rectangles");
+            }
+            std::set<ui::Action> catalog_union;
+            for(const auto group:groups)for(const auto action:ui::tool_group_actions(group))catalog_union.insert(action);
+            check(reachable==catalog_union,"A paid tool cannot be reached through visible group/page controls");
+        }
+}
+void grouped_selection_does_not_change_historical_layouts() {
+    const auto old=grouped_layout(1100,700,1,true,ui::ToolGroup::City,0,false);
+    const auto ignored=grouped_layout(1100,700,1,true,ui::ToolGroup::Materials,
+        std::numeric_limits<std::size_t>::max(),false);
+    check(same_rect(old.map,ignored.map)&&same_rect(old.panel,ignored.panel)&&
+        same_rect(old.toolbar,ignored.toolbar)&&old.buttons.size()==ignored.buttons.size()&&
+        old.tool_context.w==0&&ignored.tool_context.w==0,
+        "Historical layout gained grouped-tool geometry or lost its old aperture");
+    for(std::size_t i=0;i<old.buttons.size();++i)
+        check(old.buttons[i].action==ignored.buttons[i].action&&
+            same_rect(old.buttons[i].rect,ignored.buttons[i].rect)&&
+            old.buttons[i].enabled==ignored.buttons[i].enabled,
+            "Historical layout changed through a newer group/page selection");
+}
 void unavailable_layouts() {
     for (const auto map:std::array<ui::Rect,8>{{{}, {0,0,900,0}, {0,0,0,600}, {0,0,-1,600},
         {0,0,200,600}, {0,0,900,100},
@@ -193,7 +373,7 @@ void unavailable_layouts() {
 
 int main() {
     try {
-        layouts_and_paging();hits_are_visible_and_bounded();content_survives_wrapping();complete_owner_help_keeps_historical_controls_exact();supplements_help_is_bounded_and_generation_specific();advanced_food_help_is_bounded_and_historical_text_stays_exact();unavailable_layouts();
+        layouts_and_paging();hits_are_visible_and_bounded();content_survives_wrapping();complete_owner_help_keeps_historical_controls_exact();supplements_help_is_bounded_and_generation_specific();advanced_food_help_is_bounded_and_historical_text_stays_exact();grouped_catalog_keeps_the_complete_paid_tool_contract();grouped_pages_keep_geometry_hits_and_permanent_controls_stable();grouped_selection_does_not_change_historical_layouts();unavailable_layouts();
         std::cout<<"Agriculture Help: all controls/content reachable; complete contained rows/buttons at900x600 through1920x1080,1x/2x density; navigation reuses prepared pages PASS\n";
         return 0;
     } catch (const std::exception& error) {

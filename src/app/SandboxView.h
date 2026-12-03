@@ -275,6 +275,9 @@ public:
     void set_tool(int tool);
     int tool() const { return tool_; }
     bool industry_page() const { return industry_page_; }
+    sandbox_ui::ToolGroup tool_group() const { return tool_group_; }
+    std::vector<std::string> tool_context_lines() const;
+    std::string action_disabled_reason(sandbox_ui::Action) const;
     bool industry_inspector_selected() const;
     const std::string& last_message() const { return last_message_; }
     std::optional<simulation::Cell> demo_origin() const { return demo_origin_; }
@@ -535,6 +538,7 @@ public:
     bool take_menu_request() { const bool value=menu_requested_; menu_requested_=false; return value; }
     const std::filesystem::path& save_path() const { return save_path_; }
     bool paused() const { return clock_.paused(); }
+    int simulation_speed() const { return clock_.speed(); }
     bool help_open() const { return help_open_; }
     const sandbox_ui::AgricultureHelp& agriculture_help() const { return agriculture_help_; }
     std::uint64_t agriculture_help_prepare_count() const { return agriculture_help_prepare_count_; }
@@ -710,6 +714,9 @@ private:
     bool draw_text(double x,double y,const std::string& text,int max_width);
     bool action_enabled(sandbox_ui::Action action) const;
     void perform_action(sandbox_ui::Action action);
+    void reveal_tool_action(sandbox_ui::Action action);
+    void prepare_tool_context(bool force=false);
+    std::string tool_action_detail(sandbox_ui::Action action) const;
     void select_supplement_building(simulation::Object kind);
     void cycle_food_route(bool backwards=false);
     void append_prepared_food_logistics(simulation::BuildingId,std::vector<std::string>&) const;
@@ -931,6 +938,16 @@ private:
     bool demo_=false;
     int tool_=4;
     bool industry_page_=false; // View-local page choice, never World/save authority.
+    sandbox_ui::ToolGroup tool_group_=sandbox_ui::ToolGroup::City;
+    std::size_t tool_page_=0;
+    std::optional<sandbox_ui::Action> described_tool_action_;
+    std::string tool_preview_reason_;
+    int tool_context_scroll_=0;
+    std::optional<simulation::Cell> tool_preview_cell_,prepared_tool_cell_;
+    std::optional<simulation::BuildingId> prepared_tool_parent_;
+    std::uint64_t tool_context_tick_=UINT64_MAX,tool_context_sequence_=UINT64_MAX;
+    int prepared_tool_=-1;
+    std::uint8_t prepared_tool_orientation_=UINT8_MAX;
     simulation::RulesProfile rules_;
     std::uint32_t requested_rule_version_=0;
     bool original_influence_fixture() const {

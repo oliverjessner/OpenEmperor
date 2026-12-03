@@ -836,6 +836,48 @@ const char* profile_title(simulation::RulesProfile rules) {
     return "Sandbox";
 }
 
+std::optional<int> grouped_tool_id(sandbox_ui::Action action) {
+    using A=sandbox_ui::Action;
+    if(const auto* industry=industry_action(action))return 29+static_cast<int>(industry-industry_tools.data());
+    static constexpr std::pair<A,int> tools[]={{A::Market,0},{A::Road,1},{A::Clay,2},{A::Pottery,3},
+        {A::Warehouse,4},{A::Select,5},{A::RemoveRoad,6},{A::Household,7},{A::Farm,8},{A::ServicePost,9},
+        {A::FireWatch,11},{A::Well,12},{A::HealthPost,13},{A::Bridge,14},{A::Ramp,15},
+        {A::OriginalHempFarm,16},{A::OriginalHempField,17},{A::OriginalFoodFarm,18},
+        {A::OriginalWheatField,19},{A::OriginalMilletField,20},{A::OriginalAncestorShrine,21},
+        {A::OriginalWaterWell,22},{A::OriginalDaoistShrine,23},{A::OriginalBuddhistShrine,24},
+        {A::OriginalConfucianAcademy,25},{A::OriginalMusicSchool,26},{A::OriginalAcrobatSchool,27},
+        {A::OriginalDramaSchool,28},{A::OriginalElitePlot,41},{A::OriginalTheatre,42},
+        {A::OriginalRiceField,43},{A::OriginalCabbageField,44},{A::OriginalSoybeanField,45},
+        {A::IrrigationDitch,46},{A::IrrigationPump,47},{A::RemoveIrrigationDitch,48},
+        {A::OriginalFishingQuay,49},{A::OriginalHuntersTent,50},{A::OriginalMill,51},
+        {A::OriginalFoodShop,52},{A::OriginalSaltMine,53}};
+    for(const auto& [candidate,tool]:tools)if(candidate==action)return tool;
+    return std::nullopt;
+}
+const char* grouped_action_name(sandbox_ui::Action action) {
+    using A=sandbox_ui::Action;
+    if(const auto* industry=industry_action(action))return industry->name;
+    switch(action) {
+    case A::Select:return "Select";case A::Road:return "Road";
+    case A::OriginalMill:return "Mill";case A::OriginalFoodShop:return "Food Shop";
+    case A::OriginalSaltMine:return "Salt Mine";case A::OriginalElitePlot:return "Elite plot";
+    case A::Well:return "Influence Well";
+    case A::HealthPost:return "Herbalist";case A::ServicePost:return "Acupuncture";
+    case A::OriginalSoybeanField:return "Soy / Bean Curd";case A::OriginalConfucianAcademy:return "Academy";
+    case A::IrrigationPump:return "Pump";case A::IrrigationDitch:return "Ditch";
+    case A::RemoveRoad:return "Remove Road";case A::RemoveIrrigationDitch:return "Remove Ditch";
+    case A::RotateIrrigationPump:return "Rotate Pump";case A::RotateFishingQuay:return "Rotate Quay";
+    case A::IrrigationOverlay:return "Irrigation view";case A::Desirability:return "Desirability";
+    case A::CycleMillRecipe:return "Recipe grade";case A::ConfigureSupplementImport:return "Bind gateway";
+    case A::ImportSpices:return "Order Spices";case A::CycleFoodRoute:return "Next Food route";
+    case A::PreviousFoodRoute:return "Prior Food route";case A::Bridge:return "Bridge";case A::Ramp:return "Ramp";
+    case A::Reset:return "Reset camera";
+    default:break;
+    }
+    if(const auto tool=grouped_tool_id(action))if(const auto kind=simulation::placed_object(command_type(simulation::RulesProfile::CityV16,*tool)))return object_name(*kind);
+    return "Action";
+}
+
 std::string joined_buildings(const std::vector<simulation::Object>& kinds) {
     std::string result;
     for (std::size_t i=0;i<kinds.size();++i) {
@@ -2896,6 +2938,7 @@ void SandboxView::prepare_original_field_order(bool force) {
     prepare_hunting_visuals(force);
     prepare_agriculture_inspection(force);
     prepare_agriculture_visuals(force);
+    prepare_tool_context(force);
     if (!force && world_ && original_field_order_revision_==world_->road_revision()) return;
     original_field_order_count_=0;
     original_rice_visual_count_=0;
@@ -3620,7 +3663,7 @@ void SandboxView::update_layout(bool preserve_center) {
         simulation::market_profile(rules_),simulation::service_profile(rules_),
         world_ ? world_->bridges_supported():simulation::bridges_rule_enabled(rules_,requested_rule_version_),
         world_ ? world_->ramps_supported():simulation::ramps_rule_enabled(rules_,requested_rule_version_),
-        original_production_fixture(),industry_page_,original_fire_protection(),original_music_venues(),original_agriculture(),original_irrigation(),playable_fishing(),playable_hunting(),food_processing(),salt_spices_meals(),advanced_food_logistics());
+        original_production_fixture(),industry_page_,original_fire_protection(),original_music_venues(),original_agriculture(),original_irrigation(),playable_fishing(),playable_hunting(),food_processing(),salt_spices_meals(),advanced_food_logistics(),tool_group_,tool_page_);
     if (preserve_center && next.map.x==layout_.map.x && next.map.y==layout_.map.y &&
         next.map.w==layout_.map.w && next.map.h==layout_.map.h) {layout_=next;return;}
     // Panel toggles and resize change the clipped viewport before another
@@ -4022,7 +4065,7 @@ simulation::Command SandboxView::placement_command(simulation::Cell cell) const 
 void SandboxView::set_tool(int tool) {
     cancel_gesture();
     if (const auto* industry=industry_tool(tool)) {
-        if (action_enabled(industry->action)) perform_action(industry->action);
+        if (advanced_food_logistics() || action_enabled(industry->action)) perform_action(industry->action);
         return;
     }
     sandbox_ui::Action action;
@@ -4073,10 +4116,16 @@ void SandboxView::set_tool(int tool) {
 
     default: return;
     }
-    if (action_enabled(action)) perform_action(action);
+    if (advanced_food_logistics() || action_enabled(action)) perform_action(action);
 }
 bool SandboxView::action_enabled(sandbox_ui::Action action) const {
     using IA=sandbox_ui::Action;
+    if(action==IA::ToolGroupCity||action==IA::ToolGroupAgriculture||action==IA::ToolGroupFood||action==IA::ToolGroupMaterials)
+        return advanced_food_logistics();
+    if(action==IA::ToolPagePrevious)return advanced_food_logistics()&&tool_page_>0;
+    if(action==IA::ToolPageNext)return advanced_food_logistics()&&
+        (tool_page_+1)*sandbox_ui::tool_page_size<sandbox_ui::tool_group_actions(tool_group_).size();
+    if(advanced_food_logistics()&&action==IA::RotateIrrigationPump)return !walker_diagnostic_open_&&tool_==47;
     if (action==IA::CycleFoodRoute || action==IA::PreviousFoodRoute) {
         const auto id=selected_building();
         if (!world_ || !advanced_food_logistics() || walker_diagnostic_open_ || !id) return false;
@@ -4372,6 +4421,142 @@ bool SandboxView::action_enabled(sandbox_ui::Action action) const {
     }
     return true;
 }
+std::string SandboxView::tool_action_detail(sandbox_ui::Action action) const {
+    using A=sandbox_ui::Action;
+    const auto tool=grouped_tool_id(action);
+    if(!world_)return "No active city";
+    if(!tool) {
+        if(action==A::ImportSpices)return "$12 / 2 Spices";
+        if(action==A::ConfigureSupplementImport)return "License $40";
+        if(action==A::CycleMillRecipe)return "Select a Mill";
+        if(action==A::CycleFoodRoute||action==A::PreviousFoodRoute)return "Select Store/Shop";
+        return "View / selection";
+    }
+    if(*tool==5)return "5 / inspect";
+    if(*tool==6||*tool==48)return "Paid overlay only";
+    if(*tool==1||*tool==46)return "$"+std::to_string(world_->construction_cost(command_type(rules_,*tool,original_influence_fixture())))+" / cell";
+    if(*tool==14||*tool==15)return "Drag road endpoints";
+    const auto command=command_type(rules_,*tool,original_influence_fixture());
+    const auto kind=simulation::placed_object(command);
+    std::string result="$"+std::to_string(world_->construction_cost(command));
+    if(!kind)return result;
+    std::size_t count=0,limit=simulation::Rules::original_production_building_limit;
+    if(*tool==19||*tool==20||(*tool>=43&&*tool<=45)) {
+        count=world_->agriculture_fields().size();limit=simulation::agriculture_field_limit;
+    } else if(simulation::original_industry_plant(*kind)) {
+        count=world_->plantations_state()->plants.size();limit=simulation::plantation_plant_limit;
+    } else {
+        for(const auto& body:world_->buildings())if(body.kind==*kind)++count;
+        if(*tool==18)limit=simulation::original_food_farm_limit(rules_,world_->rule_version());
+        else if(*tool==7||*tool==41) {count=world_->original_economy_state()->houses.size();limit=simulation::Rules::city_v10_household_limit;}
+        else if(*tool==0)limit=simulation::Rules::city_v11_market_limit;
+        else if(*tool==2||*tool==3)limit=4;
+        else if(*tool==12)limit=simulation::original_influence_source_limit;
+        else if(*tool==11)limit=simulation::Rules::fire_watch_limit;
+        else if(*tool==13)limit=simulation::Rules::health_post_limit;
+        else limit=2;
+    }
+    return result+" | "+std::to_string(count)+"/"+std::to_string(limit);
+}
+std::string SandboxView::action_disabled_reason(sandbox_ui::Action action) const {
+    using A=sandbox_ui::Action;
+    if(action_enabled(action))return {};
+    if(!world_)return "No active city";
+    if(action==A::ToolPagePrevious)return "First tools page";
+    if(action==A::ToolPageNext)return "Last tools page";
+    const auto tool=grouped_tool_id(action);
+    const bool diagnostic_gated=industry_action(action)||(tool&&((*tool>=18&&*tool<=28)||(*tool>=43&&*tool<=53)))||
+        action==A::CycleMillRecipe||action==A::CycleFoodRoute||action==A::PreviousFoodRoute||
+        action==A::ConfigureSupplementImport||action==A::ImportSpices||action==A::RotateFishingQuay||
+        action==A::RotateIrrigationPump||action==A::IrrigationOverlay;
+    if(walker_diagnostic_open_&&diagnostic_gated)return "Close walker diagnostics (F3) to use construction/owner controls";
+    if(action==A::Save||action==A::Load)return "No writable sandbox save path configured";
+    if(action==A::CycleMillRecipe)return "Select an existing paid Mill to choose its recipe";
+    if(action==A::CycleFoodRoute||action==A::PreviousFoodRoute)return "Select a paid Warehouse or Food Shop to change its future route";
+    if(action==A::ConfigureSupplementImport)return supplement_binding_mill_?
+        "Select a paid Warehouse for the selected Mill's gateway, then Bind again":"Select a paid Mill before binding its gateway Warehouse";
+    if(action==A::ImportSpices)return "Select a paid Mill; Spices require its licensed gateway";
+    if(action==A::RotateFishingQuay)return "Choose the Fishing Quay tool before rotating it";
+    if(action==A::RotateIrrigationPump)return "Choose the Pump tool before rotating it";
+    if(action==A::Bridge||action==A::Ramp)return "This saved contract does not enable that terrain-link tool";
+    if(action==A::Reset)return "Reset is unavailable in this contract; pan or zoom to navigate";
+    if(action==A::OriginalHempField) {
+        if(std::count_if(world_->buildings().begin(),world_->buildings().end(),[](const auto& b){return b.placed&&b.kind==simulation::Object::OriginalHempField;})>=2)
+            return "Hemp Field quota reached (2/2); no additional active field is supported";
+        const auto id=selected_building();
+        if(!id||world_->building(*id).kind!=simulation::Object::OriginalHempFarm)return "Select an existing paid Hemp Farm before choosing Hemp Field";
+        for(const auto& farm:world_->original_production_state()->hemp_farms)if(farm.farm_id==*id&&farm.field_id)
+            return "Selected Hemp Farm already has its field";
+    }
+    if(tool&&(*tool==19||*tool==20||(*tool>=43&&*tool<=45))) {
+        if(world_->agriculture_farms().empty())return "Buy a paid Food Farm before placing its fields";
+        if(world_->agriculture_fields().size()>=simulation::agriculture_field_limit)return "Lifetime Food Field quota reached (32/32)";
+        bool free=false;for(const auto& farm:world_->agriculture_farms()) {
+            const auto used=std::count_if(world_->agriculture_fields().begin(),world_->agriculture_fields().end(),[&](const auto& field){return field.farm_id==farm.farm_id&&world_->building(field.field_id).placed;});
+            free=free||used<static_cast<std::ptrdiff_t>(simulation::multi_field_per_farm_limit);
+        }
+        if(!free)return "All existing Food Farms have eight active fields; choose another supported source";
+    }
+    if(const auto* industry=industry_action(action);industry&&simulation::original_industry_plant(industry->kind)) {
+        if(world_->plantations_state()->plants.size()>=simulation::plantation_plant_limit)return "Lifetime plantation plant quota reached (32/32)";
+        const auto source=static_cast<simulation::Object>(static_cast<unsigned>(simulation::Object::OriginalTeaCuringShed237)+
+            static_cast<unsigned>(industry->kind)-static_cast<unsigned>(simulation::Object::OriginalTeaBush26));
+        if(std::none_of(world_->plantations_state()->sources.begin(),world_->plantations_state()->sources.end(),[&](const auto& row){return world_->building(row.building_id).kind==source;}))
+            return std::string("Buy a matching paid ")+object_name(source)+" before placing this plant";
+    }
+    if(tool&&*tool!=5&&*tool!=6&&*tool!=14&&*tool!=15&&*tool!=48) {
+        const auto cost=world_->construction_cost(command_type(rules_,*tool,original_influence_fixture()));
+        if(world_->treasury()<cost)return "Need "+std::to_string(cost)+" Funds; available "+std::to_string(world_->treasury());
+        if(world_->buildings().size()>=simulation::Rules::original_production_building_limit)return "Lifetime paid-body budget reached (82/82)";
+        if(world_->couriers().size()>=simulation::Rules::original_production_courier_limit)return "Shared movement-channel budget reached (58/58)";
+        return std::string(grouped_action_name(action))+" quota reached: "+tool_action_detail(action);
+    }
+    return "Action unavailable in the selected contract or current owner context";
+}
+void SandboxView::reveal_tool_action(sandbox_ui::Action action) {
+    if(!advanced_food_logistics())return;
+    if(const auto group=sandbox_ui::tool_group_for_action(action)) {
+        const auto actions=sandbox_ui::tool_group_actions(*group);
+        const auto at=static_cast<std::size_t>(std::find(actions.begin(),actions.end(),action)-actions.begin());
+        const auto page=at/sandbox_ui::tool_page_size;
+        if(tool_group_!=*group||tool_page_!=page) {tool_group_=*group;tool_page_=page;industry_page_=*group==sandbox_ui::ToolGroup::Materials;update_layout(true);}
+    }
+}
+void SandboxView::prepare_tool_context(bool force) {
+    if(!advanced_food_logistics()||!world_)return;
+    if(!tool_preview_cell_||tool_==5) {tool_preview_reason_.clear();return;}
+    const auto parent=selected_building();
+    const auto orientation=tool_==47?irrigation_orientation_:tool_==49?fishing_orientation_:std::uint8_t{0};
+    if(!force&&tool_context_tick_==world_->ticks()&&tool_context_sequence_==world_->command_sequence()&&
+        prepared_tool_==tool_&&prepared_tool_cell_==tool_preview_cell_&&prepared_tool_parent_==parent&&
+        prepared_tool_orientation_==orientation)return;
+    tool_preview_reason_=preview(*tool_preview_cell_).reason;
+    tool_context_tick_=world_->ticks();tool_context_sequence_=world_->command_sequence();
+    prepared_tool_=tool_;prepared_tool_cell_=tool_preview_cell_;prepared_tool_parent_=parent;prepared_tool_orientation_=orientation;
+}
+std::vector<std::string> SandboxView::tool_context_lines() const {
+    if(!advanced_food_logistics()||!world_)return {};
+    std::string name="Select";
+    for(const auto group:{sandbox_ui::ToolGroup::City,sandbox_ui::ToolGroup::Agriculture,sandbox_ui::ToolGroup::FoodLogistics,sandbox_ui::ToolGroup::Materials})
+        for(const auto action:sandbox_ui::tool_group_actions(group))if(grouped_tool_id(action)==tool_)name=grouped_action_name(action);
+    std::string parent="No parent required";
+    if(tool_==17)parent="Select a paid Hemp Farm";
+    if(tool_==19||tool_==20||(tool_>=43&&tool_<=45))parent="Food Farm: automatic unless explicitly selected";
+    if(tool_>=38&&tool_<=40)parent="Matching plantation source: selected or automatic at location";
+    if(tool_==52)parent="Earlier cardinal-adjacent unbound paid Market required";
+    if((tool_==17||tool_==19||tool_==20||(tool_>=38&&tool_<=45))&&selected_building()) {
+        const auto id=*selected_building();const auto& body=world_->building(id);
+        if((tool_==17&&body.kind==simulation::Object::OriginalHempFarm)||
+            ((tool_==19||tool_==20||(tool_>=43&&tool_<=45))&&body.kind==simulation::Object::OriginalFoodFarm))
+            parent=std::string(object_name(body.kind))+" #"+std::to_string(static_cast<unsigned>(id));
+        else if(tool_==19||tool_==20||(tool_>=43&&tool_<=45))for(const auto& field:world_->agriculture_fields())if(field.field_id==id)
+            parent="Food Farm #"+std::to_string(static_cast<unsigned>(field.farm_id))+" (selected field)";
+    }
+    std::string reason=tool_preview_reason_.empty()?"Point at a map cell for the actual placement result; H opens full Help":tool_preview_reason_;
+    if(described_tool_action_) {const auto disabled=action_disabled_reason(*described_tool_action_);if(!disabled.empty())reason=std::string(grouped_action_name(*described_tool_action_))+": "+disabled;}
+    const auto columns=static_cast<std::size_t>(std::max(1,(layout_.tool_context.w)/(10*layout_.scale)));
+    return sandbox_ui::wrap_text({"Tool: "+name+" | wheel here for full details","Parent: "+parent,"Reason: "+reason},columns);
+}
 scene::Point SandboxView::source_cell_ramp_ground(const simulation::SourceCellRamp& ramp) const {
     const double u=ramp.source_cell.x-double(geometry_.border),v=ramp.source_cell.y-double(geometry_.border);
     return {(u-v)*40,(u+v)*20+20-(background_.elevated()?double(ramp.low_height)*40:0)};
@@ -4629,6 +4814,35 @@ void SandboxView::cycle_food_route(bool backwards) {
 
 void SandboxView::perform_action(sandbox_ui::Action action) {
     using A=sandbox_ui::Action;
+    if(advanced_food_logistics()) {
+        tool_context_scroll_=0;
+        std::optional<sandbox_ui::ToolGroup> group;
+        if(action==A::ToolGroupCity)group=sandbox_ui::ToolGroup::City;
+        else if(action==A::ToolGroupAgriculture)group=sandbox_ui::ToolGroup::Agriculture;
+        else if(action==A::ToolGroupFood)group=sandbox_ui::ToolGroup::FoodLogistics;
+        else if(action==A::ToolGroupMaterials)group=sandbox_ui::ToolGroup::Materials;
+        else if(action==A::ToggleIndustryPage)group=industry_page_?sandbox_ui::ToolGroup::City:sandbox_ui::ToolGroup::Materials;
+        if(group) {
+            cancel_gesture();described_tool_action_.reset();tool_group_=*group;tool_page_=0;
+            industry_page_=*group==sandbox_ui::ToolGroup::Materials;update_layout(true);
+            last_message_=std::string(sandbox_ui::tool_group_name(*group))+" tools; < tools / tools > changes page";
+            return;
+        }
+        if(action==A::ToolPagePrevious||action==A::ToolPageNext) {
+            const auto reason=action_disabled_reason(action);cancel_gesture();
+            if(!reason.empty()) {last_message_=reason;return;}
+            described_tool_action_.reset();if(action==A::ToolPagePrevious)--tool_page_;else ++tool_page_;
+            update_layout(true);last_message_=std::string(sandbox_ui::tool_group_name(tool_group_))+" page "+
+                std::to_string(tool_page_+1)+"/"+std::to_string(layout_.tool_pages);return;
+        }
+        if(!action_enabled(action)) {
+            const auto reason=action_disabled_reason(action);cancel_gesture();
+            described_tool_action_=action;last_message_=reason;return;
+        }
+        described_tool_action_.reset();
+        if(const auto next=grouped_tool_id(action);next&&*next!=tool_) {tool_preview_cell_.reset();tool_preview_reason_.clear();}
+        reveal_tool_action(action);
+    }
     if (action==A::Save || action==A::Load) cancel_gesture();
     if (action==A::CycleFoodRoute || action==A::PreviousFoodRoute) {
         if (action_enabled(action)) cycle_food_route(action==A::PreviousFoodRoute);
@@ -4920,6 +5134,11 @@ void SandboxView::invalidate_road_preview_cache() {
 void SandboxView::refresh_hover(bool force_road_plan) {
     performance::ScopedTimer timer(performance::Timing::HoverPicking);
     hovered_=pointer_ ? pick(*pointer_) : std::nullopt;
+    if(advanced_food_logistics()) {
+        if(hovered_)tool_preview_cell_=hovered_;
+        else if(!pointer_||!layout_.ui_at(pointer_->x,pointer_->y))tool_preview_cell_.reset();
+        prepare_tool_context();
+    }
     fishing_preview_geometry_=playable_fishing() && tool_==49 && hovered_ ?
         std::optional{original::fishing_quay_geometry(*hovered_,fishing_orientation_)}:std::nullopt;
     hover_dirty_=false;
@@ -5316,6 +5535,12 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         const auto point=render_point(event.wheel.mouse_x,event.wheel.mouse_y);
         if (point) {
             pointer_=point;
+            if(advanced_food_logistics()&&layout_.tool_context.contains(point->x,point->y)) {
+                const auto rows=tool_context_lines();
+                const int limit=rows.size()>3?static_cast<int>(rows.size()-3):0;
+                tool_context_scroll_=std::clamp(tool_context_scroll_+(event.wheel.y>0?-1:1),0,limit);
+                cancel_gesture();return;
+            }
             if (layout_.panel.contains(point->x,point->y)) {
                 if (original_house_inspector_active()) {
                     cancel_gesture();
@@ -9751,7 +9976,7 @@ bool SandboxView::draw_demolition_controls() {
         const auto status=inspection_demolition_status(*id);
         const auto rect=panel.demolition;
         const bool drain=agriculture_reconfiguration()&&!status.allowed&&status.drain_supported&&!status.draining;
-        const char* label=agriculture_reconfiguration() ? status.allowed ? "Demolish":status.draining ? "Draining":drain ? "Drain":"Blocked":"Demolish";
+        const char* label=agriculture_reconfiguration() ? status.allowed ? "Demolish":status.draining ? "Draining":drain ? "Drain":advanced_food_logistics()?"No removal":"Blocked":"Demolish";
         if (!fill(rect,status.allowed ? SDL_Color{117,65,45,255}:drain ? SDL_Color{45,84,104,255}:SDL_Color{55,55,61,255}) ||
             !SDL_SetRenderDrawColor(renderer_,245,247,250,255) ||
             !draw_text(rect.x+6*layout_.scale,rect.y+9*layout_.scale,label,rect.w-12*layout_.scale)) return false;
@@ -10129,6 +10354,12 @@ bool SandboxView::draw_hud() {
         };
         if (const auto* industry=industry_action(action)) return std::string(industry->name)+" $"+std::to_string(world_->construction_cost(industry->command));
         switch (action) {
+        case A::ToolGroupCity:return sandbox_ui::tool_group_name(sandbox_ui::ToolGroup::City);
+        case A::ToolGroupAgriculture:return sandbox_ui::tool_group_name(sandbox_ui::ToolGroup::Agriculture);
+        case A::ToolGroupFood:return sandbox_ui::tool_group_name(sandbox_ui::ToolGroup::FoodLogistics);
+        case A::ToolGroupMaterials:return sandbox_ui::tool_group_name(sandbox_ui::ToolGroup::Materials);
+        case A::ToolPagePrevious:return "< tools";
+        case A::ToolPageNext:return "tools >";
         case A::OriginalMill: return std::string(layout_.toolbar.w<1100*layout_.scale ? "Mill53 $":"Shift-M Mill $")+std::to_string(world_->construction_cost(simulation::CommandType::PlaceOriginalMill));
         case A::OriginalFoodShop: return std::string(layout_.toolbar.w<1100*layout_.scale ? "Shop66 $":"Shift-K Food Shop $")+std::to_string(world_->construction_cost(simulation::CommandType::PlaceOriginalFoodShop));
         case A::OriginalSaltMine: return std::string(layout_.toolbar.w<1100*layout_.scale ? "Salt Mine $":"Shift-J Salt Mine $")+std::to_string(world_->construction_cost(simulation::CommandType::PlaceOriginalSaltMine));
@@ -10319,12 +10550,24 @@ bool SandboxView::draw_hud() {
         if (const auto* industry=industry_action(button.action)) active=industry_tool(tool_)==industry;
         if (button.action==A::OriginalElitePlot) active=tool_==41;
         if (button.action==A::ToggleIndustryPage) active=industry_page_;
+        if(button.action==A::ToolGroupCity)active=tool_group_==sandbox_ui::ToolGroup::City;
+        if(button.action==A::ToolGroupAgriculture)active=tool_group_==sandbox_ui::ToolGroup::Agriculture;
+        if(button.action==A::ToolGroupFood)active=tool_group_==sandbox_ui::ToolGroup::FoodLogistics;
+        if(button.action==A::ToolGroupMaterials)active=tool_group_==sandbox_ui::ToolGroup::Materials;
         const bool enabled=action_enabled(button.action);
         if (!fill(button.rect,!enabled ? SDL_Color{43,47,55,255}:
             active ? SDL_Color{38,100,125,255}:SDL_Color{38,58,77,255})) return false;
         if (!SDL_SetRenderDrawColor(renderer_,enabled ? 245:135,enabled ? 247:140,
                                     enabled ? 250:145,255)) return false;
         std::string text=label(button.action);
+        if(advanced_food_logistics()&&sandbox_ui::tool_group_for_action(button.action)) {
+            if(!draw_text(button.rect.x+5*layout_.scale,button.rect.y+4*layout_.scale,
+                grouped_action_name(button.action),button.rect.w-10*layout_.scale)||
+               !draw_text(button.rect.x+5*layout_.scale,button.rect.y+18*layout_.scale,
+                tool_action_detail(button.action),button.rect.w-10*layout_.scale))return false;
+            continue;
+        }
+        if(advanced_food_logistics()&&button.action==A::Select)text="5 Select";
         if (button.action==A::Clay || button.action==A::Pottery ||
             button.action==A::Warehouse || button.action==A::Household ||
             button.action==A::Farm || button.action==A::ServicePost ||
@@ -10361,6 +10604,14 @@ bool SandboxView::draw_hud() {
         }
         if (!draw_text(button.rect.x+5*layout_.scale,button.rect.y+10*layout_.scale,
                        text,button.rect.w-8*layout_.scale)) return false;
+    }
+    if(advanced_food_logistics()&&layout_.tool_context.h>0) {
+        const auto rows=tool_context_lines();
+        const auto first=std::min(static_cast<std::size_t>(std::max(0,tool_context_scroll_)),rows.size()>3?rows.size()-3:0);
+        for(std::size_t row=0;row<3&&first+row<rows.size();++row)
+            if(!SDL_SetRenderDrawColor(renderer_,225,236,241,255)||
+                !draw_text(layout_.tool_context.x,layout_.tool_context.y+static_cast<int>(row)*17*layout_.scale,
+                    rows[first+row],layout_.tool_context.w))return false;
     }
     if (layout_.panel_open && income_open_) {
         if (!SDL_SetRenderDrawColor(renderer_,240,244,250,255)) return false;
@@ -10446,6 +10697,7 @@ bool SandboxView::draw_hud() {
             if (toggle.h>0 && (!fill(toggle,{38,82,105,255}) ||
                 !SDL_SetRenderDrawColor(renderer_,245,247,250,255) ||
                 !draw_text(toggle.x+6*layout_.scale,toggle.y+9*layout_.scale,
+                    advanced_food_logistics() ? (selected.operating_enabled ? "Pause work":"Resume work"):
                     agriculture_reconfiguration() ? (selected.operating_enabled ? "Pause":"Resume"):
                         selected.operating_enabled ? "Pause operation":"Resume operation",
                     toggle.w-12*layout_.scale))) return false;

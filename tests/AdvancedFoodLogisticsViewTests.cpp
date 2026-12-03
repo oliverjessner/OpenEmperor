@@ -182,11 +182,98 @@ void warehouse(oe::SandboxView& view,sim::BuildingId wanted) {
     for(std::size_t n=0;n<=view.world().buildings().size()&&view.selected_building()!=wanted;++n)control(view,SDLK_W);
     check(view.selected_building()==wanted,"Ctrl-W did not select the requested paid Warehouse");
 }
-void route_button(oe::SandboxView& view,SDL_Renderer* renderer) {
+void toolbar(oe::SandboxView& view,SDL_Renderer* renderer,oe::sandbox_ui::Action action) {
     const auto& buttons=view.layout().buttons;
-    const auto found=std::find_if(buttons.begin(),buttons.end(),[](const auto& b){return b.action==oe::sandbox_ui::Action::CycleFoodRoute;});
-    check(found!=buttons.end(),"Rule41 route action missing from ordinary toolbar");
-    click(view,renderer,{found->rect.x+found->rect.w*.5,found->rect.y+found->rect.h*.5});
+    const auto found=std::find_if(buttons.begin(),buttons.end(),[&](const auto& b){return b.action==action;});
+    check(found!=buttons.end(),"Visible toolbar action is absent from its current group/page");
+    const auto rect=found->rect;
+    click(view,renderer,{rect.x+rect.w*.5,rect.y+rect.h*.5});
+}
+void tool_group(oe::SandboxView& view,SDL_Renderer* renderer,oe::sandbox_ui::ToolGroup group) {
+    using G=oe::sandbox_ui::ToolGroup;using A=oe::sandbox_ui::Action;
+    toolbar(view,renderer,group==G::City?A::ToolGroupCity:group==G::Agriculture?A::ToolGroupAgriculture:
+        group==G::FoodLogistics?A::ToolGroupFood:A::ToolGroupMaterials);
+    check(view.tool_group()==group&&view.layout().tool_page==0,"Ordinary group click did not select its first page");
+}
+void route_button(oe::SandboxView& view,SDL_Renderer* renderer) {
+    tool_group(view,renderer,oe::sandbox_ui::ToolGroup::FoodLogistics);
+    toolbar(view,renderer,oe::sandbox_ui::Action::CycleFoodRoute);
+}
+void grouped_tools_and_read_only_input(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    using G=oe::sandbox_ui::ToolGroup;using A=oe::sandbox_ui::Action;
+    for(const auto size:std::array<std::array<int,2>,3>{{{900,600},{1680,960},{1920,1080}}}) {
+        check(SDL_SetWindowSize(window,size[0],size[1]),"Resize ordinary grouped Agriculture View");
+        auto view=empty(source,window,renderer);check(view->render(),"Render grouped Agriculture View");
+        const auto initial=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+        const auto baseline=view->layout();std::size_t visited=0;
+        const auto same=[](auto a,auto b){return a.x==b.x&&a.y==b.y&&a.w==b.w&&a.h==b.h;};
+        for(const auto group:{G::City,G::Agriculture,G::FoodLogistics,G::Materials}) {
+            tool_group(*view,renderer,group);const auto actions=oe::sandbox_ui::tool_group_actions(group);
+            for(std::size_t page=0;page<view->layout().tool_pages;++page) {
+                check(same(view->layout().map,baseline.map)&&same(view->layout().toolbar,baseline.toolbar)&&
+                    same(view->layout().panel,baseline.panel),"Tool group/page moved the map or Inspector");
+                for(std::size_t i=page*oe::sandbox_ui::tool_page_size;i<std::min(actions.size(),(page+1)*oe::sandbox_ui::tool_page_size);++i) {
+                    toolbar(*view,renderer,actions[i]);++visited;
+                    check(view->render(),"Render ordinary mouse-selected Agriculture tool or disabled reason");
+                    for(const auto& line:view->tool_context_lines())
+                        check(!line.starts_with("Tool: Action")&&!line.starts_with("Reason: Action:"),
+                            "A selected or explained tool lost its player-facing name");
+                    check(view->world().snapshot()==initial&&view->world().route_refresh_count()==routes,
+                        "Tool selection/disabled explanation created a payment, identity, route or tick");
+                }
+                if(page+1<view->layout().tool_pages)toolbar(*view,renderer,A::ToolPageNext);
+            }
+        }
+        check(visited==60,"Ordinary mouse navigation failed to reach the complete Rule41 tool catalogue");
+        tool_group(*view,renderer,G::FoodLogistics);toolbar(*view,renderer,A::CycleMillRecipe);
+        check(view->last_message().find("paid Mill")!=std::string::npos,
+            "Disabled recipe mouse click did not explain its required owner");
+        toolbar(*view,renderer,A::ConfigureSupplementImport);
+        check(view->last_message().find("paid Mill")!=std::string::npos,
+            "Disabled gateway mouse click did not explain its required owner");
+        tool_group(*view,renderer,G::Agriculture);toolbar(*view,renderer,A::OriginalWheatField);
+        check(view->last_message().find("paid Food Farm")!=std::string::npos,
+            "Disabled field mouse click lost its missing-parent explanation");
+        toolbar(*view,renderer,A::Select);toolbar(*view,renderer,A::Speed4);toolbar(*view,renderer,A::Pause);
+        check(!view->paused()&&view->simulation_speed()==4,"Choose actual running4x clock through permanent controls");
+        for(const auto group:{G::Materials,G::City,G::FoodLogistics,G::Agriculture})tool_group(*view,renderer,group);
+        toolbar(*view,renderer,A::ToggleHelp);key(*view,SDLK_PAGEDOWN);key(*view,SDLK_H);
+        check(!view->paused()&&view->simulation_speed()==4&&view->world().snapshot()==initial,
+            "UI-only navigation changed running speed or advanced simulation without elapsed time");
+        toolbar(*view,renderer,A::Pause);
+        tool_group(*view,renderer,G::City);toolbar(*view,renderer,A::Road);
+        const auto road_context=view->tool_context_lines();
+        check(view->tool()==1&&!road_context.empty()&&road_context.front().starts_with("Tool: Road |"),
+            "Ordinary Road toolbar click displayed a generic action instead of the active Road tool");
+        std::optional<sim::Cell> legal;
+        for(int y=130;y<150&&!legal;++y)for(int x=100;x<140&&!legal;++x)
+            if(view->world().validate({sim::CommandType::PlaceRoad,{x,y}}).accepted)legal=sim::Cell{x,y};
+        check(legal.has_value(),"Input regression has no actual legal paid Road cell");
+        const auto ground=oe::maps::terrain_ground({unsigned(legal->x),unsigned(legal->y)},1);
+        center(*view,ground);check(view->render(),"Render actual legal cell behind grouped toolbar");
+        const auto map_point=view->camera().world_to_screen(ground);
+        check(view->pick(map_point)==legal,"Road-cancellation witness is not on its actual map cell");
+        const auto tab=std::find_if(view->layout().buttons.begin(),view->layout().buttons.end(),[](const auto& b){return b.action==A::ToolGroupMaterials;});
+        check(tab!=view->layout().buttons.end(),"Visible group tab missing for cross-boundary press test");
+        const Point ui_point{tab->rect.x+tab->rect.w*.5,tab->rect.y+tab->rect.h*.5};
+        const auto press=[&](Point point,bool down) {
+            float x=0,y=0;check(SDL_RenderCoordinatesToWindow(renderer,float(point.x),float(point.y),&x,&y),"Convert actual grouped boundary point");
+            SDL_Event e{};e.type=down?SDL_EVENT_MOUSE_BUTTON_DOWN:SDL_EVENT_MOUSE_BUTTON_UP;
+            e.button.button=SDL_BUTTON_LEFT;e.button.x=x;e.button.y=y;event(*view,e);
+        };
+        press(ui_point,true);press(map_point,false);
+        press(map_point,true);check(view->input_diagnostic_state().road_drag,"Real map press did not begin its Road gesture");press(ui_point,false);
+        press(map_point,true);SDL_Event focus{};focus.type=SDL_EVENT_WINDOW_FOCUS_LOST;event(*view,focus);
+        focus.type=SDL_EVENT_WINDOW_FOCUS_GAINED;event(*view,focus);press(map_point,false);
+        check(view->world().snapshot()==initial&&!view->input_diagnostic_state().map_pressed&&!view->input_diagnostic_state().road_drag,
+            "UI release or focus loss committed a grouped-toolbar Road gesture");
+        const auto group_before_load=view->tool_group();const auto page_before_load=view->layout().tool_page;
+        view->save_now();view->tick_once();view->load_now();
+        check(view->world().snapshot()==initial&&view->tool_group()==group_before_load&&
+            view->layout().tool_page==page_before_load&&same(view->layout().map,baseline.map),
+            "Exact load lost the group/page or moved its stable aperture");
+        view->shutdown();
+    }
 }
 void paid_controls(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
     check(SDL_SetWindowSize(window,1440,1000),"Resize owned scripted logistics View");
@@ -266,7 +353,8 @@ int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     check(SDL_CreateWindowAndRenderer("Advanced Food scripted View",900,600,SDL_WINDOW_HIDDEN|SDL_WINDOW_RESIZABLE,&window,&renderer),"Create actual minimum menu window");
     t::Fixture source;art::Temp graphics;fs::copy(graphics.root/"data/DATA",source.root.data/"DATA",fs::copy_options::recursive);
     art::write(source.root.data/t::f::map_relative,oe_fishing_fixture::encoded_map(source.raw,source.fertility,true));
-    generation_menu(source,window,renderer);paid_controls(source,window,renderer);earned_grade5_inspection(source,window,renderer);
+    generation_menu(source,window,renderer);grouped_tools_and_read_only_input(source,window,renderer);
+    paid_controls(source,window,renderer);earned_grade5_inspection(source,window,renderer);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
     std::cout<<"Rule41 menu57, paid routing controls, full-width inspectors, pure frames and exact saves passed\n";return 0;
 }catch(const std::exception& e){oe::performance::set_enabled(false);std::cerr<<e.what()<<'\n';
