@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/AgriculturePlacementGeometry.h"
 #include "simulation/OriginalIndustryGoodsContext.h"
 #include "simulation/original/OriginalRulesModel.h"
 
@@ -23,8 +24,7 @@ Object plant_kind(Object source) {
     return Object::Empty;
 }
 bool work_area(Cell source,Cell plant) {
-    return std::int64_t(plant.x)>=std::int64_t(source.x)-3 && std::int64_t(plant.x)<=std::int64_t(source.x)+4 &&
-        std::int64_t(plant.y)>=std::int64_t(source.y)-3 && std::int64_t(plant.y)<=std::int64_t(source.y)+4;
+    return agriculture_placement_geometry::contains(agriculture_placement_geometry::Area::Plantation,source,plant);
 }
 template<class Rows,class Id> decltype(auto) body(Rows& rows,Id id) {
     const auto at=std::lower_bound(rows.begin(),rows.end(),id,[](const auto& b,Id key){return b.id<key;});

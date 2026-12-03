@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/AgriculturePlacementGeometry.h"
 #include "simulation/original/FishingRules.h"
 #include "simulation/OriginalIndustryGoodsContext.h"
 #include "simulation/original/OriginalScheduler.h"
@@ -1612,6 +1613,122 @@ CommandResult World::validate(Command command) const {
     return validate_impl(command,true);
 }
 
+std::pair<std::size_t,std::size_t> World::original_production_purchase_counts() const {
+    std::size_t retired_buildings=0,retired_couriers=0;
+    if(original_safe_demolition_enabled()&&original_production_&&original_production_->safe_demolition) {
+        const auto& retired=original_production_->safe_demolition->retired;
+        retired_buildings=retired.size();
+        retired_couriers=static_cast<std::size_t>(std::count_if(retired.begin(),retired.end(),
+            [](const auto& row){return row.courier_id.has_value();}));
+    }
+    return {buildings_.size()+retired_buildings,
+        couriers_.size()+retired_couriers+grower_navigation_tracks_.size()+
+            (fishing_?fishing_->quays.size():0)+(hunting_?hunting_->tents.size()+3*hunting_->habitats.size():0)};
+}
+
+AgriculturePlacementInspection World::inspect_agriculture_placement(Command command) const {
+    AgriculturePlacementInspection result;
+    result.validation=validate(command);
+    result.explanation=result.validation.reason;
+    const bool food=original_agriculture_enabled()&&
+        (command.type==CommandType::PlaceOriginalWheatField||command.type==CommandType::PlaceOriginalMilletField||
+         command.type==CommandType::PlaceOriginalRiceField||command.type==CommandType::PlaceOriginalCabbageField||
+         command.type==CommandType::PlaceOriginalSoybeanField);
+    const bool hemp=original_agriculture_enabled()&&command.type==CommandType::PlaceOriginalHempField;
+    const auto kind=placed_object(command.type);
+    const bool plant=original_plantations_enabled()&&kind&&original_industry_plant(*kind);
+    if(!food&&!hemp&&!plant)return result;
+    result.supported=true;
+    if(static_cast<std::uint32_t>(command.building_id))result.requested_parent=command.building_id;
+    result.cost=construction_cost(command.type);result.funds=treasury_;
+    const auto counts=original_production_purchase_counts();
+    result.lifetime_bodies=counts.first;result.lifetime_channels=counts.second;
+    result.body_limit=Rules::original_production_building_limit;result.channel_limit=Rules::original_production_courier_limit;
+    const auto area=food?agriculture_placement_geometry::Area::Food:hemp?
+        agriculture_placement_geometry::Area::Hemp:agriculture_placement_geometry::Area::Plantation;
+    const auto add=[&](BuildingId id,std::size_t active_children,std::size_t lifetime_children,std::size_t limit,bool capacity) {
+        if(result.parent_count==result.parents.size())throw std::logic_error("Agriculture inspection exceeds existing paid source bound");
+        const auto& body=building(id);
+        result.parents[result.parent_count++]={id,agriculture_placement_geometry::contains(area,body.cell,command.cell),
+            body.placed&&!agriculture_draining(id),capacity,active_children,lifetime_children,limit};
+    };
+    if(food) {
+        const auto& fields=agriculture_fields();result.lifetime_children=fields.size();result.global_children_limit=agriculture_field_limit;
+        result.chosen_parent=agriculture_farm_for_field(command.cell,command.building_id);
+        const bool productive_limit=!multi_field_agriculture_enabled()&&original_plantations_enabled()&&
+            (playable_agriculture_enabled()||command.type==CommandType::PlaceOriginalWheatField||command.type==CommandType::PlaceOriginalMilletField);
+        const auto limit=multi_field_agriculture_enabled()?multi_field_per_farm_limit:productive_limit?1U:agriculture_field_limit;
+        for(const auto& farm:agriculture_farms()) {
+            std::size_t active=0,lifetime=0,productive=0;
+            for(const auto& field:fields)if(field.farm_id==farm.farm_id) {
+                ++lifetime;if(building(field.field_id).placed)++active;
+                if(authored_agriculture_crop_enabled(profile_,rule_version_,field.crop))++productive;
+            }
+            const auto used=productive_limit?productive:agriculture_reconfiguration_enabled()?active:lifetime;
+            add(farm.farm_id,active,lifetime,limit,fields.size()<agriculture_field_limit&&used<limit);
+        }
+        if(original_terrain_facts_&&original_terrain_facts_->fertility_complete()&&in_bounds(command.cell))
+            result.source_fertility=original_terrain_facts_->fertility(command.cell);
+    } else if(hemp) {
+        result.global_children_limit=2;
+        for(const auto& farm:original_production_->hemp_farms) {
+            const auto lifetime=static_cast<std::size_t>(farm.field_id.has_value());
+            const auto active=static_cast<std::size_t>(farm.field_id&&building(*farm.field_id).placed);
+            result.lifetime_children+=lifetime;
+            add(farm.farm_id,active,lifetime,1,!farm.field_id);
+            if(result.requested_parent==farm.farm_id)result.chosen_parent=farm.farm_id;
+        }
+    } else {
+        result.lifetime_children=plantations_->plants.size();result.global_children_limit=plantation_plant_limit;
+        result.chosen_parent=plantation_source_for_plant(*kind,command.cell,result.requested_parent);
+        const auto wanted=*kind==Object::OriginalTeaBush26?Object::OriginalTeaCuringShed237:
+            *kind==Object::OriginalLacquerTree27?Object::OriginalLacquerRefinery238:Object::OriginalSilkwormShed239;
+        for(const auto& source:plantations_->sources)if(building(source.building_id).kind==wanted) {
+            std::size_t active=0,lifetime=0;
+            for(const auto& child:plantations_->plants)if(child.source_id==source.building_id) {
+                ++lifetime;if(building(child.plant_id).placed)++active;
+            }
+            add(source.building_id,active,lifetime,plantation_plant_limit,plantations_->plants.size()<plantation_plant_limit);
+        }
+    }
+    const AgriculturePlacementParent* focused=nullptr;
+    for(std::size_t n=0;n<result.parent_count;++n)if(result.requested_parent==result.parents[n].id)focused=&result.parents[n];
+    if(!focused)for(std::size_t n=0;n<result.parent_count;++n)if(result.chosen_parent==result.parents[n].id)focused=&result.parents[n];
+    if(focused) {
+        const auto cells=agriculture_placement_geometry::cells(area,building(focused->id).cell);
+        for(std::size_t n=0;n<cells.count;++n)if(in_bounds(cells.cells[n]))
+            result.work_area[result.work_area_count++]=cells.cells[n];
+    }
+    std::ostringstream explanation;explanation<<result.validation.reason;
+    if(result.requested_parent)explanation<<"; requested parent #"<<static_cast<unsigned>(*result.requested_parent);
+    else explanation<<(hemp?"; select a paid Hemp Farm explicitly":"; no explicit parent selected");
+    if(focused)explanation<<"; parent #"<<static_cast<unsigned>(focused->id)<<": "<<focused->active_children<<'/'<<focused->active_limit
+        <<" active children, "<<focused->lifetime_children<<" lifetime"<<(focused->active?"":"; parent is closed or draining")
+        <<(focused->in_range?"; within work area":"; outside work area");
+    if(result.requested_parent&&!focused)explanation<<"; requested identity is not a paid matching "<<(hemp?"Hemp Farm":food?"Food Farm":"plantation source");
+    if(!result.chosen_parent) {
+        explanation<<"; no parent resolved by the existing binding rules";
+        bool in_range=false,all_full=true;std::size_t available=0;
+        for(std::size_t n=0;n<result.parent_count;++n)if(result.parents[n].active&&result.parents[n].in_range) {
+            in_range=true;all_full=all_full&&!result.parents[n].has_capacity;
+            if(result.parents[n].has_capacity)++available;
+        }
+        if(!result.requested_parent&&in_range&&all_full) {
+            explanation<<"; all in-range paid sources have exhausted field/plant capacity";
+            for(std::size_t n=0;n<result.parent_count;++n)if(result.parents[n].active&&result.parents[n].in_range)
+                explanation<<"; #"<<static_cast<unsigned>(result.parents[n].id)<<' '<<result.parents[n].active_children<<'/'<<result.parents[n].active_limit<<" active";
+        }
+        if(plant&&!result.requested_parent&&available>1)
+            explanation<<"; multiple matching paid plantation sources are in range; select one explicitly";
+    }
+    explanation<<"; lifetime children "<<result.lifetime_children<<'/'<<result.global_children_limit
+        <<"; paid bodies "<<result.lifetime_bodies<<'/'<<result.body_limit
+        <<"; movement channels "<<result.lifetime_channels<<'/'<<result.channel_limit
+        <<"; cost "<<result.cost<<", Funds "<<result.funds;
+    if(command.type==CommandType::PlaceOriginalRiceField&&result.source_fertility)explanation<<"; source fertility "<<*result.source_fertility<<"/100 required";
+    result.explanation=explanation.str();return result;
+}
+
 CommandResult World::validate_impl(Command command,bool check_irrigation_crossings) const {
     if(command.type==CommandType::SetWarehouseFoodRoute||command.type==CommandType::SetShopMealRoute)return validate_food_routing_command(command);
     if(command.type==CommandType::PlaceOriginalSaltMine||command.type==CommandType::ConfigureSupplementImport||command.type==CommandType::ImportSpices)return validate_supplement_command(command);
@@ -2013,24 +2130,20 @@ CommandResult World::validate_impl(Command command,bool check_irrigation_crossin
         command.type==CommandType::PlaceOriginalAcrobatSchool || command.type==CommandType::PlaceOriginalDramaSchool ||
         (construction && original_industry_source(*construction));
     if (original_production_enabled()) {
-        std::size_t retired_buildings=0,retired_couriers=0;
         if (original_safe_demolition_enabled()) {
             if (!original_production_ || !original_production_->safe_demolition) {
                 result.reason="Missing safe demolition authority";return result;
             }
-            const auto& retired=original_production_->safe_demolition->retired;
-            retired_buildings=retired.size();
-            retired_couriers=static_cast<std::size_t>(std::count_if(retired.begin(),retired.end(),
-                [](const auto& row){return row.courier_id.has_value();}));
         }
-        if (command.type!=CommandType::PlaceRoad && buildings_.size()+retired_buildings>=Rules::original_production_building_limit) {
+        const auto counts=original_production_purchase_counts();
+        if (command.type!=CommandType::PlaceRoad && counts.first>=Rules::original_production_building_limit) {
             result.reason="Original production building capacity reached";return result;
         }
         const bool plantation=original_plantations_enabled() && (command.type==CommandType::PlaceOriginalTeaCuringShed || command.type==CommandType::PlaceOriginalLacquerRefinery || command.type==CommandType::PlaceOriginalSilkwormShed);
         const std::size_t needed=(food_warehouses_enabled() && command.type==CommandType::PlaceWarehouse) ? 3U:
             (plantation || (physical_food_growers_enabled() && command.type==CommandType::PlaceOriginalFoodFarm) || (seasonal_agriculture_enabled() && command.type==CommandType::PlaceOriginalHempFarm) || command.type==CommandType::PlaceMarket || command.type==CommandType::PlaceWarehouse) ? 2U:creates_courier ? 1U:0U;
         const auto capacity=Rules::original_production_courier_limit;
-        if (needed>capacity || couriers_.size()+retired_couriers+grower_navigation_tracks_.size()+(fishing_ ? fishing_->quays.size():0)+(hunting_ ? hunting_->tents.size()+3*hunting_->habitats.size():0)>capacity-needed ||
+        if (needed>capacity || counts.second>capacity-needed ||
             (original_safe_demolition_enabled() && (!next_courier_id_ || next_courier_id_-1>capacity-needed))) {
             result.reason="Original production courier capacity reached";return result;
         }

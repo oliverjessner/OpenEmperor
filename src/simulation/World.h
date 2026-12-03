@@ -595,6 +595,28 @@ struct CommandResult {
     std::uint64_t tick=0;
     BuildDiagnostic diagnostic{};
 };
+struct AgriculturePlacementParent {
+    BuildingId id{};
+    bool in_range=false,active=false,has_capacity=false;
+    std::size_t active_children=0,lifetime_children=0,active_limit=0;
+};
+// Read-only construction facts, never a saved binding or placement grant.
+// validation is the complete ordinary validation of the unchanged input command.
+// work_area is neutral geometry for a known requested/selected parent only.
+struct AgriculturePlacementInspection {
+    bool supported=false;
+    CommandResult validation{};
+    std::string explanation;
+    std::optional<BuildingId> requested_parent,chosen_parent;
+    std::array<AgriculturePlacementParent,6> parents{};
+    std::size_t parent_count=0;
+    std::array<Cell,81> work_area{};
+    std::size_t work_area_count=0;
+    std::size_t lifetime_children=0,global_children_limit=0;
+    std::size_t lifetime_bodies=0,body_limit=0,lifetime_channels=0,channel_limit=0;
+    std::int64_t cost=0,funds=0;
+    std::optional<int> source_fertility;
+};
 struct RoadBatchValidation {
     bool accepted=false;
     std::string reason;
@@ -1315,6 +1337,9 @@ public:
     static World restore(const WorldSnapshot& snapshot,std::shared_ptr<const MapPermissions> permissions);
     void import_snapshot(const WorldSnapshot& snapshot);
     CommandResult validate(Command command) const;
+    // Field/plant UI callers must gate their command domain. Unsupported
+    // commands still receive their unchanged ordinary validate() result.
+    AgriculturePlacementInspection inspect_agriculture_placement(Command command) const;
     CommandResult execute(Command command);
     RoadBatchValidation validate_road_batch(std::span<const Cell> cells) const;
     CommandResult execute_road_batch(std::span<const Cell> cells);
@@ -1366,6 +1391,7 @@ private:
     void update_health();
     void update_fire();
     CommandResult validate_impl(Command command,bool check_irrigation_crossings) const;
+    std::pair<std::size_t,std::size_t> original_production_purchase_counts() const;
     CommandResult execute_impl(Command command,bool refresh_after,bool influence_prepared=false,bool irrigation_prepared=false);
     CommandResult validate_original_influence_command(Command command) const;
     CommandResult execute_original_influence_command(Command command,bool refresh_after);

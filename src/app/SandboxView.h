@@ -277,6 +277,12 @@ public:
     bool industry_page() const { return industry_page_; }
     sandbox_ui::ToolGroup tool_group() const { return tool_group_; }
     std::vector<std::string> tool_context_lines() const;
+    // Prepared observations only. Reading these never validates, reserves or
+    // constructs a Field, and Inspector selection alone is not this context.
+    const simulation::AgriculturePlacementInspection* agriculture_placement_inspection() const;
+    std::optional<simulation::BuildingId> active_placement_parent() const;
+    sandbox_ui::Rect placement_parent_cycle_rect() const;
+    sandbox_ui::Rect placement_parent_clear_rect() const;
     std::string action_disabled_reason(sandbox_ui::Action) const;
     bool industry_inspector_selected() const;
     const std::string& last_message() const { return last_message_; }
@@ -698,7 +704,7 @@ private:
     bool pause_for_original_fire_limit(const char* reason);
     void reset_camera();
     void update_window_title();
-    void resize_camera();
+    void resize_camera(bool prepare_hover=true);
     void place_demo();
     simulation::Command placement_command(simulation::Cell cell) const;
     bool draw_diamond(scene::Point world, std::uint8_t r, std::uint8_t g, std::uint8_t b, bool fill, float alpha=0.65F);
@@ -721,6 +727,12 @@ private:
     void perform_action(sandbox_ui::Action action);
     void reveal_tool_action(sandbox_ui::Action action);
     void prepare_tool_context(bool force=false);
+    static std::size_t placement_family(int tool);
+    void bind_placement_parent_from_selection();
+    void cycle_placement_parent();
+    void clear_placement_parent();
+    bool prepared_tool_context_current() const;
+    simulation::CommandResult displayed_placement_preview(simulation::Cell) const;
     std::string tool_action_detail(sandbox_ui::Action action) const;
     void select_supplement_building(simulation::Object kind);
     void cycle_food_route(bool backwards=false);
@@ -738,7 +750,7 @@ private:
     sandbox_ui::Rect operation_priority_rect(int index) const;
     void perform_operation_action(OperationAction action);
     std::optional<scene::Point> render_point(float x,float y) const;
-    void update_layout(bool preserve_center);
+    void update_layout(bool preserve_center,bool prepare_hover=true);
     std::vector<simulation::BuildingId> placed_buildings() const;
     scene::Point world_for(simulation::Position cell) const;
     scene::Point building_visual_ground(simulation::Cell origin,
@@ -951,6 +963,21 @@ private:
     std::optional<simulation::Cell> tool_preview_cell_,prepared_tool_cell_;
     std::optional<simulation::BuildingId> prepared_tool_parent_;
     std::uint64_t tool_context_tick_=UINT64_MAX,tool_context_sequence_=UINT64_MAX;
+    std::uint64_t tool_context_road_revision_=UINT64_MAX;
+    const simulation::World* tool_context_world_=nullptr;
+    std::optional<simulation::CommandResult> prepared_tool_preview_;
+    std::optional<simulation::AgriculturePlacementInspection> agriculture_placement_;
+    // Food, Hemp and each of the three material species have independent,
+    // transient explicit bindings. An absent ID is the historical unbound mode.
+    std::array<std::optional<simulation::BuildingId>,6> placement_parents_{};
+    struct PressedAgriculturePlacement {
+        simulation::Cell cell;
+        int tool;
+        std::optional<simulation::BuildingId> parent;
+    };
+    std::optional<PressedAgriculturePlacement> pressed_agriculture_placement_;
+    enum class PlacementParentAction { Cycle, Clear };
+    std::optional<PlacementParentAction> pressed_placement_parent_action_;
     int prepared_tool_=-1;
     std::uint8_t prepared_tool_orientation_=UINT8_MAX;
     simulation::RulesProfile rules_;

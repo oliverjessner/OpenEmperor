@@ -81,6 +81,34 @@ House from winning every equal-deadline turn. Prepared route distances determine
 physical ETA/return opportunities, and only usable actual incoming trips extend
 coverage. Rendering, hover and inspection never run route preparation or commands.
 
+### Field and plant placement inspection (Rule41 UI)
+
+`World::inspect_agriculture_placement` is a bounded, nonserialized observation
+of the same complete placement validation. It reports the requested/resolved
+paid source, active and lifetime children, lifetime82-body/58-channel accounting,
+price, Funds and immutable source fertility. It grants no source, claim or budget
+and changes no rule/schema, acceptance predicate, saved layout or historical
+selection order. Geometry is shared with the existing validators and restores:
+Food origin−3..+5, material plant origin−3..+4, and the eight cardinal cells around
+a2×2 Hemp Farm. The clipped blue work-area outline is neutral geometry; occupied,
+protected, infertile and current/begun actor cells are not thereby legal. Only
+the complete candidate validation controls its accepted/refused color and cause.
+
+Rule41 keeps a separate transient explicit parent per Food/Hemp/material family.
+Only genuine source/child selection or **Cycle parent** sets it; automatic
+Inspector selection after a purchase never converts unbound mode into a binding.
+**Auto / clear** / **Ctrl-Backspace** restores the existing unbound resolver;
+Hemp continues to require explicit selection. Explicit bindings survive success,
+refusal, tool changes, Escape and camera movement. Loading a World clears them.
+At map press the shown cell and resolved parent are recorded. Release refreshes
+the actual validation and refuses a changed cell/parent choice; an unchanged
+resolved parent is pinned into that one ordinary paid command. No preview
+reserves a cell or bypasses a new actor, capacity, terrain or Funds refusal.
+Drawing reads the prepared query; input/update/publication/load prepare it.
+Food still skips full Farms only in unbound mode and retains canonical distance
+ties. Explicit full Farm8/8 and global32 lifetime purchases remain distinct;
+Rice fertility100 is independent of Pump presence or current supplied water.
+
 The original accepted blend is unchanged. Arrival alone assigns its existing
 quality witness; the sole ordinary House event consumes one portion, meals first,
 with the existing per-kind consumed history. New Market meal first receipts bind

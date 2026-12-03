@@ -136,9 +136,16 @@ HOUSING_SIMULATION_DEPENDENCIES = ("original-rules-model", "original-desirabilit
 # Historical probe calls and all core DTO/numerical pins remain exact. The new
 # direct routing DTO and matching fresh archives are reviewed ABI boundaries;
 # these pins establish no Original Food-logistics or actor-clock parity.
+# Post-playtest placement inspection adds a const, nonserialized World query
+# and bounded observation DTOs, with no mutable World member or saved layout.
+# Food/plant/Hemp validators and restore share the extracted, unchanged integer
+# work-area predicates. Review pins both the additive API and that helper;
+# numerical vectors and historical probe calls remain exact. A fresh comparison
+# against the matching current archives is required before publishing evidence.
 REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalCultureState.h": "c577ef5b6111833508a718b967be649597dce55e",
-    "World.h": "2b1fcdf81a9295ecb98ded4dafdc59901c907201",
+    "World.h": "3673aa58aec6f75adc715c98e063ce1fcbe64bbe",
+    "AgriculturePlacementGeometry.h": "6c7f8eb356ed7d605ef459694844dc839d6fc16c",
     "GrowerNavigationState.h": "b08f36ade9f77e064936bbe247070d4ed52302ec",
     "GrowerLifecycleState.h": "ebd1494add1e99f72948a36df5d5eea5c45a4401",
     "GrowerSourceFacts.h": "c4bbdd4ab08d1eb41bfeb87fc20c576cf8df01d1",

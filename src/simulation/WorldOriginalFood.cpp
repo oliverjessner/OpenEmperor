@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/AgriculturePlacementGeometry.h"
 #include "simulation/FoodBatchArithmetic.h"
 #include "simulation/original/OriginalRulesModel.h"
 #include "simulation/original/OriginalScheduler.h"
@@ -143,8 +144,7 @@ Object field_kind(AgricultureCrop crop) {
     const auto g=static_cast<std::size_t>(crop);if(g>=kinds.size()) invalid("unknown Agriculture crop");return kinds[g];
 }
 bool work_area(Cell farm,Cell field) {
-    return std::int64_t(field.x)>=std::int64_t(farm.x)-3 && std::int64_t(field.x)<=std::int64_t(farm.x)+5 &&
-        std::int64_t(field.y)>=std::int64_t(farm.y)-3 && std::int64_t(field.y)<=std::int64_t(farm.y)+5;
+    return agriculture_placement_geometry::contains(agriculture_placement_geometry::Area::Food,farm,field);
 }
 FoodBatchQuality batch_quality(const OriginalFoodAmounts& a) {return original_food_batch_quality(a);}
 FoodBatchQuality batch_quality(const AgricultureAmounts& a) {return agriculture_batch_quality(a);}

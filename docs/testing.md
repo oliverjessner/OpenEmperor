@@ -120,6 +120,62 @@ zooms the map. No coordinate workaround is introduced; scripted event tests
 remain separate. Native resize, human and distribution acceptance are NOT_RUN.
 Follow-up04–11 are not covered by this focused result.
 
+## Agriculture field placement
+
+Rule41's field/plant tools now retain a deliberate parent separately from
+Inspector selection. Automatic Food selection remains automatic after purchase.
+The prepared World query uses full ordinary validation, shared unchanged
+Food/plant/Hemp geometry and the same lifetime body/channel accounting. Neutral
+blue range cells grant no placement; the current candidate retains actual
+terrain, occupancy, current/begun actor, capacity, fertility and Funds refusals.
+No gameplay rule, schema, saved layout, price or historical admission changes.
+
+The final focused arm64 Release run in `checks-p04-03` passes14/14 checks in
+8.05 seconds. Paid cases cover explicit repeated placement and8→9 refusal,
+canonical ties/full-parent fallback/all-full16-of32, closed versus active
+children,32 lifetime purchases, clipped source-grid geometry, Hemp cardinal
+binding, plantation ambiguity, Rice99 refusal and real Grower current/begun
+claims. View cases cover five parent contexts, successful/refused purchases,
+UI/focus/tool/pan/zoom cancellation and actual SDL window resizing discovered
+by rendering before its window event. Full snapshots, routes and clock remain
+exact. Historical Hemp/plantation World and saves, multi-field, reconfiguration,
+safe demolition, input, Help and the core evidence contract all pass.
+Receipt SHA:
+`c66124ea81430c2f4eb23bc89c905ab5c79852c8a921b159a32a8c8e2f6379b4`.
+
+Initial failures are retained: the old Road scroll cue was restored, the new
+Grower test received a genuinely paid distant Field, and a duplicate pause in
+the Fish/Meat accounting fixture received a real intervening resume. Assertions
+and waiting bounds stay strict. The fixed reviewed-header test also explicitly
+includes the new geometry helper and retains changed/missing/symlink refusals.
+
+A fresh independent Release comparison passes74/74 with the matching archives.
+The published `core-parity.json` differs only in its111 current source bindings;
+all numerical observations, classifications and other evidence are literal-equal
+to the previous report. Public SHA:
+`0c1bbe4b9dc7326d9ec76ab2eeb6e857b53099b69fa488113e8fe1517f0e2ac9`.
+The initially absent default study directory reports SKIP; the succeeding actual
+comparison uses the existing independently pinned study mirror explicitly.
+All twelve compared archive hashes remain exact after the final UI build.
+
+Native Cocoa/Metal/SDL3.4.14 views at1100×700 show Explicit Farm8, deliberate
+Automatic→Farm8 without binding, complete parent-control labels and neutral
+range versus an actual occupied-cell refusal. UI text/controls remain fixed at
+1×/2×/4× map zoom. The executable SHA is
+`38c82b24f899296b9014154a3ccfc2e8502f0282d93dc1e5d35027cb1bafec2b`.
+The first direct launch exits normally on Escape with no gesture; F5 is not
+claimed for that attempt. A second fresh launch writes the complete checkpoint
+byte-exact through F5, SHA
+`a755288b5f7655ba3e35ef3bdd25dcfde2883505467f26e143693028c570ffe5`,
+at tick0 / sequence87. Both own apps are closed;36+23 input records have zero
+overwrites and all source/build/Original/save/bundle guards pass. Native receipt:
+`9ba37184e7cd4774e6e768d070512ea082cf728a95cb8b7bf43cd087cd4248b1`.
+
+Private evidence remains under `.local/agri-human-20261203/run-01/`. Native
+mouse construction remains NOT_VERIFIED because of the recorded external input
+delivery mismatch; scripted paid clicks are separate. Native resize, unassisted
+human and distribution acceptance are NOT_RUN. Follow-up05–11 remain separate.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

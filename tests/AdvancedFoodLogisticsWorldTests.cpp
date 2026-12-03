@@ -1,4 +1,5 @@
 #include "AdvancedFoodLogisticsFixture.h"
+#include "core/PerformanceDiagnostics.h"
 #include <chrono>
 #include <iostream>
 #include <sstream>
@@ -8,6 +9,37 @@ namespace {
 namespace t=oe_advanced_food_logistics_fixture;
 namespace sim=t::sim;
 using t::check;
+sim::AgriculturePlacementInspection inspect(const sim::World& world,sim::Command command) {
+    namespace perf=openemperor::performance;
+    const auto before=world.snapshot();const auto routes=world.route_refresh_count();const auto expected=world.validate(command);
+    const auto enabled=perf::enabled();perf::set_enabled(true);perf::reset();
+    sim::AgriculturePlacementInspection result;
+    for(unsigned sample=0;sample<16;++sample) {
+        result=world.inspect_agriculture_placement(command);
+        const auto& actual=result.validation;
+        check(actual.accepted==expected.accepted&&actual.changed==expected.changed&&actual.reason==expected.reason&&
+            actual.sequence==expected.sequence&&actual.tick==expected.tick&&actual.diagnostic==expected.diagnostic,
+            "Agriculture inspection changed the complete ordinary validation result");
+    }
+    for(std::size_t n=0;n<static_cast<std::size_t>(perf::Counter::Count);++n)
+        check(!perf::counter(static_cast<perf::Counter>(n)),"Agriculture placement inspection performed World/route/resource work");
+    perf::set_enabled(enabled);
+    check(world.snapshot()==before&&world.route_refresh_count()==routes,
+        "Repeated agriculture placement inspection changed authority or refreshed physical routes");
+    check(result.work_area_count<=result.work_area.size()&&result.parent_count<=result.parents.size(),
+        "Agriculture inspection exceeded its existing bounded geometry/source output");
+    for(std::size_t n=0;n<result.work_area_count;++n)check(world.in_bounds(result.work_area[n]),
+        "Neutral work-area presentation escaped the actual source grid");
+    return result;
+}
+const sim::AgriculturePlacementParent& parent(const sim::AgriculturePlacementInspection& result,sim::BuildingId id) {
+    for(std::size_t n=0;n<result.parent_count;++n)if(result.parents[n].id==id)return result.parents[n];
+    throw std::runtime_error("Agriculture inspection lost an existing paid parent identity");
+}
+bool area_cell(const sim::AgriculturePlacementInspection& result,sim::Cell cell) {
+    return std::find(result.work_area.begin(),result.work_area.begin()+static_cast<std::ptrdiff_t>(result.work_area_count),cell)!=
+        result.work_area.begin()+static_cast<std::ptrdiff_t>(result.work_area_count);
+}
 template<class Action>void rejects(Action action,const char* why) {
     try{action();}catch(const std::exception&){return;}throw std::runtime_error(why);
 }
@@ -64,7 +96,176 @@ void raw_chain(std::size_t kind,bool relay) {
     }
     auto restored=f.restore(w.snapshot());check(restored.snapshot()==w.snapshot(),"Paid raw logistics restore changed stock or provenance");t::valid(w);
 }
+void paid_food_placement_inspection_keeps_full_explicit_and_unbound_selection_exact() {
+    t::Fixture f;auto w=f.world();
+    const auto first=t::purchase(w,sim::CommandType::PlaceOriginalFoodFarm,{90,110});
+    const auto second=t::purchase(w,sim::CommandType::PlaceOriginalFoodFarm,{96,110});
+    sim::Command field{sim::CommandType::PlaceOriginalWheatField,{94,113}};
+    auto info=inspect(w,field);
+    check(info.supported&&!info.requested_parent&&info.chosen_parent==first&&info.validation.accepted&&
+        info.parent_count==2&&parent(info,first).in_range&&parent(info,second).in_range&&
+        info.work_area_count==81&&area_cell(info,{87,107})&&area_cell(info,{95,115})&&area_cell(info,{90,110})&&
+        info.cost==w.construction_cost(field.type)&&info.funds==w.treasury()&&
+        info.lifetime_bodies==w.buildings().size()&&info.lifetime_channels==t::channels(w)&&
+        info.lifetime_channels>w.couriers().size(),
+        "Unbound tie, neutral work area, actual price or fixed wildlife channel accounting changed");
+    auto occupied=field;occupied.cell={90,110};occupied.building_id=first;const auto blocked=inspect(w,occupied);
+    check(!blocked.validation.accepted&&blocked.validation.diagnostic.blocker==sim::BuildBlocker::SandboxOccupied&&
+        blocked.chosen_parent==first&&parent(blocked,first).has_capacity&&area_cell(blocked,occupied.cell),
+        "Neutral parent geometry was mistaken for full World occupancy admission");
+    t::refused(w,occupied,"Occupied neutral work-area cell changed paid authority");
+    t::f::buy(w,field);const auto original=*w.building_owner_at(field.cell);
+    check(t::q::farm(w,first).farm_id==first&&w.agriculture_fields().front().farm_id==first,
+        "Paid unbound tie assigned another Farm than its actual inspected parent");
+    for(const sim::Cell cell:std::array<sim::Cell,7>{{{93,110},{93,111},{93,112},{93,113},{93,114},{94,110},{94,111}}})
+        (void)t::crop(w,first,0,cell);
+    field.cell={94,114};field.building_id=first;info=inspect(w,field);
+    check(!info.validation.accepted&&info.validation.reason=="Multi-field Farm permits at most eight paid Fields"&&
+        info.requested_parent==first&&info.chosen_parent==first&&parent(info,first).active_children==8&&
+        parent(info,first).lifetime_children==8&&parent(info,first).active_limit==8&&!parent(info,first).has_capacity&&
+        info.work_area_count==81&&info.explanation.find("8/8")!=std::string::npos,
+        "Explicit full Farm lost its identity, eight actual children or precise refusal");
+    t::refused(w,field,"Inspected explicit full Farm changed authority");
+    field.building_id={};info=inspect(w,field);
+    check(info.validation.accepted&&info.chosen_parent==second&&!info.requested_parent&&parent(info,second).has_capacity,
+        "Unbound placement silently kept the full closest Farm instead of its existing available candidate");
+    t::f::buy(w,field);
+    check(w.agriculture_fields().back().farm_id==second,"Paid unbound fallback disagrees with the inspected real Farm");
+    for(const sim::Cell cell:std::array<sim::Cell,7>{{{99,110},{99,111},{99,112},{99,113},{99,114},{100,110},{100,111}}})
+        (void)t::crop(w,second,0,cell);
+    field.cell={94,115};info=inspect(w,field);
+    check(!info.validation.accepted&&!info.chosen_parent&&!info.requested_parent&&!info.work_area_count&&
+        info.lifetime_children==16&&info.global_children_limit==32&&
+        parent(info,first).active_children==8&&parent(info,second).active_children==8&&
+        !parent(info,first).has_capacity&&!parent(info,second).has_capacity&&
+        info.explanation.find("all in-range paid sources")!=std::string::npos&&
+        info.explanation.find("#"+std::to_string(static_cast<unsigned>(first))+" 8/8")!=std::string::npos&&
+        info.explanation.find("#"+std::to_string(static_cast<unsigned>(second))+" 8/8")!=std::string::npos,
+        "All-full Unbound placement invented a parent or hid both eight-field limits below the global32 bound");
+    t::refused(w,field,"All-full Unbound query admitted a new Field");
+    t::f::buy(w,sim::demolish_building(original));field.cell=w.building(original).cell;field.building_id=first;
+    info=inspect(w,field);
+    check(info.validation.accepted&&parent(info,first).active_children==7&&parent(info,first).lifetime_children==8&&
+        parent(info,first).has_capacity&&info.lifetime_children==16&&info.lifetime_bodies==w.buildings().size(),
+        "Retired Field was erased from lifetime accounting or kept consuming active Farm capacity");
+    t::f::buy(w,field);check(*w.building_owner_at(field.cell)>original&&w.agriculture_fields().back().farm_id==first,
+        "Paid inspected replacement reused a closed Field identity or changed Farm");
+    field.cell={96,115};info=inspect(w,field);
+    check(!info.validation.accepted&&info.requested_parent==first&&!info.chosen_parent&&!parent(info,first).in_range&&
+        info.explanation.find("outside work area")!=std::string::npos,"Outside Food work area borrowed another Farm");
+    field.building_id=original;info=inspect(w,field);
+    check(!info.validation.accepted&&info.requested_parent==original&&!info.chosen_parent&&!info.work_area_count&&
+        info.explanation.find("not a paid matching Food Farm")!=std::string::npos,
+        "A Field identity became a Food parent or lost its wrong-source explanation");
+    check(f.restore(w.snapshot()).snapshot()==w.snapshot(),"Inspected paid/retired Field history did not restore exactly");t::valid(w);
+
+    t::Fixture poor;poor.fertility[110U*228U+93U]=99;poor.rebind_source();auto dry=poor.world();
+    const auto rice_farm=t::purchase(dry,sim::CommandType::PlaceOriginalFoodFarm,{90,110});
+    sim::Command rice{sim::CommandType::PlaceOriginalRiceField,{93,110}};rice.building_id=rice_farm;
+    info=inspect(dry,rice);check(!info.validation.accepted&&info.source_fertility==99&&info.chosen_parent==rice_farm&&
+        info.validation.reason.find("fertility100")!=std::string::npos,"Rice inspection replaced immutable source fertility with a water guess");
+    t::refused(dry,rice,"Inspected fertility99 Rice changed authority");
+    auto edge=f.world();const auto edge_farm=t::purchase(edge,sim::CommandType::PlaceOriginalFoodFarm,{113,1});
+    field={sim::CommandType::PlaceOriginalWheatField,{116,1}};field.building_id=edge_farm;info=inspect(edge,field);
+    check(info.work_area_count==63&&area_cell(info,{110,0})&&area_cell(info,{118,6}),
+        "Edge Farm work area was not clipped to the actual grid while retaining its neutral in-grid geometry");
+    auto global=f.world();
+    for(int farm=0;farm<4;++farm) {
+        const int x=20+12*farm;const auto id=t::purchase(global,sim::CommandType::PlaceOriginalFoodFarm,{x,25});
+        for(int n=0;n<8;++n)(void)t::crop(global,id,0,n<6?sim::Cell{x+3,25+n}:sim::Cell{x+4,25+n-6});
+    }
+    const auto fifth=t::purchase(global,sim::CommandType::PlaceOriginalFoodFarm,{68,25});
+    field={sim::CommandType::PlaceOriginalWheatField,{71,25}};field.building_id=fifth;info=inspect(global,field);
+    check(!info.validation.accepted&&info.validation.reason=="Agriculture field limit reached"&&
+        info.lifetime_children==32&&info.global_children_limit==32&&parent(info,fifth).active_children==0&&
+        !parent(info,fifth).has_capacity&&info.chosen_parent==fifth,
+        "Global lifetime32 refusal was confused with an empty Farm's active eight-field capacity");
+    t::refused(global,field,"Global32 inspected placement changed authority");t::valid(global);
+}
+
+void real_current_and_begun_grower_cells_keep_full_placement_refusals() {
+    t::Fixture f;auto w=f.world();constexpr std::array<std::size_t,1> crops{0};const auto city=t::q::build(w,crops);
+    (void)t::crop(w,city.farm,0,{95,115});
+    const auto channel=t::q::farm(w,city.farm).courier_id;
+    t::until(w,[&]{const auto& actor=w.courier(channel);return t::q::active(w,city.farm)&&
+        t::q::worker(w,city.farm).phase==sim::PhysicalFoodGrowerPhase::Outward&&actor.edge_progress>0&&
+        actor.path_vertex+1<actor.path.size()&&w.object_at(actor.path[actor.path_vertex+1])==sim::Object::Empty;},
+        "Placement inspection control lacks a real begun Grower edge into an empty cell");
+    auto actor=w.courier(channel);sim::Command field{sim::CommandType::PlaceOriginalMilletField,actor.path[actor.path_vertex+1]};
+    field.building_id=city.farm;auto info=inspect(w,field);
+    check(!info.validation.accepted&&info.validation.reason.find("Food Grower")!=std::string::npos&&
+        info.chosen_parent==city.farm&&parent(info,city.farm).has_capacity&&parent(info,city.farm).in_range,
+        "A real begun Grower cell was admitted by a partial field-only inspection");
+    t::refused(w,field,"Inspected begun Grower footprint changed actor, work, funds or identities");
+    t::until(w,[&]{const auto& live=w.courier(channel);return t::q::active(w,city.farm)&&
+        t::q::worker(w,city.farm).phase==sim::PhysicalFoodGrowerPhase::Outward&&!live.edge_progress&&
+        !live.path.empty()&&w.object_at(live.path[live.path_vertex])==sim::Object::Empty;},
+        "Placement inspection control lacks a real current Grower cell between paid source and field");
+    actor=w.courier(channel);field.cell=actor.path[actor.path_vertex];info=inspect(w,field);
+    check(!info.validation.accepted&&info.validation.reason.find("Food Grower")!=std::string::npos,
+        "A real current Grower cell lost its complete ordinary placement refusal");
+    t::refused(w,field,"Inspected current Grower footprint changed actor, work, funds or identities");
+    check(f.restore(w.snapshot()).snapshot()==w.snapshot(),"Queried begun/current Grower did not retain exact source-bound restore");t::valid(w);
+}
+
+void paid_hemp_plant_inspection_keeps_explicit_kind_ambiguity_and_closed_counts() {
+    t::Fixture f;auto w=f.world();const auto hemp=t::purchase(w,sim::CommandType::PlaceOriginalHempFarm,{90,110});
+    sim::Command command{sim::CommandType::PlaceOriginalHempField,{92,110}};
+    auto info=inspect(w,command);check(info.supported&&!info.validation.accepted&&!info.requested_parent&&!info.chosen_parent&&
+        info.parent_count==1&&!info.work_area_count,"Unbound Hemp silently acquired a Farm or invented a work area");
+    command.building_id=hemp;info=inspect(w,command);
+    check(info.validation.accepted&&info.chosen_parent==hemp&&info.work_area_count==8&&area_cell(info,{89,110})&&
+        area_cell(info,{92,111})&&!area_cell(info,{89,109})&&!area_cell(info,{90,110})&&parent(info,hemp).has_capacity,
+        "Hemp inspection replaced exact cardinal2x2 adjacency with a Food/plant square");
+    t::f::buy(w,command);command.cell={92,111};info=inspect(w,command);
+    check(!info.validation.accepted&&info.validation.reason=="Hemp Farm already owns its paid Field"&&
+        info.chosen_parent==hemp&&parent(info,hemp).active_children==1&&parent(info,hemp).lifetime_children==1&&
+        !parent(info,hemp).has_capacity&&info.lifetime_children==1&&info.global_children_limit==2,
+        "Hemp lifetime binding was treated as another free current Field slot");
+    const auto tea=t::purchase(w,sim::CommandType::PlaceOriginalTeaCuringShed,{100,110});
+    const auto peer=t::purchase(w,sim::CommandType::PlaceOriginalTeaCuringShed,{106,110});
+    command={sim::CommandType::PlaceOriginalTeaBush,{103,113}};info=inspect(w,command);
+    check(!info.validation.accepted&&!info.chosen_parent&&info.parent_count==2&&parent(info,tea).in_range&&parent(info,peer).in_range&&
+        info.explanation.find("multiple matching paid plantation sources")!=std::string::npos,
+        "Ambiguous Tea sources acquired a default parent or became a Food distance tie");
+    command.building_id=tea;info=inspect(w,command);
+    check(info.validation.accepted&&info.chosen_parent==tea&&info.work_area_count==64&&
+        area_cell(info,{97,107})&&area_cell(info,{104,114})&&!area_cell(info,{105,114}),
+        "Plantation inspection changed the exact range3 source footprint");
+    t::f::buy(w,command);check(w.plantations_state()->plants.back().source_id==tea,
+        "Paid plant binding disagrees with the actual inspection");
+    command.cell={98,113};command.building_id={};info=inspect(w,command);
+    check(!info.validation.accepted&&info.chosen_parent==tea&&!info.requested_parent,
+        "Plant inspection normalized the unchanged unbound command instead of preserving ordinary explicit-parent validation");
+    command.building_id=hemp;info=inspect(w,command);
+    check(!info.validation.accepted&&info.requested_parent==hemp&&!info.chosen_parent&&!info.work_area_count&&
+        info.explanation.find("not a paid matching plantation source")!=std::string::npos,
+        "Wrong-kind Hemp owner became a Tea parent or lost its requested identity");
+    command={sim::CommandType::PlaceOriginalHempField,{92,111}};command.building_id=tea;info=inspect(w,command);
+    check(!info.validation.accepted&&info.requested_parent==tea&&!info.chosen_parent&&
+        info.explanation.find("not a paid matching Hemp Farm")!=std::string::npos,"Tea source became an explicit Hemp Farm");
+    command={sim::CommandType::PlaceRoad,{80,110}};info=inspect(w,command);check(!info.supported&&!info.parent_count&&!info.work_area_count,
+        "Non-agriculture command acquired field-placement interpretation");
+    t::valid(w);
+
+    auto closed=f.world();const auto owner=t::purchase(closed,sim::CommandType::PlaceOriginalFoodFarm,{90,110});
+    t::f::buy(closed,sim::begin_agriculture_drain(owner));t::f::buy(closed,sim::demolish_building(owner));
+    command={sim::CommandType::PlaceOriginalWheatField,{93,110}};command.building_id=owner;info=inspect(closed,command);
+    check(!info.validation.accepted&&!info.chosen_parent&&!parent(info,owner).active&&info.lifetime_bodies==1&&
+        info.lifetime_channels==t::channels(closed)&&info.lifetime_channels==closed.couriers().size()+12,
+        "Closed Farm erased its paid body or retained physical channels from the shared lifetime accounting");
+    check(f.restore(closed.snapshot()).snapshot()==closed.snapshot(),"Closed inspected source lost exact restore authority");t::valid(closed);
+    t::Fixture aquatic;prepare_kind(aquatic,5);auto accounted=aquatic.world();const auto city=t::build(accounted);
+    (void)raw_source(accounted,city,5);t::operate(accounted,city.farm,true);(void)raw_source(accounted,city,6);
+    command={sim::CommandType::PlaceOriginalWheatField,{94,113}};command.building_id=city.farm;info=inspect(accounted,command);
+    check(accounted.fishing_state()->quays.size()==1&&accounted.hunting_state()->tents.size()==1&&
+        info.lifetime_channels==t::channels(accounted)&&info.lifetime_channels==accounted.couriers().size()+14,
+        "Placement accounting omitted a real reserved Boat/Hunter channel or the fixed wildlife channels");t::valid(accounted);
+}
 void policy_boundaries_and_historical_exactness() {
+    paid_food_placement_inspection_keeps_full_explicit_and_unbound_selection_exact();
+    real_current_and_begun_grower_cells_keep_full_placement_refusals();
+    paid_hemp_plant_inspection_keeps_explicit_kind_ambiguity_and_closed_counts();
     t::Fixture f;auto w=f.world();const auto city=t::build(w);const auto channels=t::channels(w),bodies=w.buildings().size();
     check(w.rule_version()==41&&sim::rule_version_supported(w.profile(),41)&&!sim::rule_version_supported(w.profile(),42)&&
         sim::current_rule_version(w.profile())==4,"Advanced logistics lost explicit41 or historical defaults");
