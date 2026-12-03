@@ -1410,6 +1410,7 @@ void SandboxView::load_now() {
     auto candidate=std::make_unique<simulation::World>(std::move(replacement));
     background_.set_original_road_ground(candidate->map_permissions());
     world_=std::move(candidate);
+    placement_parents_={};agriculture_placement_.reset();prepared_tool_preview_.reset();tool_context_world_=nullptr;
     prepare_original_field_order(true);
     prepare_source_cell_ramp_visuals();
     refresh_ramp_visual_topology();
@@ -3664,10 +3665,10 @@ void SandboxView::reset_camera() {
     }
     refresh_hover();
 }
-void SandboxView::resize_camera() {
-    update_layout(true);
+void SandboxView::resize_camera(bool prepare_hover) {
+    update_layout(true,prepare_hover);
 }
-void SandboxView::update_layout(bool preserve_center) {
+void SandboxView::update_layout(bool preserve_center,bool prepare_hover) {
     int width=0,height=0,window_width=0,window_height=0;
     if (!SDL_GetCurrentRenderOutputSize(renderer_,&width,&height))
         throw std::runtime_error(SDL_GetError());
@@ -3706,7 +3707,13 @@ void SandboxView::update_layout(bool preserve_center) {
         (void)SDL_GetMouseState(&mouse_x,&mouse_y);
         pointer_=render_point(mouse_x,mouse_y);
     }
-    refresh_hover();
+    if(prepare_hover)refresh_hover();
+    else {
+        // A draw may discover a resize before the queued window event/update.
+        // Invalidate the old pick; prepare its paid validation outside drawing.
+        cancel_gesture();
+        hover_dirty_=true;hovered_.reset();prepared_tool_preview_.reset();agriculture_placement_.reset();
+    }
 }
 void SandboxView::place_demo() {
     if (simulation::market_profile(rules_)) {
@@ -4049,6 +4056,16 @@ simulation::Command SandboxView::placement_command(simulation::Cell cell) const 
     simulation::Command command{command_type(rules_,tool_,original_influence_fixture()),cell};
     if (tool_==47) command.orientation=irrigation_orientation_;
     if (tool_==49) command.orientation=fishing_orientation_;
+    if(advanced_food_logistics()&&placement_family(tool_)) {
+        command.building_id=active_placement_parent().value_or(simulation::BuildingId{});
+        // Plant construction has always used a concrete resolved source operand.
+        // Resolve only the unbound UI mode through the same World selector.
+        if(tool_>=38&&tool_<=40&&!active_placement_parent()) {
+            const auto plant=*simulation::placed_object(command.type);
+            command.building_id=world_->plantation_source_for_plant(plant,cell).value_or(simulation::BuildingId{});
+        }
+        return command;
+    }
     if (tool_==17 || (!original_agriculture() && (tool_==19 || tool_==20))) command.building_id=selected_building().value_or(simulation::BuildingId{});
     if (multi_field_agriculture() && (tool_==19 || tool_==20 || tool_==43 || tool_==44 || tool_==45)) {
         if (const auto selected=selected_building()) {
@@ -4356,7 +4373,7 @@ bool SandboxView::action_enabled(sandbox_ui::Action action) const {
         const auto command=field ? simulation::CommandType::PlaceOriginalHempField:simulation::CommandType::PlaceOriginalHempFarm;
         if (count_kind(kind)>=2 || world_->treasury()<world_->construction_cost(command)) return false;
         if (field) {
-            const auto selected=selected_building();
+            const auto selected=advanced_food_logistics()?placement_parents_[2]:selected_building();
             if (!selected || world_->building(*selected).kind!=simulation::Object::OriginalHempFarm) return false;
             const auto& farms=world_->original_production_state()->hemp_farms;
             const auto farm=std::find_if(farms.begin(),farms.end(),[&](const auto& row){return row.farm_id==*selected;});
@@ -4499,7 +4516,7 @@ std::string SandboxView::action_disabled_reason(sandbox_ui::Action action) const
     if(action==A::OriginalHempField) {
         if(std::count_if(world_->buildings().begin(),world_->buildings().end(),[](const auto& b){return b.placed&&b.kind==simulation::Object::OriginalHempField;})>=2)
             return "Hemp Field quota reached (2/2); no additional active field is supported";
-        const auto id=selected_building();
+        const auto id=advanced_food_logistics()?placement_parents_[2]:selected_building();
         if(!id||world_->building(*id).kind!=simulation::Object::OriginalHempFarm)return "Select an existing paid Hemp Farm before choosing Hemp Field";
         for(const auto& farm:world_->original_production_state()->hemp_farms)if(farm.farm_id==*id&&farm.field_id)
             return "Selected Hemp Farm already has its field";
@@ -4538,16 +4555,105 @@ void SandboxView::reveal_tool_action(sandbox_ui::Action action) {
         if(tool_group_!=*group||tool_page_!=page) {tool_group_=*group;tool_page_=page;industry_page_=*group==sandbox_ui::ToolGroup::Materials;update_layout(true);}
     }
 }
+std::size_t SandboxView::placement_family(int tool) {
+    if(tool==19||tool==20||(tool>=43&&tool<=45))return 1;
+    if(tool==17)return 2;
+    if(tool>=38&&tool<=40)return static_cast<std::size_t>(tool-35);
+    return 0;
+}
+std::optional<simulation::BuildingId> SandboxView::active_placement_parent() const {
+    return advanced_food_logistics()&&placement_family(tool_)?placement_parents_[placement_family(tool_)]:std::nullopt;
+}
+void SandboxView::bind_placement_parent_from_selection() {
+    if(!advanced_food_logistics()||!world_||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_||selected_landscape_)return;
+    const auto id=selected_building();if(!id)return;
+    const auto& body=world_->building(*id);if(!body.placed)return;
+    if(body.kind==simulation::Object::OriginalFoodFarm)placement_parents_[1]=*id;
+    else if(body.kind==simulation::Object::OriginalHempFarm)placement_parents_[2]=*id;
+    else if(body.kind>=simulation::Object::OriginalTeaCuringShed237&&body.kind<=simulation::Object::OriginalSilkwormShed239)
+        placement_parents_[3+static_cast<std::size_t>(body.kind)-static_cast<std::size_t>(simulation::Object::OriginalTeaCuringShed237)]=*id;
+    else {
+        for(const auto& field:world_->agriculture_fields())if(field.field_id==*id)placement_parents_[1]=field.farm_id;
+        for(const auto& farm:world_->original_production_state()->hemp_farms)if(farm.field_id==id)placement_parents_[2]=farm.farm_id;
+        for(const auto& plant:world_->plantations_state()->plants)if(plant.plant_id==*id) {
+            const auto kind=world_->building(plant.source_id).kind;
+            placement_parents_[3+static_cast<std::size_t>(kind)-static_cast<std::size_t>(simulation::Object::OriginalTeaCuringShed237)]=plant.source_id;
+        }
+    }
+    tool_context_tick_=UINT64_MAX;hover_dirty_=true;
+}
+sandbox_ui::Rect SandboxView::placement_parent_cycle_rect() const {
+    if(!advanced_food_logistics()||!placement_family(tool_))return {};
+    const auto& r=layout_.tool_context;const auto scale=layout_.scale;
+    const int clear=std::min(r.w,128*scale),width=std::min(128*scale,std::max(0,r.w-clear-4*scale));
+    return {r.x+r.w-clear-4*scale-width,r.y,width,std::min(r.h,24*scale)};
+}
+sandbox_ui::Rect SandboxView::placement_parent_clear_rect() const {
+    if(!advanced_food_logistics()||!placement_family(tool_))return {};
+    const auto& r=layout_.tool_context;const auto scale=layout_.scale;
+    const int width=std::min(r.w,128*scale);
+    return {r.x+r.w-width,r.y,width,std::min(r.h,24*scale)};
+}
+void SandboxView::cycle_placement_parent() {
+    const auto family=placement_family(tool_);
+    if(!advanced_food_logistics()||!family||!world_||!input_focused_||walker_diagnostic_open_)return;
+    constexpr std::array kinds{simulation::Object::Empty,simulation::Object::OriginalFoodFarm,simulation::Object::OriginalHempFarm,
+        simulation::Object::OriginalTeaCuringShed237,simulation::Object::OriginalLacquerRefinery238,simulation::Object::OriginalSilkwormShed239};
+    const auto current=active_placement_parent();std::optional<simulation::BuildingId> first,next;
+    for(const auto& body:world_->buildings())if(body.placed&&body.kind==kinds[family]) {
+        if(!first)first=body.id;
+        if(!next&&(!current||body.id>*current))next=body.id;
+    }
+    if(!next)next=first;
+    cancel_gesture();
+    if(!next){last_message_="No matching paid parent; buy its source first";return;}
+    clear_visual_selection();selected_=world_->building(*next).cell;income_open_=false;described_tool_action_.reset();
+    panel_scroll_=inspector_hint_scroll_=original_house_scroll_=0;
+    bind_placement_parent_from_selection();refresh_hover(true);
+    last_message_="Explicit parent #"+std::to_string(static_cast<unsigned>(*next))+"; Auto / clear removes only this tool family's binding";
+}
+void SandboxView::clear_placement_parent() {
+    if(!advanced_food_logistics()||!placement_family(tool_)||!input_focused_||walker_diagnostic_open_)return;
+    cancel_gesture();placement_parents_[placement_family(tool_)].reset();described_tool_action_.reset();
+    tool_context_tick_=UINT64_MAX;refresh_hover(true);
+    last_message_=tool_==17?"Hemp parent cleared; select or cycle a paid Hemp Farm":
+        "Automatic parent selection restored; the preview identifies its actual choice";
+}
+const simulation::AgriculturePlacementInspection* SandboxView::agriculture_placement_inspection() const {
+    if(!advanced_food_logistics()||!placement_family(tool_)||!agriculture_placement_||!prepared_tool_context_current())return nullptr;
+    return &*agriculture_placement_;
+}
+bool SandboxView::prepared_tool_context_current() const {
+    const auto cell=hovered_?hovered_:tool_preview_cell_;
+    const auto parent=placement_family(tool_)?active_placement_parent():selected_building();
+    const auto orientation=tool_==47?irrigation_orientation_:tool_==49?fishing_orientation_:std::uint8_t{0};
+    return world_&&cell&&tool_context_world_==world_.get()&&prepared_tool_==tool_&&prepared_tool_cell_==cell&&
+        prepared_tool_parent_==parent&&prepared_tool_orientation_==orientation&&tool_context_tick_==world_->ticks()&&
+        tool_context_sequence_==world_->command_sequence()&&tool_context_road_revision_==world_->road_revision();
+}
+simulation::CommandResult SandboxView::displayed_placement_preview(simulation::Cell cell) const {
+    if(!advanced_food_logistics())return preview(cell);
+    if(prepared_tool_preview_&&prepared_tool_context_current()&&prepared_tool_cell_==cell)
+        return *prepared_tool_preview_;
+    return {false,false,"Placement preview pending; move the pointer to refresh",world_->command_sequence(),world_->ticks()};
+}
 void SandboxView::prepare_tool_context(bool force) {
     if(!advanced_food_logistics()||!world_)return;
-    if(!tool_preview_cell_||tool_==5) {tool_preview_reason_.clear();return;}
-    const auto parent=selected_building();
+    if(!tool_preview_cell_||tool_==5) {tool_preview_reason_.clear();prepared_tool_preview_.reset();agriculture_placement_.reset();return;}
+    const auto parent=placement_family(tool_)?active_placement_parent():selected_building();
     const auto orientation=tool_==47?irrigation_orientation_:tool_==49?fishing_orientation_:std::uint8_t{0};
-    if(!force&&tool_context_tick_==world_->ticks()&&tool_context_sequence_==world_->command_sequence()&&
+    if(!force&&tool_context_world_==world_.get()&&tool_context_tick_==world_->ticks()&&tool_context_sequence_==world_->command_sequence()&&
+        tool_context_road_revision_==world_->road_revision()&&
         prepared_tool_==tool_&&prepared_tool_cell_==tool_preview_cell_&&prepared_tool_parent_==parent&&
         prepared_tool_orientation_==orientation)return;
-    tool_preview_reason_=preview(*tool_preview_cell_).reason;
+    agriculture_placement_.reset();
+    if(placement_family(tool_)) {
+        agriculture_placement_=world_->inspect_agriculture_placement(placement_command(*tool_preview_cell_));
+        prepared_tool_preview_=agriculture_placement_->validation;
+        tool_preview_reason_=agriculture_placement_->explanation;
+    } else {prepared_tool_preview_=preview(*tool_preview_cell_);tool_preview_reason_=prepared_tool_preview_->reason;}
     tool_context_tick_=world_->ticks();tool_context_sequence_=world_->command_sequence();
+    tool_context_road_revision_=world_->road_revision();tool_context_world_=world_.get();
     prepared_tool_=tool_;prepared_tool_cell_=tool_preview_cell_;prepared_tool_parent_=parent;prepared_tool_orientation_=orientation;
 }
 std::vector<std::string> SandboxView::tool_context_lines() const {
@@ -4560,18 +4666,38 @@ std::vector<std::string> SandboxView::tool_context_lines() const {
     if(tool_==19||tool_==20||(tool_>=43&&tool_<=45))parent="Food Farm: automatic unless explicitly selected";
     if(tool_>=38&&tool_<=40)parent="Matching plantation source: selected or automatic at location";
     if(tool_==52)parent="Earlier cardinal-adjacent unbound paid Market required";
-    if((tool_==17||tool_==19||tool_==20||(tool_>=38&&tool_<=45))&&selected_building()) {
-        const auto id=*selected_building();const auto& body=world_->building(id);
-        if((tool_==17&&body.kind==simulation::Object::OriginalHempFarm)||
-            ((tool_==19||tool_==20||(tool_>=43&&tool_<=45))&&body.kind==simulation::Object::OriginalFoodFarm))
-            parent=std::string(object_name(body.kind))+" #"+std::to_string(static_cast<unsigned>(id));
-        else if(tool_==19||tool_==20||(tool_>=43&&tool_<=45))for(const auto& field:world_->agriculture_fields())if(field.field_id==id)
-            parent="Food Farm #"+std::to_string(static_cast<unsigned>(field.farm_id))+" (selected field)";
+    const auto* placement=agriculture_placement_inspection();
+    if(placement_family(tool_)) {
+        if(const auto explicit_parent=active_placement_parent())parent="Explicit #"+std::to_string(static_cast<unsigned>(*explicit_parent))+" (retained)";
+        else if(tool_==17)parent="Explicit Hemp Farm required; Ctrl-N or Cycle parent";
+        else if(placement&&placement->chosen_parent)parent="Automatic -> #"+std::to_string(static_cast<unsigned>(*placement->chosen_parent))+" (not bound)";
+        else parent="Automatic; no eligible parent at the current cell";
     }
-    std::string reason=tool_preview_reason_.empty()?"Point at a map cell for the actual placement result; H opens full Help":tool_preview_reason_;
+    std::string reason=prepared_tool_context_current()&&!tool_preview_reason_.empty()?tool_preview_reason_:
+        "Point at a map cell for a fresh placement result; H opens full Help";
+    if(prepared_tool_context_current()&&prepared_tool_cell_)reason="Cell "+std::to_string(prepared_tool_cell_->x)+","+std::to_string(prepared_tool_cell_->y)+": "+reason;
     if(described_tool_action_) {const auto disabled=action_disabled_reason(*described_tool_action_);if(!disabled.empty())reason=std::string(grouped_action_name(*described_tool_action_))+": "+disabled;}
-    const auto columns=static_cast<std::size_t>(std::max(1,(layout_.tool_context.w)/(10*layout_.scale)));
-    return sandbox_ui::wrap_text({"Tool: "+name+" | wheel here for full details","Parent: "+parent,"Reason: "+reason},columns);
+    std::vector<std::string> rows{"Tool: "+name+" | wheel here for full details","Parent: "+parent,"Reason: "+reason};
+    if(placement) {
+        for(std::size_t n=0;n<placement->parent_count;++n) {
+            const auto& p=placement->parents[n];
+            if(placement->requested_parent!=p.id&&placement->chosen_parent!=p.id)continue;
+            rows.push_back("Parent children: active "+std::to_string(p.active_children)+"/"+std::to_string(p.active_limit)+
+                "; lifetime "+std::to_string(p.lifetime_children));break;
+        }
+        rows.push_back("Lifetime child purchases "+std::to_string(placement->lifetime_children)+"/"+std::to_string(placement->global_children_limit));
+        rows.push_back("Lifetime bodies "+std::to_string(placement->lifetime_bodies)+"/"+std::to_string(placement->body_limit)+
+            " | channels "+std::to_string(placement->lifetime_channels)+"/"+std::to_string(placement->channel_limit));
+        rows.push_back("Price "+std::to_string(placement->cost)+" Funds | available "+std::to_string(placement->funds));
+        if(tool_==43)rows.push_back("Rice: source fertility "+(placement->source_fertility?std::to_string(*placement->source_fertility):"unknown")+
+            "; requires 100, independently of Pump/water");
+        rows.push_back("Blue range is geometry only; occupied cells remain blocked. Candidate color uses the full World check.");
+        rows.push_back("Cycle parent selects a paid source; Auto / clear removes this binding. Ctrl-Backspace also clears.");
+    }
+    rows.push_back("Wheel here for full details; H opens Help");
+    const int width=placement_family(tool_)?std::max(0,placement_parent_cycle_rect().x-layout_.tool_context.x-8*layout_.scale):layout_.tool_context.w;
+    const auto columns=static_cast<std::size_t>(std::max(1,width/(10*layout_.scale)));
+    return sandbox_ui::wrap_text(rows,columns);
 }
 scene::Point SandboxView::source_cell_ramp_ground(const simulation::SourceCellRamp& ramp) const {
     const double u=ramp.source_cell.x-double(geometry_.border),v=ramp.source_cell.y-double(geometry_.border);
@@ -4621,6 +4747,7 @@ void SandboxView::cancel_gesture() {
     pressed_button_.reset();
     pressed_building_.reset();
     pressed_field_link_.reset();
+    pressed_agriculture_placement_.reset();pressed_placement_parent_action_.reset();
     pressed_land_trade_action_.reset();
     pressed_operation_action_.reset();
     pressed_demolition_=false;
@@ -4798,6 +4925,7 @@ void SandboxView::select_supplement_building(simulation::Object kind) {
     if (!next) {last_message_=std::string("No paid ")+object_name(kind)+" to inspect";return;}
     cancel_gesture();clear_visual_selection();
     const auto& body=world_->building(*next);selected_=body.cell;tool_=5;income_open_=false;
+    bind_placement_parent_from_selection();
     panel_scroll_=inspector_hint_scroll_=original_house_scroll_=0;
     panel_open_=true;update_layout(true);
     camera_.center_on(world_for({double(body.cell.x),double(body.cell.y)}));
@@ -5349,6 +5477,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             return;
         }
         if (advanced_food_logistics() && !walker_diagnostic_open_) {
+            if((event.key.mod&SDL_KMOD_CTRL)&&event.key.key==SDLK_BACKSPACE) {clear_placement_parent();return;}
             if ((event.key.mod&SDL_KMOD_SHIFT) && event.key.key==SDLK_L) {
                 perform_action((event.key.mod&SDL_KMOD_CTRL) ? sandbox_ui::Action::PreviousFoodRoute:sandbox_ui::Action::CycleFoodRoute);return;
             }
@@ -5453,6 +5582,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         else if (event.key.key==SDLK_F5) perform_action(sandbox_ui::Action::Save);
         else if (event.key.key==SDLK_F9) perform_action(sandbox_ui::Action::Load);
         else if (event.key.key==SDLK_Z) {
+            if(pressed_agriculture_placement_)cancel_gesture();
             const double target=camera_.zoom<1.5 ? 2.0:camera_.zoom<3.0 ? 4.0:1.0;
             camera_.zoom_at({static_cast<double>(layout_.map.x+layout_.map.w/2),
                              static_cast<double>(layout_.map.y+layout_.map.h/2)},
@@ -5552,6 +5682,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
     }
     if (event.type==SDL_EVENT_MOUSE_WHEEL) {
         if (!std::isfinite(event.wheel.y)) return;
+        if(pressed_agriculture_placement_)cancel_gesture();
         const auto point=render_point(event.wheel.mouse_x,event.wheel.mouse_y);
         if (point) {
             pointer_=point;
@@ -5624,6 +5755,12 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         // An invalid new press cannot leave an older map/UI press armed for
         // a later valid release. Coordinates stay unmodified and rejected.
         if (!pointer_) { cancel_gesture();return; }
+        if(placement_parent_cycle_rect().contains(pointer_->x,pointer_->y)) {
+            pressed_placement_parent_action_=PlacementParentAction::Cycle;ui_pressed_=true;return;
+        }
+        if(placement_parent_clear_rect().contains(pointer_->x,pointer_->y)) {
+            pressed_placement_parent_action_=PlacementParentAction::Clear;ui_pressed_=true;return;
+        }
         if(const auto action=land_trade_action_at(pointer_->x,pointer_->y)) {
             pressed_land_trade_action_=action;ui_pressed_=true;return;
         }
@@ -5668,6 +5805,8 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         if (!cell && !landscape_hit && !(debug_open_ &&
             tool_==(simulation::production_profile(rules_) ? 5:4))) return;
         map_pressed_=true;
+        if(const auto* placement=agriculture_placement_inspection();placement&&cell)
+            pressed_agriculture_placement_=PressedAgriculturePlacement{*cell,tool_,placement->chosen_parent};
         if(tool_==15 && cell) {ramp_start_=cell;refresh_hover(true);}
         if(tool_==14 && cell) {bridge_start_=cell;refresh_hover(true);}
         if (tool_==46 && cell) {irrigation_start_=cell;refresh_hover(true);}
@@ -5696,6 +5835,12 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             return;
         }
         if (ui_pressed_) {
+            if(pressed_placement_parent_action_) {
+                const auto action=*pressed_placement_parent_action_;
+                const auto rect=action==PlacementParentAction::Cycle?placement_parent_cycle_rect():placement_parent_clear_rect();
+                const bool match=pointer_&&rect.contains(pointer_->x,pointer_->y);
+                cancel_gesture();if(match) {if(action==PlacementParentAction::Cycle)cycle_placement_parent();else clear_placement_parent();}return;
+            }
             if(pressed_field_link_) {
                 const auto field=*pressed_field_link_;const bool match=pointer_&&field_link_at(pointer_->x,pointer_->y)==field;
                 cancel_gesture();if(match)select_inspected_field(field);return;
@@ -5734,6 +5879,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
                 const auto entries=placed_buildings();
                 if (index && *index<entries.size() && entries[*index]==*pressed_building_) {
                     clear_visual_selection(); selected_=world_->building(*pressed_building_).cell; income_open_=false;
+                    bind_placement_parent_from_selection();
                     panel_scroll_=0;
                     inspector_hint_scroll_=0;
                     original_house_scroll_=0;
@@ -5783,8 +5929,22 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
                 if (selected_!=cell) { panel_scroll_=0;inspector_hint_scroll_=0;original_house_scroll_=0; }
                 clear_visual_selection();
                 selected_=cell;
+                bind_placement_parent_from_selection();
             }
-            else (void)request_execute(placement_command(*cell));
+            else if(advanced_food_logistics()&&placement_family(tool_)) {
+                if(!pressed_agriculture_placement_||pressed_agriculture_placement_->cell!=*cell||pressed_agriculture_placement_->tool!=tool_)
+                    last_message_="Placement gesture changed; point at the intended cell and click again";
+                else {
+                    auto command=placement_command(*cell);
+                    const auto current=world_->inspect_agriculture_placement(command);
+                    if(current.chosen_parent!=pressed_agriculture_placement_->parent)
+                        last_message_="Parent choice changed since press; review the new preview and click again";
+                    else {
+                        if(current.chosen_parent)command.building_id=*current.chosen_parent;
+                        (void)request_execute(command);
+                    }
+                }
+            } else (void)request_execute(placement_command(*cell));
         }
         cancel_gesture();
         refresh_hover();
@@ -5800,6 +5960,7 @@ void SandboxView::update(double seconds,PanKeyState keys) {
     performance::ScopedTimer timer(performance::Timing::SimulationUpdate);
     if (budget_warning_ || pending_demolition_) return;
     const double movement=400.0*std::clamp(seconds,0.0,0.05);
+    if(pressed_agriculture_placement_&&movement>0&&(keys.a||keys.left||keys.d||keys.right||keys.w||keys.up||keys.s||keys.down))cancel_gesture();
     if (input_focused_ && !road_start_ && !irrigation_start_ && !bridge_start_ && !ramp_start_) {
         if (keys.a || keys.left) camera_.offset.x+=movement;
         if ((!simulation::desirability_profile(rules_) && keys.d) || keys.right) camera_.offset.x-=movement;
@@ -6308,6 +6469,7 @@ bool SandboxView::select_visual(scene::Point screen) {
         selected_=simulation::Cell{static_cast<int>(stored->cell.x),static_cast<int>(stored->cell.y)};
         selected_landscape_=true;
     }
+    bind_placement_parent_from_selection();
     return true;
 }
 bool SandboxView::draw_diamond(scene::Point world,std::uint8_t r,std::uint8_t g,std::uint8_t b,bool fill,float alpha) {
@@ -6901,7 +7063,7 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
         }
     }
     if (!road_start_ && !irrigation_start_ && !bridge_start_ && !ramp_start_ && hovered_ && tool_!=14 && tool_!=15 && tool_!=46 && tool_!=48 && tool_!=(simulation::production_profile(rules_) ? 5:4)) {
-        const auto result=preview(*hovered_);
+        const auto result=displayed_placement_preview(*hovered_);
         const auto object=tool_==2 ? simulation::Object::ClaySource:
             tool_==3 ? simulation::Object::Pottery:
             tool_==4 ? simulation::Object::Warehouse:
@@ -7160,6 +7322,13 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
         for (std::size_t i=0;i<instances.size();++i)
             if (!draw_instance(i)) return false;
     }
+    if(hovered_)if(const auto* placement=agriculture_placement_inspection())
+        for(std::size_t n=0;n<placement->work_area_count;++n) {
+            const auto cell=placement->work_area[n];const auto top=world_for({double(cell.x),double(cell.y)});
+            // Blue is only the actual parent's geometric work area. These
+            // cells may contain bodies, terrain or current/begun actor claims.
+            if(!draw_diamond({top.x,top.y-20},90,145,205,false))return false;
+        }
     if (original_irrigation()) {
         if (!draw_irrigation_overlay()) return false;
         if (irrigation_start_) {
@@ -7173,7 +7342,7 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
             }
         } else if (hovered_ && (tool_==46 || tool_==48)) {
             const auto top=world_for({double(hovered_->x),double(hovered_->y)});
-            const auto allowed=preview(*hovered_).accepted;
+            const auto allowed=displayed_placement_preview(*hovered_).accepted;
             if (!draw_diamond({top.x,top.y-20},allowed ? 65:235,allowed ? 220:70,90,false)) return false;
         }
         if (hovered_ && tool_==47) {
@@ -7377,7 +7546,7 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
         return draw_diamond({ground.x,ground.y-20},bank?90:230,bank?200:65,bank?220:65,false);
     }
     if (hovered_ && tool_!=14 && tool_!=15 && tool_!=(simulation::production_profile(rules_) ? 5 : 4)) {
-        const auto result=preview(*hovered_);
+        const auto result=displayed_placement_preview(*hovered_);
         const auto object=tool_==2 ? simulation::Object::ClaySource:
             tool_==3 ? simulation::Object::Pottery:
             tool_==4 ? simulation::Object::Warehouse:
@@ -8154,6 +8323,7 @@ void SandboxView::select_inspected_field(simulation::BuildingId id) {
     const auto field=std::find_if(world_->agriculture_fields().begin(),world_->agriculture_fields().end(),[&](const auto& row){return row.field_id==id;});
     if(field==world_->agriculture_fields().end()||!world_->building(id).placed)return;
     cancel_gesture();clear_visual_selection();selected_=world_->building(id).cell;tool_=5;income_open_=false;
+    bind_placement_parent_from_selection();
     panel_scroll_=inspector_hint_scroll_=0;visual_frame_valid_=false;refresh_hover(true);
     last_message_="Inspecting paid Field #"+std::to_string(static_cast<unsigned>(id));
 }
@@ -10372,7 +10542,7 @@ std::string SandboxView::hud_status_line() const {
     }
     if (simulation::city_profile(rules_) && !road_start_ && !bridge_start_ && !ramp_start_ && hovered_ && tool_!=14 && tool_!=15 &&
         tool_!=(simulation::production_profile(rules_) ? 5:4)) {
-        const auto result=preview(*hovered_);
+        const auto result=displayed_placement_preview(*hovered_);
         if (!result.accepted && std::string_view(result.reason)=="Not enough money") {
             const auto cost=world_->construction_cost(command_type(rules_,tool_,original_influence_fixture()));
             status="Need "+std::to_string(cost)+" funds; treasury "+
@@ -10848,10 +11018,19 @@ bool SandboxView::draw_hud() {
     if(advanced_food_logistics()&&layout_.tool_context.h>0) {
         const auto rows=tool_context_lines();
         const auto first=std::min(static_cast<std::size_t>(std::max(0,tool_context_scroll_)),rows.size()>3?rows.size()-3:0);
+        const int text_width=placement_family(tool_)?std::max(0,placement_parent_cycle_rect().x-layout_.tool_context.x-8*layout_.scale):layout_.tool_context.w;
         for(std::size_t row=0;row<3&&first+row<rows.size();++row)
             if(!SDL_SetRenderDrawColor(renderer_,225,236,241,255)||
                 !draw_text(layout_.tool_context.x,layout_.tool_context.y+static_cast<int>(row)*17*layout_.scale,
-                    rows[first+row],layout_.tool_context.w))return false;
+                    rows[first+row],std::max(0,text_width)))return false;
+        for(const bool clear:{false,true}) {
+            const auto rect=clear?placement_parent_clear_rect():placement_parent_cycle_rect();
+            if(rect.w<=0||rect.h<=0)continue;
+            const SDL_FRect box{float(rect.x),float(rect.y),float(rect.w),float(rect.h)};
+            if(!SDL_SetRenderDrawColor(renderer_,43,65,84,255)||!SDL_RenderFillRect(renderer_,&box)||
+                !SDL_SetRenderDrawColor(renderer_,225,236,241,255)||
+                !draw_text(rect.x+4*layout_.scale,rect.y+5*layout_.scale,clear?(tool_==17?"Clear":"Auto / clear"):"Cycle parent",rect.w-8*layout_.scale))return false;
+        }
     }
     if (layout_.panel_open && income_open_) {
         if (!SDL_SetRenderDrawColor(renderer_,240,244,250,255)) return false;
@@ -11536,8 +11715,8 @@ bool SandboxView::draw_demolition_overlay() {
     return true;
 }
 bool SandboxView::render() {
-    if (hover_dirty_) refresh_hover();
-    resize_camera();
+    if (hover_dirty_&&!advanced_food_logistics()) refresh_hover();
+    resize_camera(!advanced_food_logistics());
     original_house_overlay_stats_={};
     if (!SDL_SetRenderViewport(renderer_,nullptr) ||
         !SDL_SetRenderClipRect(renderer_,nullptr) ||

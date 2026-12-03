@@ -179,6 +179,22 @@ reserved-return values. **F1** opens the retained technical/model/callback and
 reconfiguration details. Goods couriers are named from actual loaded goods;
 an empty channel keeps a neutral Goods title.
 
+For Rule41 Field/plant tools, selecting a paid Farm/source or its actual child
+sets an **Explicit parent** for that family. It survives repeated purchases,
+refusals, tool changes, Escape and camera movement. **Cycle parent** selects an
+existing matching source; **Auto / clear** (or **Ctrl-Backspace**) removes the
+binding. Hemp still requires an explicit paid Farm. Automatic Food selection
+keeps the existing nearest available Farm and canonical ties; selecting the new
+Field after purchase does not silently bind later purchases to it. Each material
+species has its own context. Loading a World clears these temporary UI choices.
+
+The blue work-area outline describes geometry, including occupied cells; only
+the current candidate's full World check decides green/red. Wheel over tool
+details for the actual chosen parent, active versus lifetime children, lifetime
+body/channel limits, price and available Funds. Rice requires immutable source
+fertility100; a Pump cannot bypass it and a dry valid site remains legal. A
+changed parent choice or interrupted placement gesture requires a fresh click.
+
 For a reproducible **empty Agriculture city**, use the normal menu rather than
 the direct sandbox command. Build the current checkout as above, then launch
 that file with your own data and a new private session path:

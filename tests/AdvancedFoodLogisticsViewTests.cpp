@@ -554,6 +554,241 @@ void actual_goods_and_mixed_food_names(t::Fixture& graphics_source,SDL_Window* w
         "Paid source/production/arrival chain did not earn every naming, growing and positive-stock witness");
     t::valid(earned);view->shutdown();
 }
+
+void placement_pointer(oe::SandboxView& view,SDL_Renderer* renderer,Point point,Uint32 type) {
+    float x=0,y=0;
+    check(SDL_RenderCoordinatesToWindow(renderer,float(point.x),float(point.y),&x,&y),
+        "Convert actual placement pointer coordinates");
+    SDL_Event e{};e.type=type;
+    if(type==SDL_EVENT_MOUSE_MOTION){e.motion.x=x;e.motion.y=y;}
+    else {e.button.button=SDL_BUTTON_LEFT;e.button.x=x;e.button.y=y;}
+    event(view,e);
+}
+Point placement_cell(oe::SandboxView& view,SDL_Renderer* renderer,sim::Cell cell) {
+    const auto ground=oe::maps::terrain_ground({unsigned(cell.x),unsigned(cell.y)},1);
+    center(view,ground);check(view.render(),"Render actual placement cell after camera movement");
+    const auto point=view.camera().world_to_screen(ground);
+    check(view.layout().map.contains(point.x,point.y)&&view.pick(point)==cell,
+        "Placement witness does not hit its actual source cell");
+    placement_pointer(view,renderer,point,SDL_EVENT_MOUSE_MOTION);view.update(0);
+    return point;
+}
+sim::AgriculturePlacementInspection prepared_placement(oe::SandboxView& view,sim::Command command) {
+    const auto before=view.world().snapshot();const auto routes=view.world().route_refresh_count();
+    const auto* prepared=view.agriculture_placement_inspection();
+    check(prepared&&prepared->supported,"Actual field hover lost its prepared World inspection");
+    const auto expected=view.world().validate(command);
+    check(prepared->validation.accepted==expected.accepted&&prepared->validation.changed==expected.changed&&
+        prepared->validation.reason==expected.reason&&prepared->validation.sequence==expected.sequence&&
+        prepared->validation.tick==expected.tick&&prepared->validation.diagnostic==expected.diagnostic,
+        "Prepared placement disagrees with complete ordinary validation of its actual parent/cell");
+    check(prepared->funds==view.world().treasury()&&prepared->cost==view.world().construction_cost(command.type)&&
+        prepared->lifetime_bodies==view.world().buildings().size()&&prepared->body_limit==82&&prepared->channel_limit==58,
+        "Prepared placement fabricated price, funds or lifetime bounds");
+    oe::performance::reset();oe::performance::set_enabled(true);
+    for(unsigned n=0;n<3;++n)check(view.agriculture_placement_inspection()==prepared,
+        "Prepared read-only getter replaced its observation during an unchanged epoch");
+    oe::performance::set_enabled(false);
+    for(unsigned n=0;n<static_cast<unsigned>(oe::performance::Counter::Count);++n)
+        check(!oe::performance::counter(static_cast<oe::performance::Counter>(n)),
+            "Prepared placement getter performed World, route or resource work");
+    check(view.world().snapshot()==before&&view.world().route_refresh_count()==routes,
+        "Reading/comparing placement observations mutated World or routes");
+    return *prepared;
+}
+sim::BuildingId place_food_field(oe::SandboxView& view,SDL_Renderer* renderer,sim::Cell cell,
+        sim::BuildingId expected_parent) {
+    sim::Command command{sim::CommandType::PlaceOriginalWheatField,cell};
+    const auto explicit_parent=view.active_placement_parent();command.building_id=explicit_parent.value_or(sim::BuildingId{});
+    const auto point=placement_cell(view,renderer,cell);const auto preview=prepared_placement(view,command);
+    check(preview.validation.accepted&&preview.chosen_parent==expected_parent&&preview.requested_parent==explicit_parent,
+        "Accepted preview chose another explicit/canonical Food Farm");
+    const auto before=view.world().snapshot();const auto children=view.world().agriculture_fields().size();
+    click(view,renderer,point);
+    const auto id=view.world().building_owner_at(cell);
+    check(id&&static_cast<unsigned>(*id)==before.next_building_id&&view.selected_building()==id,
+        "Ordinary field click did not publish/select its new paid identity");
+    check(view.world().agriculture_fields().size()==children+1&&
+        std::any_of(view.world().agriculture_fields().begin(),view.world().agriculture_fields().end(),
+            [&](const auto& field){return field.field_id==*id&&field.farm_id==expected_parent;})&&
+        view.world().treasury()==before.treasury-preview.cost&&view.world().ticks()==before.ticks&&
+        view.world().command_sequence()==before.command_sequence+1&&view.world().couriers().size()==before.couriers.size(),
+        "Field click changed its actual parent, price, one-command clock or channel budget");
+    check(view.active_placement_parent()==explicit_parent,
+        "Programmatic successful field selection silently changed Explicit/Unbound mode");
+    return *id;
+}
+void clear_placement_parent(oe::SandboxView& view,SDL_Renderer* renderer) {
+    check(view.render(),"Render real placement parent controls");const auto rect=view.placement_parent_clear_rect();
+    check(rect.w>0&&rect.h>0&&view.layout().tool_context.contains(rect.x+rect.w*.5,rect.y+rect.h*.5),
+        "Clear parent is not a visible control in the actual tool context");
+    click(view,renderer,{rect.x+rect.w*.5,rect.y+rect.h*.5});
+    check(!view.active_placement_parent(),"Visible Clear parent did not restore Unbound mode");
+}
+void explicit_and_unbound_paid_field_context(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    check(SDL_SetWindowSize(window,1440,1000),"Resize real parent-placement View");
+    auto view=empty(source,window,renderer);auto paid=view->world();
+    const auto a=t::purchase(paid,sim::CommandType::PlaceOriginalFoodFarm,{90,110});
+    const auto b=t::purchase(paid,sim::CommandType::PlaceOriginalFoodFarm,{104,110});
+    restore_earned(view,source,window,renderer,paid);control(*view,SDLK_O);view->set_tool(19);
+    check(view->active_placement_parent()==a,"User Ctrl-O did not establish the paid Food parent");
+    const auto first=place_food_field(*view,renderer,{93,110},a);
+    (void)place_food_field(*view,renderer,{93,111},a);
+    sim::Command outside{sim::CommandType::PlaceOriginalWheatField,{107,110}};outside.building_id=a;
+    const auto point=placement_cell(*view,renderer,outside.cell);const auto preview=prepared_placement(*view,outside);
+    check(!preview.validation.accepted&&preview.requested_parent==a&&preview.work_area_count==81&&
+        std::find(preview.work_area.begin(),preview.work_area.begin()+preview.work_area_count,sim::Cell{87,107})!=preview.work_area.begin()+preview.work_area_count&&
+        std::find(preview.work_area.begin(),preview.work_area.begin()+preview.work_area_count,sim::Cell{95,115})!=preview.work_area.begin()+preview.work_area_count,
+        "Explicit refusal lost its true parent or complete neutral Food work area");
+    const auto refused=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+    click(*view,renderer,point);
+    check(view->world().snapshot()==refused&&view->world().route_refresh_count()==routes&&view->active_placement_parent()==a,
+        "Rejected placement changed authority, routes or the explicitly selected parent");
+    clear_placement_parent(*view,renderer);
+    (void)place_food_field(*view,renderer,{93,112},a);
+    const auto field_b=place_food_field(*view,renderer,{107,110},b);
+    check(!view->active_placement_parent(),"Second canonical placement implicitly bound its auto-selected Field");
+
+    select(*view,renderer,b);oe::sandbox_ui::Rect link{};
+    for(unsigned n=0;n<16&&link.h<=0;++n){check(view->render(),"Render genuine Farm Field link");
+        link=view->diagnostic_field_link_rect(field_b);if(link.h<=0)scroll_inspector(*view,renderer);}
+    check(link.h>0,"Actual paid child link is not visible after bounded Inspector scroll");
+    const auto selected=view->world().snapshot();click(*view,renderer,{link.x+link.w*.5,link.y+link.h*.5});view->set_tool(19);
+    check(view->selected_building()==field_b&&view->active_placement_parent()==b&&view->world().snapshot()==selected,
+        "Genuine user Field-link selection did not bind its own parent neutrally");
+    select(*view,renderer,first);view->set_tool(19);
+    check(view->active_placement_parent()==a,"User pixel selection of a real child did not select its own parent");
+    for(const auto cell:std::array<sim::Cell,5>{{{93,113},{93,114},{93,115},{94,110},{94,111}}})
+        (void)place_food_field(*view,renderer,cell,a);
+    sim::Command ninth{sim::CommandType::PlaceOriginalWheatField,{94,112}};ninth.building_id=a;
+    const auto full_point=placement_cell(*view,renderer,ninth.cell);const auto full=prepared_placement(*view,ninth);
+    const auto row=std::find_if(full.parents.begin(),full.parents.begin()+full.parent_count,[&](const auto& parent){return parent.id==a;});
+    check(!full.validation.accepted&&full.validation.reason.find("eight")!=std::string::npos&&
+        row!=full.parents.begin()+full.parent_count&&row->active_children==8&&row->active_limit==8&&!row->has_capacity,
+        "Ninth-field preview hid the actual per-parent8 limit behind a missing-Farm cause");
+    const auto full_before=view->world().snapshot();click(*view,renderer,full_point);
+    check(view->world().snapshot()==full_before&&view->active_placement_parent()==a,
+        "Ninth-field refusal charged funds, changed actors/IDs or lost the explicit full parent");
+    clear_placement_parent(*view,renderer);view->set_tool(19);
+    (void)placement_cell(*view,renderer,{107,111});
+    sim::Command automatic{sim::CommandType::PlaceOriginalWheatField,{107,111}};
+    check(prepared_placement(*view,automatic).chosen_parent==b,"Unbound placement did not recover another actual eligible Farm");
+    t::valid(view->world());view->shutdown();
+}
+void placement_families_and_gesture_boundaries(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    auto view=empty(source,window,renderer);auto paid=view->world();
+    struct Family {int tool;sim::CommandType owner;sim::Cell cell;sim::BuildingId id{};};
+    std::array families{
+        Family{19,sim::CommandType::PlaceOriginalFoodFarm,{90,110}},
+        Family{17,sim::CommandType::PlaceOriginalHempFarm,{104,110}},
+        Family{38,sim::CommandType::PlaceOriginalTeaCuringShed,{114,110}},
+        Family{39,sim::CommandType::PlaceOriginalLacquerRefinery,{120,110}},
+        Family{40,sim::CommandType::PlaceOriginalSilkwormShed,{126,110}}};
+    for(auto& family:families)family.id=t::purchase(paid,family.owner,family.cell);
+    const auto second=t::purchase(paid,sim::CommandType::PlaceOriginalFoodFarm,{104,120});
+    restore_earned(view,source,window,renderer,paid);const auto before=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+    for(const auto& family:families){
+        if(family.tool==17)control(*view,SDLK_N);else select(*view,renderer,family.id);
+        view->set_tool(family.tool);check(view->active_placement_parent()==family.id,"Real source selection lost its independent tool-family parent");
+    }
+    for(const auto& family:families){view->set_tool(family.tool);
+        const auto point=placement_cell(*view,renderer,{94,120});
+        placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_BUTTON_DOWN);key(*view,SDLK_ESCAPE);view->set_tool(family.tool);
+        check(view->active_placement_parent()==family.id,"Tool/Escape changed a previously explicit family parent");}
+    view->set_tool(17);clear_placement_parent(*view,renderer);
+    (void)placement_cell(*view,renderer,{106,110});
+    sim::Command hemp{sim::CommandType::PlaceOriginalHempField,{106,110}};
+    check(!prepared_placement(*view,hemp).validation.accepted,"Cleared Hemp context silently inferred a Farm from Inspector selection");
+    for(const auto& family:families)if(family.tool!=17){view->set_tool(family.tool);
+        check(view->active_placement_parent()==family.id,"Clearing Hemp accidentally cleared another field family");}
+    view->set_tool(19);check(view->render(),"Render parent cycling control");
+    const auto cycle=view->placement_parent_cycle_rect();check(cycle.w>0&&cycle.h>0,"Parent cycle control is not visible");
+    click(*view,renderer,{cycle.x+cycle.w*.5,cycle.y+cycle.h*.5});
+    check(view->tool()==19&&view->active_placement_parent()==second,"Visible cycle did not retain the tool and choose the next real Farm");
+    const sim::Cell cell{107,120};
+    for(const double zoom:{1.,2.,4.}){
+        for(unsigned n=0;n<3&&view->camera().zoom!=zoom;++n)key(*view,SDLK_Z);
+        check(view->camera().zoom==zoom,"Actual placement zoom did not reach1x/2x/4x");
+        const auto candidate=placement_cell(*view,renderer,cell);sim::Command command{sim::CommandType::PlaceOriginalWheatField,cell};command.building_id=second;
+        check(prepared_placement(*view,command).validation.accepted,"Zoom/pan moved a legal candidate to another source cell");
+        for(unsigned boundary=0;boundary<7;++boundary){
+            placement_pointer(*view,renderer,candidate,SDL_EVENT_MOUSE_BUTTON_DOWN);
+            check(view->input_diagnostic_state().map_pressed,"Actual map press did not arm a field gesture");
+            if(boundary==0){const auto ui=view->placement_parent_clear_rect();placement_pointer(*view,renderer,{ui.x+ui.w*.5,ui.y+ui.h*.5},SDL_EVENT_MOUSE_BUTTON_UP);}
+            if(boundary==1){SDL_Event focus{};focus.type=SDL_EVENT_WINDOW_FOCUS_LOST;event(*view,focus);focus.type=SDL_EVENT_WINDOW_FOCUS_GAINED;event(*view,focus);}
+            if(boundary==2){key(*view,SDLK_Z);for(unsigned n=0;n<3&&view->camera().zoom!=zoom;++n)key(*view,SDLK_Z);}
+            if(boundary==3){view->set_tool(20);view->set_tool(19);}
+            if(boundary==4){oe::SandboxView::PanKeyState pan{};pan.right=true;view->update(.025,pan);}
+            if(boundary==5){const auto other=view->camera().world_to_screen(oe::maps::terrain_ground({108,120},1));
+                check(view->pick(other)!=cell,"Changed-cell release witness did not move to a different source cell");
+                placement_pointer(*view,renderer,other,SDL_EVENT_MOUSE_BUTTON_UP);}
+            if(boundary==6){
+                float old_x=0,old_y=0;int width=0,height=0;
+                check(SDL_RenderCoordinatesToWindow(renderer,float(candidate.x),float(candidate.y),&old_x,&old_y)&&
+                    SDL_GetWindowSize(window,&width,&height),"Capture actual pre-resize pointer and window size");
+                const auto old_map=view->layout().map;
+                check(SDL_SetWindowSize(window,width==1440?1360:1440,height==1000?940:1000),
+                    "Resize the actual owned SDL window with a placement press armed");
+                // Deliberately do not deliver a resize event: render must discover
+                // the real size change and disarm the old pixel-space gesture.
+                check(view->render(),"Discover actual window resize through ordinary render");
+                check((view->layout().map.w!=old_map.w||view->layout().map.h!=old_map.h)&&
+                    !view->input_diagnostic_state().map_pressed&&view->active_placement_parent()==second&&
+                    view->world().snapshot()==before&&view->world().route_refresh_count()==routes,
+                    "Render-discovered resize retained the press or changed paid authority/parent/routes");
+                SDL_Event release{};release.type=SDL_EVENT_MOUSE_BUTTON_UP;release.button.button=SDL_BUTTON_LEFT;
+                release.button.x=old_x;release.button.y=old_y;event(*view,release);
+            }
+            placement_pointer(*view,renderer,candidate,SDL_EVENT_MOUSE_BUTTON_UP);view->update(0);
+            check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes&&
+                !view->input_diagnostic_state().map_pressed&&view->active_placement_parent()==second&&view->paused(),
+                "UI/focus/zoom/tool/pan cancellation placed a Field, changed clock/routes or erased explicit parent");
+            (void)placement_cell(*view,renderer,cell);
+        }
+    }
+    toolbar(*view,renderer,oe::sandbox_ui::Action::Speed4);toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);
+    for(unsigned n=0;n<3;++n){check(view->render(),"Read prepared field while running without elapsed time");(void)view->agriculture_placement_inspection();}
+    check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes&&!view->paused()&&view->simulation_speed()==4,
+        "Prepared observations changed the running clock, speed or World authority");
+    toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);view->shutdown();
+}
+void real_grower_claim_revalidates_held_placement(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    auto view=empty(source,window,renderer);auto earned=view->world();constexpr std::array<std::size_t,1> crops{0};
+    const auto city=t::build(earned,crops);(void)t::crop(earned,city.farm,0,{95,115});
+    const auto channel=t::q::farm(earned,city.farm).courier_id;std::optional<sim::Cell> candidate;
+    t::until(earned,[&]{const auto& actor=earned.courier(channel);
+        if(actor.phase==sim::CourierPhase::IdleAtWorkshop||actor.route_pending||actor.edge_progress||actor.path_vertex+1>=actor.path.size())return false;
+        const auto next=actor.path[actor.path_vertex+1];sim::Command command{sim::CommandType::PlaceOriginalWheatField,next};command.building_id=city.farm;
+        if(!earned.validate(command).accepted)return false;candidate=next;return true;
+    },"Paid physical Grower never approached a genuinely free admissible Field cell");
+    restore_earned(view,source,window,renderer,earned);control(*view,SDLK_O);view->set_tool(19);
+    const auto point=placement_cell(*view,renderer,*candidate);sim::Command command{sim::CommandType::PlaceOriginalWheatField,*candidate};command.building_id=city.farm;
+    check(prepared_placement(*view,command).validation.accepted,"Pre-edge candidate was not genuinely admissible");
+    placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_BUTTON_DOWN);
+    view->tick_once();const auto& begun=view->world().courier(channel);
+    check(begun.edge_progress>0&&begun.path_vertex+1<begun.path.size()&&begun.path[begun.path_vertex+1]==*candidate,
+        "Normal tick did not earn the actual begun-edge claim used by the stale-preview test");
+    placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_MOTION);view->update(0);
+    const auto blocked=prepared_placement(*view,command);
+    check(!blocked.validation.accepted&&blocked.validation.reason.find("Food Grower")!=std::string::npos,
+        "Fresh observation ignored a physical Grower claim earned after pointer-down");
+    const auto before_release=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+    placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_BUTTON_UP);view->update(0);
+    check(view->world().snapshot()==before_release&&view->world().route_refresh_count()==routes&&view->active_placement_parent()==city.farm,
+        "Held placement used its stale admission, charged funds or rewrote the begun Grower edge");
+    for(unsigned n=1;n<5;++n)view->tick_once();
+    const auto& current=view->world().courier(channel);
+    check(current.path.at(current.path_vertex)==*candidate,"Real five-tick edge did not reach its current-cell claim");
+    const auto current_point=placement_cell(*view,renderer,*candidate);
+    const auto current_preview=prepared_placement(*view,command);
+    check(!current_preview.validation.accepted&&current_preview.validation.reason.find("Food Grower")!=std::string::npos,
+        "Current physical Grower cell became available after its begun edge completed");
+    const auto current_before=view->world().snapshot();const auto current_routes=view->world().route_refresh_count();
+    click(*view,renderer,current_point);
+    check(view->world().snapshot()==current_before&&view->world().route_refresh_count()==current_routes&&view->active_placement_parent()==city.farm,
+        "Current-cell construction refusal moved or replaced the genuine Grower");
+    t::valid(view->world());view->shutdown();
+}
 } // namespace
 int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     check(SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy")&&SDL_Init(SDL_INIT_VIDEO),"Initialize ordinary dummy SDL");
@@ -564,6 +799,9 @@ int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     paid_controls(source,window,renderer);earned_grade5_inspection(source,window,renderer);
     normal_farm_status_and_field_links(source,window,renderer);
     actual_food_work_return_status(source,window,renderer);actual_goods_and_mixed_food_names(source,window,renderer);
+    explicit_and_unbound_paid_field_context(source,window,renderer);
+    placement_families_and_gesture_boundaries(source,window,renderer);
+    real_grower_claim_revalidates_held_placement(source,window,renderer);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
     std::cout<<"Rule41 menu57, paid routing controls, full-width inspectors, pure frames and exact saves passed\n";return 0;
 }catch(const std::exception& e){oe::performance::set_enabled(false);std::cerr<<e.what()<<'\n';

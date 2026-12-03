@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/AgriculturePlacementGeometry.h"
 #include "simulation/OriginalIndustryGoodsContext.h"
 #include "simulation/original/OriginalRulesModel.h"
 
@@ -10,10 +11,7 @@ namespace openemperor::simulation {
 namespace {
 [[noreturn]] void invalid(const char* reason){throw std::invalid_argument(reason);}
 bool adjacent(Cell farm,Cell field) {
-    const std::int64_t x=farm.x,y=farm.y,fx=field.x,fy=field.y;
-    const auto dx=std::max({x-fx,std::int64_t{0},fx-(x+1)});
-    const auto dy=std::max({y-fy,std::int64_t{0},fy-(y+1)});
-    return dx+dy==1;
+    return agriculture_placement_geometry::contains(agriculture_placement_geometry::Area::Hemp,farm,field);
 }
 }
 

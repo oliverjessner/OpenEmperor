@@ -126,6 +126,17 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
         result[8].lines.push_back("Salt Mine stays protected; gateways wait for bound Mill closure.");
     }
     if(advanced_food_logistics) {
+        result[1].lines.insert(result[1].lines.begin(),{
+            "Select a paid Farm/source or its real child to bind that family explicitly.",
+            "Explicit parents survive repeated placements, refusals, Escape and camera changes.",
+            "Cycle parent chooses an existing source; Auto / clear removes only this binding.",
+            "Ctrl-Backspace also clears. Hemp then requires a selected paid Hemp Farm.",
+            "Automatic Food choice stays automatic after a new Field is selected.",
+            "Blue range is geometry only; occupied terrain and actor claims remain blocked.",
+            "Only the current candidate's complete World validation controls green/red.",
+            "Wheel over tool details for active/lifetime child, body/channel and Funds limits.",
+            "Rice needs source fertility100; a dry legal site does not require a Pump.",
+            "Loading a World clears this temporary parent choice; paid relationships stay exact."});
         result[2].lines.insert(result[2].lines.begin(),{
             "Normal production view leads with operation, assigned/required staff and current stock.",
             "Ctrl-O selects paid Food Farms; Ctrl-N selects paid Hemp Farms without buying.",
