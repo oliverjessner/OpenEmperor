@@ -2,6 +2,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -27,8 +28,15 @@ enum class Action {
     OriginalSilkwormShed, OriginalTeaBush, OriginalLacquerTree, OriginalMulberryTree, ToggleIndustryPage,
     OriginalElitePlot, OriginalTheatre, OriginalRiceField, OriginalCabbageField, OriginalSoybeanField,
     IrrigationDitch, IrrigationPump, RemoveIrrigationDitch, RotateIrrigationPump, IrrigationOverlay, OriginalFishingQuay, RotateFishingQuay, OriginalHuntersTent,
-    OriginalMill, OriginalFoodShop, CycleMillRecipe, HelpPrevious, HelpNext, OriginalSaltMine, ConfigureSupplementImport, ImportSpices, CycleFoodRoute, PreviousFoodRoute
+    OriginalMill, OriginalFoodShop, CycleMillRecipe, HelpPrevious, HelpNext, OriginalSaltMine, ConfigureSupplementImport, ImportSpices, CycleFoodRoute, PreviousFoodRoute,
+    ToolGroupCity, ToolGroupAgriculture, ToolGroupFood, ToolGroupMaterials, ToolPagePrevious, ToolPageNext
 };
+
+enum class ToolGroup { City, Agriculture, FoodLogistics, Materials };
+inline constexpr std::size_t tool_page_size=10;
+std::span<const Action> tool_group_actions(ToolGroup);
+const char* tool_group_name(ToolGroup);
+std::optional<ToolGroup> tool_group_for_action(Action);
 
 struct Button { Action action; Rect rect; bool enabled=true; };
 
@@ -37,6 +45,9 @@ struct Layout {
     std::vector<Button> buttons;
     bool panel_open=true;
     int scale=1;
+    Rect tool_context;
+    ToolGroup tool_group=ToolGroup::City;
+    std::size_t tool_page=0,tool_pages=1;
     std::optional<Action> button_at(double x,double y) const;
     bool ui_at(double x,double y) const;
 };
@@ -70,7 +81,8 @@ Layout make_layout(int output_width,int output_height,int window_width,int windo
                    bool income=false,bool service=false,bool bridges=false,bool ramps=false,
                    bool original_production=false,bool industry_page=false,bool original_fire_protection=false,
                    bool original_music_venues=false,bool original_agriculture=false,bool original_irrigation=false,
-                   bool playable_fishing=false,bool playable_hunting=false,bool food_processing=false,bool salt_spices_meals=false,bool advanced_food_logistics=false);
+                   bool playable_fishing=false,bool playable_hunting=false,bool food_processing=false,bool salt_spices_meals=false,bool advanced_food_logistics=false,
+                   ToolGroup tool_group=ToolGroup::City,std::size_t tool_page=0);
 // Wrap every character, including long tokens, without ellipsis.
 std::vector<std::string> wrap_text(const std::vector<std::string>& lines,std::size_t columns);
 

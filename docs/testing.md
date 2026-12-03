@@ -34,6 +34,44 @@ SDL(606.9453125,354.0078125), so native automated mouse remains NOT_VERIFIED.
 Keyboard/native and scripted mouse evidence are separate; human and distribution
 acceptance remain NOT_RUN. The later ten prompts are not covered by this check.
 
+## Agriculture grouped tools and stable controls
+
+The second human-playtest correction groups Rule41's existing tools into
+City/services, Agriculture, Food/logistics and Materials. Ten tools per page,
+fixed controls and a scrollable active-tool explanation share the existing
+input path. Rule40 and earlier retain their toolbar paths. No World rule,
+inventory, price, admission, timer or save field changes.
+
+The final focused arm64 Release run passes all six registered checks in
+`checks-p02-02`: Help/layout, ordinary advanced-logistics View, legacy software
+View, input coordinates, menu boundaries and Sandbox input. Actual simulated
+pointer events reach all60 actions at900×600,1680×960 and1920×1080; independent
+layout cases also cover1100×700, density1/2, panel open/closed and page limits.
+They preserve full World snapshots, prepared routes, running clock selection,
+F5/F9 and cancellation across map/UI/focus boundaries. Receipt SHA256:
+`f63d9399de4cf3d6f7931631d2086fca5e40455e2bcd2cda87472e4b338f6cdf`.
+
+An initial six-case pass was followed by actual native review, which found
+Road's generic title "Action". The title and regression were corrected; both
+the initial evidence and the complete corrected run remain retained. Matching
+native Cocoa/Metal/SDL3.4.14 views show the four groups, updated Help, corrected
+Road card/context and fixed UI text at1×/2×/4× map zoom in1100×700. They load
+the exact same paid Starter as the before-view; final F5 remains byte-equal,
+SHA `a755288b5f7655ba3e35ef3bdd25dcfde2883505467f26e143693028c570ffe5`.
+The corrected executable SHA256 is
+`2df0448e3cd00f152181ebc1e460ca56ddd6dddfc75a7c5318dcf03f0571c1c8`.
+The39 retained events have zero overwrites, tick0 and command sequence87.
+Own app quit normally; source/build/Original/bundle guards pass. Native receipt
+SHA: `f553ed93bbe4a7099aaf7d65d6d6dfd76a899a0df48632acb59e8be3b97bbf2a`.
+
+Private evidence is under `.local/agri-human-20261203/run-01/`. Pointer delivery
+remains NOT_VERIFIED: requesting pager(966,522) again delivers stale
+SDL(606.9453125,354.0078125) and selects the Pottery Inspector. No guessed
+coordinate correction is introduced. Native resize is NOT_RUN because the
+current accessibility tree exposes no window zoom action; a failed action is
+not resize evidence. Scripted window coverage is separate. Human and
+distribution acceptance remain NOT_RUN; follow-up03–11 are not covered here.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

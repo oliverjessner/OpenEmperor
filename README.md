@@ -143,6 +143,29 @@ The [technical checks](docs/testing.md#advanced-food-logistics-agri-mac17)
 separate paid logistics evidence, real Funds/staffing limitations and outstanding
 human acceptance; the complete Agriculture status matrix is in the contract.
 
+In Rule41 the build toolbar has four groups and ten tools per page. **< tools /
+tools >** changes page. Group changes keep the map, Inspector and bottom
+**Select / Pause / Step / 1× / 2× / 4× / Save / Load** row in place; Help remains
+at the top. Map zoom does not scale UI text. Each build card shows its real
+price and relevant quota. Click a gray action for its current prerequisite;
+the active-tool area shows the parent context and actual placement reason.
+Wheel over that area to read a long explanation. **Pause work**, **Drain** and
+**Demolish / No removal** are separate controls and states.
+
+| Group and visible pages | Tools | Existing keys |
+| --- | --- | --- |
+| City / services, 1–2 | Roads/removal, Common/Elite housing, Water/Influence Wells, Watch, Herbalist, Acupuncture, shrines, Academy, three schools, desirability and terrain-link controls | Road1, Remove6, House7; Q/I Wells; F Watch; J Herbalist;9 Acupuncture; Y/U/K shrines; V Academy; E/C/A schools; D desirability; B/P terrain links when supported |
+| Agriculture, 1–2 | Food Farm, five crops, Hemp Farm/Field, Ditch/Pump, rotation/removal/water view, Fishing Quay, Hunter's Tent | O Farm; W/L Wheat/Millet; Shift-R/C/S Rice/Cabbage/Soy; N/M Hemp; Shift-D/P/X/V water tools; Shift-F Quay; R rotates active Pump/Quay; Shift-H Tent |
+| Food / logistics | Market, Warehouse, Mill, Food Shop, recipe, gateway/Spices and forward/backward Food routes |0/4 Market/Store; Shift-M/K/G Mill/Shop/recipe; Ctrl-M/W/K selects owners; Shift-B/I gateway/Spices; Shift-L / Ctrl-Shift-L routes |
+| Materials, 1–2 | Clay, Pottery, Logging, Smelter, Bronzeware, Lacquerware, Paper Maker, Weaver, Tea Shed/Tea Bush, Refinery/Lacquer Tree, Silkworm/Mulberry, Salt Mine |2/3 Clay/Pottery; Shift-J Salt Mine; Ctrl-J selects a Mine; all twelve industry/plantation tools have normal mouse access |
+
+Terrain links and camera Reset remain unavailable where the selected contract
+does not support them; their gray controls explain this. Keys1–9 retain their
+existing construction meanings, not speed selection. **Space**, **.**, **+/-**,
+**F5/F9**, **H/?** and **Tab** retain pause, step, speed, save/load, Help and
+Inspector controls respectively. Rule40 and earlier retain their existing
+toolbar layout and exact gameplay/save contracts.
+
 For a reproducible **empty Agriculture city**, use the normal menu rather than
 the direct sandbox command. Build the current checkout as above, then launch
 that file with your own data and a new private session path:

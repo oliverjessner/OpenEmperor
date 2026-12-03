@@ -7,6 +7,44 @@
 
 namespace openemperor::sandbox_ui {
 
+std::span<const Action> tool_group_actions(ToolGroup group) {
+    static constexpr Action city[]={Action::Road,Action::RemoveRoad,Action::Household,Action::OriginalElitePlot,
+        Action::OriginalWaterWell,Action::Well,Action::FireWatch,Action::HealthPost,Action::ServicePost,
+        Action::OriginalAncestorShrine,Action::OriginalDaoistShrine,Action::OriginalBuddhistShrine,
+        Action::OriginalConfucianAcademy,Action::OriginalMusicSchool,Action::OriginalAcrobatSchool,
+        Action::OriginalDramaSchool,Action::Desirability,Action::Bridge,Action::Ramp,Action::Reset};
+    static constexpr Action agriculture[]={Action::OriginalFoodFarm,Action::OriginalWheatField,Action::OriginalMilletField,
+        Action::OriginalRiceField,Action::OriginalCabbageField,Action::OriginalSoybeanField,
+        Action::OriginalHempFarm,Action::OriginalHempField,Action::IrrigationDitch,Action::IrrigationPump,
+        Action::RotateIrrigationPump,Action::RemoveIrrigationDitch,Action::IrrigationOverlay,
+        Action::OriginalFishingQuay,Action::RotateFishingQuay,Action::OriginalHuntersTent};
+    static constexpr Action food[]={Action::Market,Action::Warehouse,Action::OriginalMill,Action::OriginalFoodShop,
+        Action::CycleMillRecipe,Action::ConfigureSupplementImport,Action::ImportSpices,
+        Action::CycleFoodRoute,Action::PreviousFoodRoute};
+    static constexpr Action materials[]={Action::Clay,Action::Pottery,Action::OriginalLoggingShed,
+        Action::OriginalBronzeSmelter,Action::OriginalBronzewareMaker,Action::OriginalLacquerwareMaker,
+        Action::OriginalPaperMaker,Action::OriginalWeaver,Action::OriginalTeaCuringShed,
+        Action::OriginalLacquerRefinery,Action::OriginalSilkwormShed,Action::OriginalTeaBush,
+        Action::OriginalLacquerTree,Action::OriginalMulberryTree,Action::OriginalSaltMine};
+    switch(group) {
+    case ToolGroup::City:return city;case ToolGroup::Agriculture:return agriculture;
+    case ToolGroup::FoodLogistics:return food;case ToolGroup::Materials:return materials;
+    }
+    return {};
+}
+const char* tool_group_name(ToolGroup group) {
+    switch(group) {
+    case ToolGroup::City:return "City / services";case ToolGroup::Agriculture:return "Agriculture";
+    case ToolGroup::FoodLogistics:return "Food / logistics";case ToolGroup::Materials:return "Materials";
+    }
+    return "Tools";
+}
+std::optional<ToolGroup> tool_group_for_action(Action action) {
+    for(const auto group:{ToolGroup::City,ToolGroup::Agriculture,ToolGroup::FoodLogistics,ToolGroup::Materials})
+        if(std::find(tool_group_actions(group).begin(),tool_group_actions(group).end(),action)!=tool_group_actions(group).end())return group;
+    return std::nullopt;
+}
+
 std::vector<std::string> wrap_text(const std::vector<std::string>& lines,std::size_t columns) {
     columns=std::max<std::size_t>(1,columns);
     std::vector<std::string> result;
@@ -156,7 +194,7 @@ InspectorLayout make_inspector_layout(Rect panel,int scale,std::size_t buildings
     return out;
 }
 
-Layout make_layout(int width,int height,int window_width,int window_height,bool open,bool fire_watch,bool desirability,bool water,bool health,bool income,bool service,bool bridges,bool ramps,bool original_production,bool industry_page,bool original_fire_protection,bool original_music_venues,bool original_agriculture,bool original_irrigation,bool playable_fishing,bool playable_hunting,bool food_processing,bool salt_spices_meals,bool advanced_food_logistics) {
+Layout make_layout(int width,int height,int window_width,int window_height,bool open,bool fire_watch,bool desirability,bool water,bool health,bool income,bool service,bool bridges,bool ramps,bool original_production,bool industry_page,bool original_fire_protection,bool original_music_venues,bool original_agriculture,bool original_irrigation,bool playable_fishing,bool playable_hunting,bool food_processing,bool salt_spices_meals,bool advanced_food_logistics,ToolGroup tool_group,std::size_t tool_page) {
     Layout out;
     out.scale=std::max(1,static_cast<int>(std::lround(std::min(
         width/static_cast<double>(std::max(1,window_width)),
@@ -164,6 +202,43 @@ Layout make_layout(int width,int height,int window_width,int window_height,bool 
     const int unit=out.scale;
     const int top=std::min(height,(income ? 80:52)*unit);
     const int status=std::min(std::max(0,height-top),24*unit);
+    if(advanced_food_logistics) {
+        // A fixed two-row tool aperture. Group/page changes never resize the map
+        // or move permanent controls. This is View state, not World authority.
+        const int toolbar=std::min(std::max(0,height-top-status),206*unit);
+        out.top={0,0,width,top};out.status={0,height-status,width,status};
+        out.toolbar={0,height-status-toolbar,width,toolbar};
+        out.panel_open=open&&width>=680*unit&&height>=440*unit;
+        const int panel_width=out.panel_open?std::min(340*unit,width/3):0;
+        out.panel={width-panel_width,top,panel_width,std::max(0,height-top-status-toolbar)};
+        out.map={0,top,std::max(0,width-panel_width),out.panel.h};
+        out.panel_toggle={std::max(0,width-96*unit),8*unit,88*unit,32*unit};
+        out.tool_group=tool_group;const auto tools=tool_group_actions(tool_group);
+        out.tool_pages=std::max<std::size_t>(1,(tools.size()+tool_page_size-1)/tool_page_size);
+        out.tool_page=std::min(tool_page,out.tool_pages-1);
+        const int pad=4*unit,tab_width=std::max(0,(width-180*unit)/4);
+        const auto add=[&](Action action,Rect rect,bool enabled=true) {
+            // No invisible or partly clipped hit rectangles on a tiny surface.
+            rect=contained_rect(rect,out.toolbar);
+            if(rect.w>0&&rect.h>0)out.buttons.push_back({action,rect,enabled});
+        };
+        constexpr Action tabs[]={Action::ToolGroupCity,Action::ToolGroupAgriculture,Action::ToolGroupFood,Action::ToolGroupMaterials};
+        for(int i=0;i<4;++i)add(tabs[i],{pad+i*tab_width,out.toolbar.y+pad,std::max(0,tab_width-pad),32*unit});
+        add(Action::ToolPagePrevious,{width-172*unit,out.toolbar.y+pad,80*unit,32*unit},out.tool_page>0);
+        add(Action::ToolPageNext,{width-88*unit,out.toolbar.y+pad,84*unit,32*unit},out.tool_page+1<out.tool_pages);
+        const int tool_width=std::max(0,(width-2*pad)/5);
+        for(std::size_t i=0;i<tool_page_size&&out.tool_page*tool_page_size+i<tools.size();++i)
+            add(tools[out.tool_page*tool_page_size+i],{pad+static_cast<int>(i%5)*tool_width,
+                out.toolbar.y+(40+static_cast<int>(i/5)*36)*unit,std::max(0,tool_width-pad),32*unit});
+        out.tool_context=contained_rect({8*unit,out.toolbar.y+114*unit,std::max(0,width-16*unit),50*unit},out.toolbar);
+        constexpr Action controls[]={Action::Select,Action::Pause,Action::Step,Action::Speed1,Action::Speed2,Action::Speed4,Action::Save,Action::Load};
+        const int control_width=std::max(0,(width-2*pad)/8);
+        for(int i=0;i<8;++i)add(controls[i],{pad+i*control_width,out.toolbar.y+170*unit,std::max(0,control_width-pad),32*unit});
+        out.buttons.push_back({Action::TogglePanel,out.panel_toggle,true});
+        out.buttons.push_back({Action::ToggleHelp,{std::max(0,width-186*unit),8*unit,84*unit,32*unit},true});
+        if(income)out.buttons.push_back({Action::ToggleIncome,{std::max(0,width-298*unit),8*unit,106*unit,32*unit},true});
+        return out;
+    }
     const bool wrapped_tools=width<(health ? 2440:water ? 2180:fire_watch ? 1980:1800)*unit;
     std::vector<Action> tools={Action::Select,Action::Road,Action::Clay,
         Action::Pottery,Action::Warehouse,Action::RemoveRoad,Action::Household,Action::Farm,

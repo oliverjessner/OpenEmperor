@@ -126,6 +126,15 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
         result[8].lines.push_back("Salt Mine stays protected; gateways wait for bound Mill closure.");
     }
     if(advanced_food_logistics) {
+        result[0].lines.insert(result[0].lines.begin(),{
+            "Tool groups: City / services, Agriculture, Food / logistics, Materials.",
+            "< tools / tools > changes page; the map and play controls stay fixed.",
+            "Select, Pause, Step, 1x/2x/4x, Save and Load stay on the bottom row.",
+            "Gray actions explain their actual prerequisite when clicked.",
+            "Tool details show price/quota, required parent and placement reason.",
+            "Wheel over tool details to read long explanations; map zoom leaves UI text unchanged."});
+        result[6].lines[0]="Materials group pages expose every industry building and plantation.";
+        result[8].lines.push_back("Pause work is separate from Drain and Demolish; No removal does not disable Pause.");
         result[0].lines.push_back("Ctrl-W selects Warehouses | Ctrl-K selects Food Shops.");
         result[5].lines.push_back("Shift-L changes the selected Warehouse or Food Shop route.");
         result[5].lines.push_back("Ctrl-Shift-L cycles Warehouse routes backwards.");
