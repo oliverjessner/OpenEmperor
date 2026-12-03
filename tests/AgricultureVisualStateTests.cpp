@@ -1,15 +1,18 @@
 #include "AgricultureReconfigurationFixture.h"
+#include "AdvancedFoodLogisticsFixture.h"
 #include "app/AgricultureVisualState.h"
 #include "core/PerformanceDiagnostics.h"
 
 #include <algorithm>
 #include <array>
 #include <iostream>
+#include <numeric>
 #include <stdexcept>
 #include <vector>
 
 namespace {
 namespace t=oe_agriculture_reconfiguration_fixture;
+namespace a=oe_advanced_food_logistics_fixture;
 namespace sim=t::sim;
 namespace visual=openemperor::agriculture_visual;
 namespace perf=openemperor::performance;
@@ -28,9 +31,11 @@ void no_forbidden_work() {
         check(perf::counter(static_cast<perf::Counter>(i))==0,"Agriculture visual preparation/lookup performed forbidden resource, World or route work");
 }
 void pure(const sim::World& world) {
-    const auto before=world.snapshot();const auto workers=staffing(world);const auto expected=visual::prepare(world);
+    const auto before=world.snapshot();const auto routes=world.route_refresh_count();const auto workers=staffing(world);const auto expected=visual::prepare(world);
     perf::set_enabled(true);perf::reset();const auto prepared=visual::prepare(world,workers);
     check(prepared==expected,"Current cached staffing changed actual World visual observations");
+    for(unsigned sample=0;sample<8;++sample)
+        check(visual::prepare(world,workers)==prepared,"Repeated preparation changed the same paid World visual epoch");
     std::uint64_t observed=0;
     for(unsigned sample=0;sample<3000;++sample)for(std::size_t i=0;i<prepared.count;++i) {
         const auto* row=prepared.find(prepared.rows[i].id);check(row==&prepared.rows[i],"Bounded typed visual lookup selected another paid identity");
@@ -38,12 +43,134 @@ void pure(const sim::World& world) {
         check(visual::phase_name(row->phase)[0]!='\0',"A supported visual phase has no label");
     }
     check(!prepared.count||observed>0,"Cached observation loop was empty");no_forbidden_work();perf::set_enabled(false);
-    check(world.snapshot()==before,"Read-only agriculture visuals mutated actual paid authority");
+    check(world.snapshot()==before&&world.route_refresh_count()==routes,"Read-only agriculture visuals mutated actual paid authority or refreshed routes");
 }
-void exact_restore(const t::Fixture& fixture,const sim::World& world) {
+template<class Fixture>void exact_restore(const Fixture& fixture,const sim::World& world) {
     const auto expected=visual::prepare(world);const auto restored=fixture.restore(world.snapshot());
     check(restored.snapshot()==world.snapshot()&&visual::prepare(restored)==expected,
         "Visual state depends on a previous frame, wall clock or unsaved stage instead of the current restored World");
+}
+
+bool blocker(const visual::State& row,const char* reason) {
+    return std::find(row.blockers.begin(),row.blockers.end(),reason)!=row.blockers.end();
+}
+
+void current_reconfiguration_lineage_has_paid_visuals_without_widening_history() {
+    a::Fixture fixture;constexpr std::array<std::size_t,1> crops{0};
+    const auto examine=[&](sim::World world,bool supported) {
+        const auto city=t::q::build(world,crops);const auto before=world.snapshot();const auto cache=visual::prepare(world);
+        check(cache.tick==world.ticks()&&cache.sequence==world.command_sequence()&&world.snapshot()==before,
+            "Visual lineage selection advanced or changed its paid World");
+        if(supported) {
+            check(world.agriculture_reconfiguration_enabled()&&cache.find(city.farm)&&cache.find(city.fields.front()),
+                "An explicit reconfiguration successor lost actual paid Farm/Field visuals");
+            const auto& row=state(cache,city.fields.front());
+            check(row.source==city.farm&&row.progress==0&&!row.worker&&!row.cargo&&
+                row.road_connected==!world.building_entrances(city.farm).empty(),
+                "Current visual lineage inferred work, cargo or road access instead of observing its source");
+        } else check(!world.agriculture_reconfiguration_enabled()&&cache.count==0,
+            "Rule35 or an older non-reconfiguration contract acquired successor visuals");
+        pure(world);
+    };
+    examine(sim::World::create_original_agriculture(fixture.policy,fixture.model,fixture.terrain),false);
+    examine(sim::World::create_food_warehouses(fixture.policy,fixture.model,fixture.terrain),false);
+    examine(sim::World::create_agriculture_reconfiguration(fixture.policy,fixture.model,fixture.terrain),true);
+    examine(sim::World::create_irrigated_harvest(fixture.policy,fixture.model,fixture.terrain),true);
+    examine(sim::World::create_quality_aware_food_dispatch(fixture.policy,fixture.model,fixture.terrain),true);
+    examine(sim::World::create_complete_agriculture_reconfiguration(fixture.policy,fixture.model,fixture.terrain),true);
+    examine(sim::World::create_salt_spices_meals(fixture.policy,fixture.model,fixture.terrain,fixture.boundary),true);
+    examine(fixture.world(),true);
+}
+
+void rule41_missing_field_staff_season_and_real_crop_receipt_are_distinct() {
+    a::Fixture fixture;auto world=fixture.world();
+    // The independently established Rice window opens at slot5, Millet at6.
+    // Let an empty World reach Rice's opening; no injected people/work/date.
+    a::ticks(world,5*816);
+    const auto city=t::q::build(world,std::span<const std::size_t>{});
+    auto cache=visual::prepare(world);const auto& missing=state(cache,city.farm);
+    check(!world.total_population()&&missing.workers==0&&missing.required_workers==world.workforce_required(city.farm)&&
+        missing.required_workers>0&&!missing.staffed&&!missing.working&&missing.blocked&&missing.road_connected&&
+        blocker(missing,"Full actual source staffing required")&&blocker(missing,"No active paid Field bound to this Farm")&&
+        missing.reason=="Full actual source staffing required",
+        "A real empty Farm concealed missing Field or zero staff behind an invented sole cause");
+    a::operate(world,city.farm,false);
+    std::vector<sim::Cell> entrances;
+    for(const auto& entrance:world.building_entrances(city.farm))
+        if(std::find(entrances.begin(),entrances.end(),entrance.road_cell)==entrances.end())entrances.push_back(entrance.road_cell);
+    check(!entrances.empty(),"Disconnected-Farm regression requires actual existing paid Road entrances");
+    for(const auto cell:entrances)t::f::buy(world,{sim::CommandType::RemoveRoad,cell});
+    cache=visual::prepare(world);const auto& disconnected=state(cache,city.farm);
+    check(!disconnected.operating&&!disconnected.road_connected&&world.building_entrances(city.farm).empty()&&
+        blocker(disconnected,"Actual source or plot operation is paused")&&
+        blocker(disconnected,"Full actual source staffing required")&&blocker(disconnected,"No paid source road access")&&
+        blocker(disconnected,"No active paid Field bound to this Farm")&&
+        disconnected.reason=="Actual source or plot operation is paused",
+        "Paused unstaffed disconnected Farm concealed simultaneous actual blockers or fabricated road access");
+    pure(world);
+    for(const auto cell:entrances)t::f::buy(world,{sim::CommandType::PlaceRoad,cell});
+    a::operate(world,city.farm,true);
+    const auto rice=t::crop(world,city.farm,2,{93,110});const auto millet=t::crop(world,city.farm,1,{93,111});
+    cache=visual::prepare(world);const auto& unstaffed=state(cache,rice);const auto& resting=state(cache,millet);
+    check(sim::seasonal_growing(openemperor::original::ModelBuilding::RiceField,world.ticks())&&
+        !sim::seasonal_growing(openemperor::original::ModelBuilding::MilletField,world.ticks())&&
+        unstaffed.workers==0&&!unstaffed.staffed&&!unstaffed.working&&unstaffed.blocked&&
+        blocker(unstaffed,"Full actual source staffing required")&&!blocker(unstaffed,"Actual seasonal rest; no new growth work")&&
+        resting.workers==0&&blocker(resting,"Full actual source staffing required")&&
+        blocker(resting,"Actual seasonal rest; no new growth work")&&resting.reason=="Full actual source staffing required"&&
+        !blocker(state(cache,city.farm),"No active paid Field bound to this Farm"),
+        "Open Rice with zero staff or simultaneous Millet staffing/season blockers were misreported");
+    pure(world);
+    bool staffed_rest=false,field_work=false,harvest_work=false,loaded_return=false,owner_receipt=false;
+    for(unsigned tick=0;tick<5000;++tick) {
+        world.tick();cache=visual::prepare(world);
+        const auto& row=state(cache,rice);const auto& farm=state(cache,city.farm);const auto& other=state(cache,millet);
+        check(row.source==city.farm&&row.workers==world.workers_assigned(city.farm)&&
+            row.road_connected==!world.building_entrances(city.farm).empty(),
+            "Rule41 crop display lost its actual paid source/staff/road context");
+        if(other.staffed&&!sim::seasonal_growing(openemperor::original::ModelBuilding::MilletField,world.ticks())) {
+            check(other.workers==other.required_workers&&!other.working&&other.blocked&&
+                blocker(other,"Actual seasonal rest; no new growth work")&&!blocker(other,"Full actual source staffing required"),
+                "A fully staffed out-of-season Millet field invented a labor shortage or work");
+            staffed_rest=true;
+        }
+        const auto& receipt=t::receipt(world,rice);const auto& season=t::i::s::field(world,rice);
+        if(!receipt.returned&&row.working&&row.progress>0&&row.progress<80) {
+            const auto& actor=t::worker(world,city.farm);
+            check(actor.latest_trip&&actor.latest_trip->field_id==rice&&
+                actor.latest_trip->phase==sim::PhysicalFoodGrowerPhase::Working&&row.worker==actor.courier_id&&
+                !row.cargo&&!receipt.returned&&!season.harvest_progress,
+                "Field work display substituted readiness, future cargo or a Farm receipt for a real at-field Grower");
+            field_work=true;
+        }
+        if(row.phase==visual::Phase::Harvesting&&!receipt.returned) {
+            check(field_work&&row.working&&row.progress==80&&row.harvest_progress==season.harvest_progress&&
+                row.harvest_progress>0&&row.harvest_progress<row.harvest_target&&row.harvest_target==5&&!row.cargo&&
+                !a::stock(world,city.farm).amounts[2],
+                "Harvest work display granted picked cargo or source stock before actual harvest completion");
+            harvest_work=true;
+        }
+        if(row.cargo&&!receipt.returned) {
+            const auto& actor=t::worker(world,city.farm);
+            check(field_work&&harvest_work&&actor.latest_trip&&actor.latest_trip->field_id==rice&&
+                actor.latest_trip->phase==sim::PhysicalFoodGrowerPhase::Returning&&row.phase==visual::Phase::Picked&&
+                row.returning&&row.cargo==1&&farm.cargo==row.cargo&&farm.returning&&!row.working&&
+                !a::stock(world,city.farm).amounts[2]&&t::field(world,rice).harvested==1,
+                "Loaded Rice return was confused with field work, another crop or already credited Farm stock");
+            if(!loaded_return){exact_restore(fixture,world);pure(world);}loaded_return=true;
+        }
+        if(!owner_receipt&&receipt.returned) {
+            const auto& stock=a::stock(world,city.farm);
+            check(loaded_return&&receipt.returned==1&&!row.cargo&&!farm.cargo&&!row.worker&&
+                stock.amounts[2]==1&&farm.output==std::accumulate(stock.amounts.begin(),stock.amounts.end(),0),
+                "Actual first Farm receipt was hidden in Grower cargo or appeared before physical return");
+            exact_restore(fixture,world);pure(world);owner_receipt=true;
+        }
+        if(staffed_rest&&field_work&&harvest_work&&loaded_return&&owner_receipt)break;
+    }
+    check(staffed_rest&&field_work&&harvest_work&&loaded_return&&owner_receipt,
+        "Paid Rule41 visual sequence lacks staffed seasonal rest, real field/harvest work, loaded return or source receipt");
+    a::valid(world);pure(world);
 }
 
 void exact_generation_identity_retirement_and_pure_cache() {
@@ -204,7 +331,9 @@ int main() {
         drain_pause_and_loaded_return_never_reset_crop_state();
         pump_uses_actual_supply_staff_fire_and_recovery();
         committed_processing_and_sole_food_storage_remain_observations();
-        std::cout<<"Agriculture visual state: exact36 identities, nine earned crop phases, real cargo/return, Pump fire/refill, committed processing, sole stock and pure cached lookups PASS\n";
+        current_reconfiguration_lineage_has_paid_visuals_without_widening_history();
+        rule41_missing_field_staff_season_and_real_crop_receipt_are_distinct();
+        std::cout<<"Agriculture visual state: exact36 identities, nine earned crop phases, real cargo/return, Pump fire/refill, committed processing, sole stock, Rule41 blockers/physical receipts and pure cached lookups PASS\n";
         return 0;
     } catch(const std::exception& error) {
         perf::set_enabled(false);std::cerr<<error.what()<<'\n';return 1;

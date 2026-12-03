@@ -36,6 +36,7 @@ bool supported(sim::Object kind) {
 }
 void block(State& row,const char* reason) {
     if(!row.blocked)row.reason=reason;
+    if(std::find(row.blockers.begin(),row.blockers.end(),reason)==row.blockers.end())row.blockers.emplace_back(reason);
     row.blocked=true;
 }
 void explain(State& row,const char* reason) {if(!row.blocked)row.reason=reason;}
@@ -62,11 +63,7 @@ public:
     Preparation(const sim::World& world,Staffing staffing):world_(world),staffing_(staffing) {}
     Cache run() {
         Cache cache;cache.tick=world_.ticks();cache.sequence=world_.command_sequence();
-        if((world_.rule_version()!=sim::kAgricultureReconfigurationRuleVersion&&
-            world_.rule_version()!=sim::kIrrigatedHarvestRuleVersion&&
-            world_.rule_version()!=sim::kQualityAwareFoodDispatchRuleVersion&&
-            world_.rule_version()!=sim::kCompleteAgricultureReconfigurationRuleVersion&&
-            world_.rule_version()!=sim::kSaltSpicesMealsRuleVersion)||!world_.agriculture_reconfiguration_enabled())return cache;
+        if(!world_.agriculture_reconfiguration_enabled())return cache;
         for(const auto& body:world_.buildings()) {
             if(!body.placed||!supported(body.kind))continue;
             auto source=body.id;
@@ -122,10 +119,11 @@ private:
         row.burning=world_.building_on_fire(row.id)||world_.building_on_fire(row.source);
         row.workers=workers.workers;row.required_workers=workers.required;row.staffed=row.workers>=row.required_workers;
         row.draining=world_.agriculture_draining(row.id);
+        row.road_connected=workers.road;
         if(row.burning)block(row,"Actual source or plot is on fire");
-        else if(!row.operating)block(row,"Actual source or plot operation is paused");
-        else if(!row.staffed)block(row,"Full actual source staffing required");
-        else if(row.kind!=sim::Object::OriginalIrrigationPump&&!workers.road)block(row,"No paid source road access");
+        if(!row.operating)block(row,"Actual source or plot operation is paused");
+        if(!row.staffed)block(row,"Full actual source staffing required");
+        if(row.kind!=sim::Object::OriginalIrrigationPump&&!workers.road)block(row,"No paid source road access");
         row.reason=row.blocked?row.reason:"AUTHORED display of actual paid World state";
     }
     void water(State& row) {row.wet=world_.irrigation_field_status(row.cell).water_available;}
@@ -187,6 +185,9 @@ private:
     }
     void hemp(State& row) {
         const auto id=row.source;row.progress=progress(world_.building(id).progress);row.target=80;
+        if(world_.advanced_food_logistics_enabled()&&std::none_of(world_.original_production_state()->hemp_farms.begin(),world_.original_production_state()->hemp_farms.end(),
+            [&](const auto& farm){return farm.farm_id==id&&farm.field_id&&world_.building(*farm.field_id).placed;}))
+            block(row,"No active paid Hemp Field bound to this Farm");
         if(row.kind==sim::Object::OriginalHempField)water(row);
         const auto* owner=find_row(world_.seasonal_agriculture_state()->hemp_farms,id,[](const auto& value){return value.farm_id;});
         const bool ready=owner&&owner->ready_tick.has_value();
@@ -207,6 +208,9 @@ private:
     }
     void farm(State& row) {
         food_account(row);bool field_work=false,active_grower=false;
+        if(world_.advanced_food_logistics_enabled()&&std::none_of(world_.agriculture_fields().begin(),world_.agriculture_fields().end(),
+            [&](const auto& field){return field.farm_id==row.id&&world_.building(field.field_id).placed;}))
+            block(row,"No active paid Field bound to this Farm");
         for(const auto& owner:world_.physical_food_growers_state()->farms)if(owner.farm_id==row.id&&owner.latest_trip&&!owner.latest_trip->returned_tick) {
             active_grower=true;
             const auto& trip=*owner.latest_trip;row.worker=owner.courier_id;row.worker_lifetime=trip.grower_id.value;
@@ -272,11 +276,13 @@ private:
         // Pump eligibility is positive staffing, unlike production's full
         // staffing. Supply/intake/fire/refill all belong to this World query.
         const auto actual=world_.irrigation_pump_status(row.id);
+        row.blockers.clear();
         row.operating=actual.operating;row.burning=actual.burning;
         row.workers=actual.assigned_workers;row.staffed=actual.staffed;
         row.blocked=!actual.supported||!actual.placed||!actual.intake_valid||!actual.operating||actual.burning||!actual.staffed;
         row.wet=actual.supplying;row.working=actual.supplying&&!row.blocked;
         row.phase=row.working?Phase::Distributing:Phase::Waiting;row.reason=actual.reason;
+        if(row.blocked)row.blockers.push_back(actual.reason);
     }
     void quay(State& row) {
         food_account(row);row.phase=Phase::Waiting;

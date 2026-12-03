@@ -166,6 +166,19 @@ existing construction meanings, not speed selection. **Space**, **.**, **+/-**,
 Inspector controls respectively. Rule40 and earlier retain their existing
 toolbar layout and exact gameplay/save contracts.
 
+Rule41's normal production Inspector starts with operation, actual assigned /
+required workers, city workforce, stock, activity and the next step. It lists
+the primary blocker and other active conditions rather than treating an open
+season as proof of staffing. **Ctrl-O** cycles paid Food Farms and **Ctrl-N**
+cycles paid Hemp Farms; these select existing owners without buying. Click a
+Farm's compact **Field #… > crop** row to inspect its real field. Field growth,
+five harvest-work ticks, loaded return and credited source stock are separate.
+Numbered calendar sections and time to the next window use simulation ticks.
+All twelve raw/graded-meal columns retain their actual stock, incoming and
+reserved-return values. **F1** opens the retained technical/model/callback and
+reconfiguration details. Goods couriers are named from actual loaded goods;
+an empty channel keeps a neutral Goods title.
+
 For a reproducible **empty Agriculture city**, use the normal menu rather than
 the direct sandbox command. Build the current checkout as above, then launch
 that file with your own data and a new private session path:

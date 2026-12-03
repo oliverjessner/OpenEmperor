@@ -561,6 +561,8 @@ public:
     int inspector_hint_scroll() const { return inspector_layout().hint_scroll; }
     std::optional<simulation::Cell> hovered_cell() const { return hovered_; }
     std::vector<std::string> inspection_lines() const;
+    std::string courier_inspection_name(simulation::CourierId) const;
+    sandbox_ui::Rect diagnostic_field_link_rect(simulation::BuildingId) const;
     std::uint64_t agriculture_inspection_prepare_count() const { return agriculture_inspection_prepare_count_; }
     using OriginalHouseSection=original_house_ui::Section;
     using OriginalHouseOverlay=original_house_ui::Overlay;
@@ -613,6 +615,9 @@ private:
     bool fire_watch_selected() const;
     bool agriculture_inspector_selected() const;
     void prepare_agriculture_inspection(bool force=false);
+    void prepare_production_inspection(bool force=false);
+    std::optional<simulation::BuildingId> field_link_at(double x,double y) const;
+    void select_inspected_field(simulation::BuildingId);
     simulation::DemolitionStatus inspection_demolition_status(simulation::BuildingId) const;
     void prepare_fishing_visuals(bool force=false);
     void prepare_hunting_visuals(bool force=false);
@@ -1128,12 +1133,19 @@ private:
     std::vector<std::pair<simulation::BuildingId,bool>> agriculture_inspection_farm_roads_;
     std::vector<std::pair<simulation::BuildingId,simulation::CourierDispatchDecision>> physical_grower_dispatch_status_;
     std::vector<std::pair<simulation::BuildingId,bool>> seasonal_field_eligibility_;
+    std::vector<simulation::AgricultureSeasonStatus> agriculture_seasons_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> agriculture_calendar_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> food_processing_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> salt_mine_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> food_warehouse_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> advanced_food_lines_;
     std::vector<std::pair<simulation::BuildingId,simulation::DemolitionStatus>> agriculture_demolition_status_;
+    struct ProductionInspectionRow { std::string text;std::optional<simulation::BuildingId> field; };
+    struct ProductionInspection { simulation::BuildingId id{};std::vector<ProductionInspectionRow> rows; };
+    std::vector<ProductionInspection> production_inspections_;
+    std::vector<std::pair<simulation::CourierId,std::string>> production_courier_names_;
+    std::uint64_t production_inspection_tick_=UINT64_MAX,production_inspection_sequence_=UINT64_MAX;
+    std::optional<simulation::BuildingId> pressed_field_link_;
     std::uint64_t agriculture_inspection_tick_=UINT64_MAX,agriculture_inspection_sequence_=UINT64_MAX;
     std::uint64_t agriculture_inspection_prepare_count_=0;
     agriculture_visual::Cache agriculture_visual_state_;

@@ -6,6 +6,7 @@
 #include "core/PerformanceDiagnostics.h"
 
 #include <cmath>
+#include <cctype>
 #include <memory>
 
 namespace {
@@ -347,6 +348,212 @@ void earned_grade5_inspection(t::Fixture& source,SDL_Window* window,SDL_Renderer
     check(view->world().snapshot()==before,"Earned Grade5/Market-route F5/F9 changed sole Food or recipe history");
     view->shutdown();
 }
+
+std::string lower(std::string text) {
+    std::transform(text.begin(),text.end(),text.begin(),[](unsigned char value){return static_cast<char>(std::tolower(value));});
+    return text;
+}
+void restore_earned(std::unique_ptr<oe::SandboxView>& view,t::Fixture& source,
+        SDL_Window* window,SDL_Renderer* renderer,const sim::World& earned) {
+    auto document=view->capture_save_document();document.world=earned.snapshot();view->shutdown();
+    view=empty(source,window,renderer,std::move(document));
+    check(view->world().snapshot()==earned.snapshot(),"Ordinary View restore changed the independently earned paid World");
+}
+void twelve_food_columns(const oe::SandboxView& view,sim::BuildingId owner) {
+    constexpr std::array names{"Wheat","Millet","Rice","Cabbage","Bean Curd (Soy)","Fish","Meat",
+        "Dinners grade1","Dinners grade2","Dinners grade3","Dinners grade4","Dinners grade5"};
+    const auto text=document(view);const auto& account=t::stock(view.world(),owner);
+    for(std::size_t kind=0;kind<names.size();++kind) {
+        int incoming=0,returning=0;
+        for(const auto& trip:view.world().processed_food_state()->trips) {
+            const auto cargo=trip.loaded[kind]-trip.delivered[kind]-trip.returned[kind];
+            if(trip.target==owner&&trip.phase==sim::OriginalGoodsTransferPhase::Loaded)incoming+=cargo;
+            if(trip.source==owner)returning+=cargo;
+        }
+        for(const auto& farm:view.world().physical_food_growers_state()->farms)
+            if(farm.farm_id==owner&&farm.latest_trip&&!farm.latest_trip->returned_tick&&
+                static_cast<std::size_t>(farm.latest_trip->crop)==kind)++returning;
+        if(kind==sim::fishing_food_index)for(const auto& boat:view.world().fishing_state()->boats)if(boat.quay_id==owner)returning+=boat.reserved;
+        if(kind==sim::hunting_food_index)for(const auto& hunter:view.world().hunting_state()->hunters)if(hunter.tent_id==owner)returning+=hunter.reserved;
+        check(text.find(std::string(names[kind])+" stock "+std::to_string(account.amounts[kind])+
+            " | incoming "+std::to_string(incoming)+" | return "+std::to_string(returning))!=std::string::npos,
+            "Normal Inspector omitted or mirrored a typed stock/incoming/physical-return column");
+    }
+}
+void scroll_inspector(oe::SandboxView& view,SDL_Renderer* renderer) {
+    const auto panel=view.layout().panel;float x=0,y=0;
+    check(SDL_RenderCoordinatesToWindow(renderer,float(panel.x+12),float(panel.y+50),&x,&y),
+        "Convert ordinary Inspector wheel coordinates");
+    SDL_Event wheel{};wheel.type=SDL_EVENT_MOUSE_WHEEL;wheel.wheel.y=-2;
+    wheel.wheel.mouse_x=x;wheel.wheel.mouse_y=y;event(view,wheel);view.update(0);
+}
+void normal_farm_status_and_field_links(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    check(SDL_SetWindowSize(window,1440,1000),"Resize normal production Inspector");
+    auto view=empty(source,window,renderer);auto paid=view->world();const auto city=t::build(paid);
+    restore_earned(view,source,window,renderer,paid);control(*view,SDLK_O);
+    check(view->selected_building()==city.farm,"Ctrl-O did not select the actual paid Food Farm");
+    const auto rows=view->inspection_lines();const auto normal=document(*view);
+    check(!rows.empty()&&rows.front().find("Farm")!=std::string::npos&&
+        rows.front().find("#"+std::to_string(static_cast<unsigned>(city.farm)))!=std::string::npos,
+        "Normal Farm Inspector starts with diagnostics rather than its real owner name");
+    for(const char* label:{"Operation:","Workers assigned/required","City workers:","Activity:","Next:","Calendar: cycle","section"})
+        check(normal.find(label)!=std::string::npos,"Normal Farm Inspector omitted an actionable status/calendar heading");
+    check(normal.find("0/"+std::to_string(view->world().workforce_required(city.farm)))!=std::string::npos&&
+        normal.find("available "+std::to_string(view->world().workforce_supply()))!=std::string::npos&&
+        normal.find("assigned "+std::to_string(view->world().workforce_used()))!=std::string::npos,
+        "Farm staffing text does not distinguish its actual zero assignment from city workforce");
+    check(normal.find("Subslot")==std::string::npos&&normal.find("quantity callback")==std::string::npos,
+        "Normal Farm Inspector still leads with callback/subslot implementation text");
+    twelve_food_columns(*view,city.farm);
+    const auto before=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+    const auto prepares=view->agriculture_inspection_prepare_count();
+    toolbar(*view,renderer,oe::sandbox_ui::Action::Speed4);toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);
+    check(!view->paused()&&view->simulation_speed()==4,"Set running4x without supplying elapsed simulation time");
+    for(const auto field:city.fields) {
+        control(*view,SDLK_O);oe::sandbox_ui::Rect link{};
+        for(unsigned n=0;n<40&&link.h<=0;++n) {
+            check(view->render(),"Render actual compact Farm table before link hit");
+            link=view->diagnostic_field_link_rect(field);
+            if(link.h<=0)scroll_inspector(*view,renderer);
+        }
+        check(link.h>0&&link.w>0,"Actual paid Field row never became a complete visible Inspector link");
+        click(*view,renderer,{link.x+link.w*.5,link.y+link.h*.5});
+        check(view->selected_building()==field,"Visible Farm field row selected another identity or placed a new Field");
+        check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes&&
+            !view->paused()&&view->simulation_speed()==4,"Field navigation changed authority, routes, ticks or chosen running speed");
+    }
+    control(*view,SDLK_O);key(*view,SDLK_F1);const auto technical=document(*view);
+    check(technical.find("Reconfiguration:")!=std::string::npos&&technical.find("Subslot")!=std::string::npos,
+        "Explicit F1 lost the preserved full reconfiguration/calendar diagnostics");
+    key(*view,SDLK_F1);check(document(*view)==normal,"Closing F1 did not restore the normal paid Farm status");
+    toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);
+    check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes&&
+        view->agriculture_inspection_prepare_count()==prepares,"Read-only Field/F1/scroll navigation rebuilt authority or epoch status");
+    view->shutdown();
+}
+void actual_food_work_return_status(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    auto view=empty(source,window,renderer);auto earned=view->world();constexpr std::array<std::size_t,1> crops{0};
+    const auto city=t::build(earned,crops);
+    t::until(earned,[&]{return t::q::active(earned,city.farm)&&
+        t::q::worker(earned,city.farm).phase==sim::PhysicalFoodGrowerPhase::Working&&
+        t::q::worker(earned,city.farm).work_ticks>0;},"Status needs actual staffed at-field Food work");
+    restore_earned(view,source,window,renderer,earned);control(*view,SDLK_O);
+    check(lower(document(*view)).find("work")!=std::string::npos&&
+        view->world().workers_assigned(city.farm)==view->world().workforce_required(city.farm),
+        "Actual fully staffed Grower work is not inspectable");
+    t::until(earned,[&]{return t::q::active(earned,city.farm)&&
+        sim::physical_food_trip_cargo(t::q::worker(earned,city.farm))==1;},"Status needs actual picked Food before return");
+    const auto loaded=t::q::worker(earned,city.farm);const auto returned_before=t::q::receipt_field(earned,loaded.field_id).returned;
+    restore_earned(view,source,window,renderer,earned);control(*view,SDLK_O);const auto carrying=lower(document(*view));
+    check(carrying.find("return")!=std::string::npos&&carrying.find("cargo 1")!=std::string::npos&&
+        t::q::receipt_field(view->world(),loaded.field_id).returned==returned_before,
+        "Picked Grower cargo was hidden or presented as a completed Farm receipt");
+    const auto loaded_state=view->world().snapshot();view->save_now();view->tick_once();view->load_now();
+    check(view->world().snapshot()==loaded_state,"Loaded normal-Inspector F5/F9 changed actor, work, route or Food authority");
+    t::until(earned,[&]{return t::q::receipt_field(earned,loaded.field_id).returned>returned_before;},
+        "Actual loaded Grower never returned its crop to the paid Farm");
+    restore_earned(view,source,window,renderer,earned);control(*view,SDLK_O);twelve_food_columns(*view,city.farm);
+    check(t::q::receipt_field(view->world(),loaded.field_id).returned==returned_before+1,
+        "Normal production view lost the single actual returned-crop receipt");
+    const auto before=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+    for(unsigned n=0;n<3;++n){check(view->render(),"Render actual returned status");(void)view->inspection_lines();}
+    check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes,"Returned status observation changed paid state");
+    view->shutdown();
+}
+void actual_goods_and_mixed_food_names(t::Fixture& graphics_source,SDL_Window* window,SDL_Renderer* renderer) {
+    // These are independent authored model inputs before World creation, not
+    // injected residents, goods, staffing, work or saved-state modifications.
+    t::Fixture source(28,20);auto model=t::f::read_text(source.root.data/"Model/EmperorBuildingModels.txt");
+    for(std::size_t row=0;row<3;++row)for(const unsigned field:{9U,10U})oe_production_fixture::set_house_field(model,row,field,1);
+    t::f::write_text(source.root.data/"Model/EmperorBuildingModels.txt",model);
+    source.model=oe::persistence::prepare_advanced_food_logistics_rules_model(source.root.data);
+    fs::copy(graphics_source.root.data/"DATA",source.root.data/"DATA",fs::copy_options::recursive);
+    art::write(source.root.data/t::f::map_relative,oe_fishing_fixture::encoded_map(source.raw,source.fertility,true));
+    auto view=empty(source,window,renderer);auto earned=view->world();const auto city=t::build(earned);
+    for(int y=110;y<=118;++y)t::f::buy(earned,{sim::CommandType::PlaceRoad,{116,y}});
+    for(int x=117;x<125;++x)t::f::buy(earned,{sim::CommandType::PlaceRoad,{x,118}});
+    for(int y=112;y<=113;++y)t::f::buy(earned,{sim::CommandType::PlaceRoad,{115,y}});
+    const auto hemp=t::purchase(earned,sim::CommandType::PlaceOriginalHempFarm,{114,110});
+    sim::Command field{sim::CommandType::PlaceOriginalHempField,{114,112}};field.building_id=hemp;t::f::buy(earned,field);
+    const auto hemp_field=earned.buildings().back().id;
+    (void)t::purchase(earned,sim::CommandType::PlaceClaySource,{114,114});
+    (void)t::purchase(earned,sim::CommandType::PlacePottery,{114,117});
+    t::operate(earned,city.mill,false);t::operate(earned,city.warehouse2,false);
+    t::warehouse_route(earned,city.warehouse1,sim::WarehouseFoodRouteMode::Relay,city.warehouse2);
+    bool hemp4=false,pottery=false,empty_return=false,mixed=false,opened=false,hemp_growing=false,hemp_stock=false;
+    for(unsigned step=0;step<20000&&!(hemp4&&pottery&&empty_return&&mixed&&hemp_growing&&hemp_stock);++step) {
+        earned.tick();
+        const auto season=earned.agriculture_season_status(hemp_field);
+        const auto goods=std::find_if(earned.original_goods_state()->stocks.begin(),earned.original_goods_state()->stocks.end(),
+            [&](const auto& stock){return stock.building_id==hemp;});
+        check(goods!=earned.original_goods_state()->stocks.end(),"Paid Hemp source lost its sole Goods account");
+        const auto held=goods->amounts[static_cast<std::size_t>(oe::original::Goods::Hemp)];
+        const bool inspect_growth=!hemp_growing&&season&&season->growing&&season->operating&&season->staffed&&
+            season->road_connected&&!season->burning&&!season->actual_grower_active&&
+            season->productive_progress>0&&season->productive_progress<80;
+        if(inspect_growth||(!hemp_stock&&held>0)) {
+            restore_earned(view,source,window,renderer,earned);control(*view,SDLK_N);
+            check(view->selected_building()==hemp,"Ctrl-N did not select the actual paid Hemp source");
+            const auto before=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+            const auto normal=document(*view);const auto summary=normal.find("Stock: Hemp "+std::to_string(held));
+            check(summary!=std::string::npos&&summary<normal.find("Activity:"),
+                "Normal Hemp Inspector hid its actual source stock behind activity or calendar details");
+            if(inspect_growth) {
+                const auto begin=normal.find("Next: "),end=normal.find("Blocker:");
+                check(begin!=std::string::npos&&end>begin,"Normal Hemp Inspector lost its next-step/blocker headings");
+                const auto next=lower(normal.substr(begin,end-begin));
+                check(next.find("growing; wait for crop readiness")!=std::string::npos&&
+                    next.find("authored")==std::string::npos&&next.find("no invented")==std::string::npos&&
+                    next.find("no time-derived")==std::string::npos&&next.find("tending")==std::string::npos,
+                    "Growing Hemp next step leaked implementation provenance or invented physical tending");
+                key(*view,SDLK_F1);
+                check(document(*view).find("Actual Hemp growth; no invented field work loop")!=std::string::npos,
+                    "F1 lost the unchanged technical Hemp visual provenance");
+                key(*view,SDLK_F1);check(document(*view)==normal,"Closing Hemp F1 did not restore the normal status");
+                hemp_growing=true;
+            }
+            if(held>0)hemp_stock=true;
+            check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes,
+                "Hemp stock/next-step inspection changed actual source authority or routes");
+        }
+        if(!opened&&std::count_if(t::stock(earned,city.warehouse1).amounts.begin(),
+            t::stock(earned,city.warehouse1).amounts.begin()+7,[](int n){return n>0;})>=2) {
+            t::warehouse_route(earned,city.warehouse1,sim::WarehouseFoodRouteMode::Markets);opened=true;
+        }
+        for(const auto& courier:earned.couriers()) {
+            std::string expected;
+            if(courier.role==sim::CourierRole::MarketPotteryDistribution) {
+                const auto cargo=earned.original_courier_cargo(courier.id);
+                if(!hemp4&&cargo==4&&earned.original_courier_good(courier.id)==oe::original::Goods::Hemp) {
+                    expected="Hemp distributor";hemp4=true;
+                }else if(!pottery&&cargo>0&&earned.original_courier_good(courier.id)==oe::original::Goods::Ceramics) {
+                    expected="Pottery distributor";pottery=true;
+                }else if(!empty_return&&courier.phase==sim::CourierPhase::Returning&&cargo==0) {
+                    expected="Goods distributor (empty)";empty_return=true;
+                }
+            }else if(!mixed&&courier.role==sim::CourierRole::OriginalWarehouseFood) {
+                for(const auto& trip:earned.processed_food_state()->trips)if(trip.transfer.courier_id==courier.id&&
+                    trip.phase==sim::OriginalGoodsTransferPhase::Loaded&&
+                    std::count_if(trip.loaded.begin(),trip.loaded.begin()+7,[](int n){return n>0;})>=2) {
+                    expected="Physical Food courier";mixed=true;
+                }
+            }
+            if(expected.empty())continue;
+            restore_earned(view,source,window,renderer,earned);const auto before=view->world().snapshot();
+            const auto routes=view->world().route_refresh_count();
+            check(view->courier_inspection_name(courier.id)==expected,
+                "Actual earned Goods/Food cargo retained another commodity's user-facing courier name");
+            if(expected=="Hemp distributor") {
+                control(*view,SDLK_N);check(view->selected_building()==hemp,"Ctrl-N did not select the actual paid Hemp source");
+            }
+            check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes,
+                "Courier naming or source cycling changed goods, targets, reservations or routes");
+        }
+    }
+    check(hemp4&&pottery&&empty_return&&mixed&&hemp_growing&&hemp_stock,
+        "Paid source/production/arrival chain did not earn every naming, growing and positive-stock witness");
+    t::valid(earned);view->shutdown();
+}
 } // namespace
 int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     check(SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy")&&SDL_Init(SDL_INIT_VIDEO),"Initialize ordinary dummy SDL");
@@ -355,6 +562,8 @@ int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     art::write(source.root.data/t::f::map_relative,oe_fishing_fixture::encoded_map(source.raw,source.fertility,true));
     generation_menu(source,window,renderer);grouped_tools_and_read_only_input(source,window,renderer);
     paid_controls(source,window,renderer);earned_grade5_inspection(source,window,renderer);
+    normal_farm_status_and_field_links(source,window,renderer);
+    actual_food_work_return_status(source,window,renderer);actual_goods_and_mixed_food_names(source,window,renderer);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
     std::cout<<"Rule41 menu57, paid routing controls, full-width inspectors, pure frames and exact saves passed\n";return 0;
 }catch(const std::exception& e){oe::performance::set_enabled(false);std::cerr<<e.what()<<'\n';

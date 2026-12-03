@@ -126,6 +126,13 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
         result[8].lines.push_back("Salt Mine stays protected; gateways wait for bound Mill closure.");
     }
     if(advanced_food_logistics) {
+        result[2].lines.insert(result[2].lines.begin(),{
+            "Normal production view leads with operation, assigned/required staff and current stock.",
+            "Ctrl-O selects paid Food Farms; Ctrl-N selects paid Hemp Farms without buying.",
+            "Click a Farm's compact Field row to inspect that actual Field.",
+            "Main blocker and other active facts describe new work; real loaded returns remain separate.",
+            "Calendar sections use simulation ticks, not promised wall-clock seconds.",
+            "F1 shows the retained technical, callback/model and reconfiguration provenance."});
         result[0].lines.insert(result[0].lines.begin(),{
             "Tool groups: City / services, Agriculture, Food / logistics, Materials.",
             "< tools / tools > changes page; the map and play controls stay fixed.",

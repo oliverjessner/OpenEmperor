@@ -624,6 +624,21 @@ const char* displayed_courier_good(const simulation::World& world,const simulati
         courier.role==simulation::CourierRole::MarketPotteryDistribution)) return "Empty";
     return courier_good_label(courier.good);
 }
+std::string actual_goods_courier_name(const simulation::World& world,const simulation::CourierState& courier) {
+    if(processing_food_courier(courier.role))return "Physical Food courier";
+    const bool distributor=courier.role==simulation::CourierRole::MarketPotteryDistribution;
+    const bool supplier=courier.role==simulation::CourierRole::MarketPotteryInbound;
+    if(!distributor&&!supplier)return courier_role_label(courier.role);
+    std::array<bool,original::goods_count> kinds{};
+    for(const auto& cargo:world.original_goods_state()->cargo)if(cargo.transfer.courier_id==courier.id&&cargo.amount>0)
+        kinds[static_cast<std::size_t>(cargo.good)]=true;
+    const auto count=std::count(kinds.begin(),kinds.end(),true);
+    const char* role=distributor?" distributor":" supplier";
+    if(!count)return std::string("Goods")+role+" (empty)";
+    if(count>1)return std::string("Mixed Goods")+role;
+    constexpr const char* names[]={"Hemp","Pottery","Tea","Silk","Bronzeware","Lacquerware"};
+    return std::string(names[static_cast<std::size_t>(std::find(kinds.begin(),kinds.end(),true)-kinds.begin())])+role;
+}
 int displayed_original_stock(const simulation::World& world,simulation::BuildingId id,original::Goods good) {
     if (!world.original_goods_state()) return 0;
     for (const auto& row:world.original_goods_state()->stocks)
@@ -2938,6 +2953,7 @@ void SandboxView::prepare_original_field_order(bool force) {
     prepare_hunting_visuals(force);
     prepare_agriculture_inspection(force);
     prepare_agriculture_visuals(force);
+    prepare_production_inspection(force);
     prepare_tool_context(force);
     if (!force && world_ && original_field_order_revision_==world_->road_revision()) return;
     original_field_order_count_=0;
@@ -4604,6 +4620,7 @@ void SandboxView::cancel_gesture() {
     original_rice_preview_cell_.reset();original_rice_preview_revision_=UINT64_MAX;
     pressed_button_.reset();
     pressed_building_.reset();
+    pressed_field_link_.reset();
     pressed_land_trade_action_.reset();
     pressed_operation_action_.reset();
     pressed_demolition_=false;
@@ -5338,6 +5355,8 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             if ((event.key.mod&SDL_KMOD_CTRL) && event.key.key==SDLK_K) {select_supplement_building(simulation::Object::OriginalFoodShop66);return;}
         }
         if (salt_spices_meals() && !walker_diagnostic_open_ && (event.key.mod&SDL_KMOD_CTRL)) {
+            if(advanced_food_logistics()&&event.key.key==SDLK_O) {select_supplement_building(simulation::Object::OriginalFoodFarm);return;}
+            if(advanced_food_logistics()&&event.key.key==SDLK_N) {select_supplement_building(simulation::Object::OriginalHempFarm);return;}
             if (event.key.key==SDLK_M) {select_supplement_building(simulation::Object::OriginalMill53);return;}
             if (event.key.key==SDLK_W) {select_supplement_building(simulation::Object::Warehouse);return;}
             if (event.key.key==SDLK_J) {select_supplement_building(simulation::Object::OriginalSaltMine37);return;}
@@ -5442,6 +5461,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         }
         else if (event.key.key==SDLK_TAB) perform_action(sandbox_ui::Action::TogglePanel);
         else if (event.key.key==SDLK_F1) {
+            if(advanced_food_logistics()) {cancel_gesture();panel_scroll_=inspector_hint_scroll_=0;}
             debug_open_=!debug_open_;
             visual_hits_.clear(); visual_frame_valid_=false;
             background_.set_debug_diagnostics(debug_open_);
@@ -5633,6 +5653,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         if (layout_.ui_at(pointer_->x,pointer_->y)) {
             ui_pressed_=true;
             if (!income_open_ && layout_.panel.contains(pointer_->x,pointer_->y)) {
+                if(const auto field=field_link_at(pointer_->x,pointer_->y)) {pressed_field_link_=field;return;}
                 if (const auto index=inspector_layout().list_row_at(pointer_->x,pointer_->y)) {
                     const auto entries=placed_buildings();
                     if (*index<entries.size()) pressed_building_=entries[*index];
@@ -5675,6 +5696,10 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             return;
         }
         if (ui_pressed_) {
+            if(pressed_field_link_) {
+                const auto field=*pressed_field_link_;const bool match=pointer_&&field_link_at(pointer_->x,pointer_->y)==field;
+                cancel_gesture();if(match)select_inspected_field(field);return;
+            }
             if (original_house_panel_pressed_) {
                 const auto section=pressed_original_house_section_;
                 const bool matching_section=section && input_focused_ && !walker_diagnostic_open_ && pointer_ &&
@@ -7612,6 +7637,7 @@ void SandboxView::prepare_agriculture_inspection(bool force) {
         agriculture_inspection_farm_roads_.clear();
         physical_grower_dispatch_status_.clear();
         seasonal_field_eligibility_.clear();
+        agriculture_seasons_.clear();
         agriculture_calendar_lines_.clear();
         food_processing_lines_.clear();
         salt_mine_lines_.clear();
@@ -7633,7 +7659,7 @@ void SandboxView::prepare_agriculture_inspection(bool force) {
     physical_grower_dispatch_status_.clear();
     seasonal_field_eligibility_.clear();
     agriculture_inspection_workers_.reserve(world_->buildings().size());
-    std::vector<simulation::AgricultureSeasonStatus> seasons;
+    agriculture_seasons_.clear();auto& seasons=agriculture_seasons_;
     for (const auto& body:world_->buildings()) {
         if (!body.placed) continue;
         if (agriculture_reconfiguration()) agriculture_demolition_status_.emplace_back(body.id,world_->demolition_status(body.id));
@@ -7935,12 +7961,210 @@ void SandboxView::prepare_agriculture_inspection(bool force) {
     agriculture_inspection_sequence_=world_->command_sequence();
     ++agriculture_inspection_prepare_count_;
 }
+void SandboxView::prepare_production_inspection(bool force) {
+    if(!world_||!advanced_food_logistics()) {production_inspections_.clear();production_courier_names_.clear();return;}
+    if(!force&&production_inspection_tick_==world_->ticks()&&production_inspection_sequence_==world_->command_sequence())return;
+    production_inspections_.clear();production_courier_names_.clear();
+    for(const auto& courier:world_->couriers())production_courier_names_.emplace_back(courier.id,actual_goods_courier_name(*world_,courier));
+    const auto supply=world_->workforce_supply(),required=world_->workforce_required(),used=world_->workforce_used();
+    const auto calendar=world_->agriculture_calendar();const auto& food=*world_->processed_food_state();
+    for(const auto& body:world_->buildings()) {
+        if(!body.placed)continue;
+        const auto* visual=agriculture_visual_state_.find(body.id);
+        if(!visual&&body.kind!=simulation::Object::Market&&body.kind!=simulation::Object::OriginalSaltMine37)continue;
+        ProductionInspection doc;doc.id=body.id;
+        const auto add=[&](std::string text,std::optional<simulation::BuildingId> field={}){doc.rows.push_back({std::move(text),field});};
+        const auto source=visual?visual->source:body.id;const auto& owner=world_->building(source);
+        const auto assigned=visual?visual->workers:inspection_workers_assigned(source);
+        const auto need=visual?visual->required_workers:world_->workforce_required(source);
+        const bool staffed=visual?visual->staffed:assigned>=need;
+        const bool fire=visual?visual->burning:world_->building_on_fire(body.id);
+        const bool operating=visual?visual->operating:body.operating_enabled;
+        add(std::string(object_name(body.kind))+" #"+std::to_string(static_cast<unsigned>(body.id)));
+        add(std::string("Operation: ")+(fire?"Fire":!operating?"Paused":"Running")+(world_->agriculture_draining(body.id)?" / Draining":""));
+        add("Workers assigned/required: "+std::to_string(assigned)+"/"+std::to_string(need));
+        add("City workers: available "+std::to_string(supply)+" / required "+std::to_string(required)+" / assigned "+std::to_string(used));
+        const auto account=std::find_if(food.stocks.begin(),food.stocks.end(),[&](const auto& row){return row.building_id==source;});
+        simulation::ProcessedFoodAmounts incoming{},returning{};
+        for(const auto& trip:food.trips)for(std::size_t kind=0;kind<trip.loaded.size();++kind) {
+            const auto cargo=trip.loaded[kind]-trip.delivered[kind]-trip.returned[kind];
+            if(trip.target==source&&trip.phase==simulation::OriginalGoodsTransferPhase::Loaded)incoming[kind]+=cargo;
+            if(trip.source==source)returning[kind]+=cargo;
+        }
+        for(const auto& farm:world_->physical_food_growers_state()->farms)if(farm.farm_id==source&&farm.latest_trip&&!farm.latest_trip->returned_tick)
+            returning[static_cast<std::size_t>(farm.latest_trip->crop)]+=static_cast<int>(simulation::physical_food_grower_reservations(&*world_->physical_food_growers_state(),source));
+        for(const auto& boat:world_->fishing_state()->boats)if(boat.quay_id==source)returning[simulation::fishing_food_index]+=boat.reserved;
+        for(const auto& hunter:world_->hunting_state()->hunters)if(hunter.tent_id==source)returning[simulation::hunting_food_index]+=hunter.reserved;
+        if(account!=food.stocks.end()) {
+            int raw=0,meals=0;for(std::size_t i=0;i<account->amounts.size();++i)(i<7?raw:meals)+=account->amounts[i];
+            add("Food stock: raw "+std::to_string(raw)+", meals "+std::to_string(meals)+"; all 12 kinds below");
+        } else {
+            std::string held;
+            const auto amount=[&](const char* name,int value){if(!held.empty())held+=" | ";held+=std::string(name)+" "+std::to_string(value);};
+            for(const auto& stock:world_->original_goods_state()->stocks)if(stock.building_id==source)
+                for(std::size_t kind=0;kind<stock.amounts.size();++kind)
+                    if(stock.amounts[kind]||simulation::original_industry_goods::capacity(owner.kind,static_cast<original::Goods>(kind)))
+                        amount(goods_names[kind],stock.amounts[kind]);
+            std::array<bool,simulation::original_aux_material_count> relevant{};
+            const auto material=[&](simulation::OriginalAuxMaterial kind){relevant[static_cast<std::size_t>(kind)]=true;};
+            switch(owner.kind) {
+            case simulation::Object::OriginalLoggingShed38:material(simulation::OriginalAuxMaterial::Wood);break;
+            case simulation::Object::OriginalBronzeSmelter39:material(simulation::OriginalAuxMaterial::Wood);material(simulation::OriginalAuxMaterial::Bronze);break;
+            case simulation::Object::OriginalBronzewareMaker42:material(simulation::OriginalAuxMaterial::Bronze);break;
+            case simulation::Object::OriginalLacquerwareMaker44:material(simulation::OriginalAuxMaterial::Wood);material(simulation::OriginalAuxMaterial::Lacquer);break;
+            case simulation::Object::OriginalPaperMaker45:material(simulation::OriginalAuxMaterial::Paper);break;
+            case simulation::Object::OriginalWeaver47:case simulation::Object::OriginalSilkwormShed239:material(simulation::OriginalAuxMaterial::RawSilk);break;
+            case simulation::Object::OriginalLacquerRefinery238:material(simulation::OriginalAuxMaterial::Lacquer);break;
+            default:break;
+            }
+            for(const auto& stock:world_->original_production_state()->industry.auxiliary)if(stock.building_id==source)
+                for(std::size_t kind=0;kind<stock.amounts.size();++kind)if(stock.amounts[kind]||relevant[kind])amount(aux_names[kind],stock.amounts[kind]);
+            if(body.kind==simulation::Object::OriginalSaltMine37)amount("Salt",world_->supplement_status(body.id).held[0]);
+            if(!held.empty())add("Stock: "+held);
+        }
+        std::string activity=visual?agriculture_visual::phase_name(visual->phase):"Waiting for physical deliveries";
+        if(visual&&visual->cargo)activity="Loaded return: cargo "+std::to_string(visual->cargo)+" on worker; not source stock";
+        else if(visual&&visual->working&&visual->target)activity=std::string(body.kind==simulation::Object::OriginalFoodFarm||source!=body.id?"At-field work ":"Production work ")+std::to_string(visual->progress)+"/"+std::to_string(visual->target);
+        else if(visual&&visual->working&&body.kind==simulation::Object::OriginalIrrigationPump)activity="Supplying connected paid Ditches";
+        if(visual&&!visual->cargo&&visual->harvest_target)activity=std::string(visual->working?"Harvest work ":"Ready crop; harvest work ")+std::to_string(visual->harvest_progress)+"/"+std::to_string(visual->harvest_target)+"; not received stock";
+        if(body.kind==simulation::Object::OriginalFoodFarm&&visual&&!visual->cargo)
+            for(const auto& farm:world_->physical_food_growers_state()->farms)if(farm.farm_id==source&&farm.latest_trip&&!farm.latest_trip->returned_tick) {
+                const auto& trip=*farm.latest_trip;
+                if(trip.phase==simulation::PhysicalFoodGrowerPhase::Outward)activity="Grower travelling to Field #"+std::to_string(static_cast<unsigned>(trip.field_id));
+                else if(trip.phase==simulation::PhysicalFoodGrowerPhase::Waiting)activity="At-field wait: "+std::to_string(trip.wait_left)+" sim ticks remain";
+                else if(trip.phase==simulation::PhysicalFoodGrowerPhase::Returning)activity="Empty Grower return; no crop received";
+                else if(const auto* field=agriculture_visual_state_.find(trip.field_id);field&&field->harvest_target)
+                    activity=std::string(visual->blocked?"At field; harvest waiting ":"Harvest work ")+std::to_string(field->harvest_progress)+"/"+std::to_string(field->harvest_target)+"; not received stock";
+                else if(visual->blocked)activity="At field; growth waiting on actual work blocker";
+            }
+        add("Activity: "+activity);
+        std::vector<simulation::AgricultureSeasonStatus> seasons;
+        for(const auto& season:agriculture_seasons_)if(world_->building(season.subject).placed&&
+            (body.id==source?season.producer==source:season.subject==body.id))seasons.push_back(season);
+        const bool no_field=body.kind==simulation::Object::OriginalFoodFarm&&std::none_of(world_->agriculture_fields().begin(),world_->agriculture_fields().end(),[&](const auto& field){return field.farm_id==body.id&&world_->building(field.field_id).placed;});
+        const bool no_hemp_field=body.kind==simulation::Object::OriginalHempFarm&&std::none_of(world_->original_production_state()->hemp_farms.begin(),world_->original_production_state()->hemp_farms.end(),[&](const auto& farm){return farm.farm_id==body.id&&farm.field_id&&world_->building(*farm.field_id).placed;});
+        std::optional<std::uint64_t> next_opening;bool open=false;
+        for(const auto& season:seasons) {open=open||season.growing||season.harvest_allowed;if(season.next_opening_tick&&(!next_opening||*season.next_opening_tick<*next_opening))next_opening=season.next_opening_tick;}
+        std::string next="Wait for physical deliveries; inspect the current route below";
+        if(visual) {
+            if(visual->blocked)next="Resolve the blocker below before the next production step";
+            else if(visual->returning)next="Wait for the worker to return before the next trip";
+            else if(visual->harvest_target)next="Continue harvest work; wait for pickup and return";
+            else if(body.kind==simulation::Object::OriginalHempFarm||body.kind==simulation::Object::OriginalHempField||simulation::original_industry_plant(body.kind))
+                next=visual->phase==agriculture_visual::Phase::Ready?"Wait for a Grower to pick up the ready crop":"Growing; wait for crop readiness";
+            else if(body.kind==simulation::Object::OriginalTeaCuringShed237||body.kind==simulation::Object::OriginalLacquerRefinery238||body.kind==simulation::Object::OriginalSilkwormShed239)
+                next="Wait for a ready plant, pickup and source return";
+            else if(visual->working)next="Continue production; wait for the next finished output";
+            else if(visual->output)next="Wait for the next physical pickup or delivery";
+            else next="Wait for supply or the next production step";
+        }
+        if(fire)next="Restore fire coverage; ongoing physical returns retain their cargo";
+        else if(!operating)next="Resume work when ready; pause does not discard loaded returns";
+        else if(no_field||no_hemp_field)next="Buy a bound paid Field; source staff and season are also required";
+        else if(!staffed)next="Allow immigration; inspect House needs or adjust High/Normal/Low priority";
+        else if(visual&&!visual->road_connected&&body.kind!=simulation::Object::OriginalIrrigationPump)next="Restore a legal source road entrance";
+        else if(!seasons.empty()&&!open&&next_opening)next="Seasonal rest; next growing window in "+std::to_string(*next_opening>world_->ticks()?*next_opening-world_->ticks():0)+" sim ticks";
+        if(visual&&visual->cargo)next=visual->worker&&world_->courier(*visual->worker).route_pending?
+            "Repair the actual return route; loaded cargo is retained":"Wait for actual source return; harvested cargo is not yet inventory";
+        add("Next: "+next);
+        if(visual) {
+            if(visual->blockers.empty())add("Blocker: none observed");
+            else for(std::size_t n=0;n<visual->blockers.size();++n)add(std::string(n?"Also: ":"Blocker: ")+visual->blockers[n]);
+            if(visual->draining)add("Drain: new cycles stopped; physical settlement is still required");
+            add("Priority: "+std::string(simulation::workforce_priority_name(owner.workforce_priority))+"; change with the separate priority controls");
+        }
+        if(calendar) {
+            const auto& p=calendar->position;
+            const auto section_ticks=std::uint64_t{original::scheduler_phase_count}*original::scheduler_steps_per_month;
+            add("Calendar: cycle "+std::to_string(p.year)+" / section "+std::to_string(unsigned(p.month)+1)+"/"+std::to_string(original::scheduler_months_per_year));
+            add("Section progress "+std::to_string(std::uint64_t{p.step}*original::scheduler_phase_count+p.phase)+"/"+std::to_string(section_ticks)+" sim ticks; no calendar month names inferred");
+        }
+        if(body.kind==simulation::Object::OriginalFoodFarm) {
+            std::uint64_t returns=0;for(const auto& field:world_->physical_food_growers_state()->fields)if(field.farm_id==source)returns+=field.returned;
+            add("Physical source returns "+std::to_string(returns)+"; source stock is credited only on return");
+            add("Fields: click a row to inspect");add("One Grower / Farm; fields share labor, not parallel workers");
+            for(const auto& field:world_->agriculture_fields())if(field.farm_id==body.id&&world_->building(field.field_id).placed) {
+                const auto* row=agriculture_visual_state_.find(field.field_id);if(!row)continue;
+                add("Field #"+std::to_string(static_cast<unsigned>(field.field_id))+" > "+agriculture_food_name(static_cast<std::size_t>(field.crop)),field.field_id);
+                add(std::string(agriculture_visual::phase_name(row->phase))+" "+std::to_string(row->progress)+"/"+std::to_string(row->target)+
+                    (row->wet?" wet":" dry")+(row->blocked?" | "+row->reason:" | eligible"),field.field_id);
+            }
+        }
+        for(const auto& season:seasons)if(season.subject==body.id) {
+            const auto& rule=original::season_rule(season.model);std::string windows;
+            for(std::size_t n=0;n<rule.start_slots.size();++n)if(rule.start_slots[n]>=0&&rule.end_slots[n]>=0) {
+                if(!windows.empty())windows+=", ";windows+=std::to_string(int(rule.start_slots[n])+1)+".."+std::to_string(int(rule.end_slots[n]));
+            }
+            add("Growing sections "+windows+std::string(season.growing?" / OPEN":" / seasonal rest"));
+            add(season.harvest_allowed?"Harvest window OPEN":"Harvest window closed");
+            if(season.next_opening_tick)add("Next growing opening in "+std::to_string(*season.next_opening_tick>world_->ticks()?*season.next_opening_tick-world_->ticks():0)+" sim ticks");
+            add("Physical source returns "+std::to_string(season.returned)+"; field harvests "+std::to_string(season.harvested));
+            if(visual)add(std::string("Water: ")+(visual->wet?"wet":"dry")+"; bonus only from actual eligible growth work");
+        }
+        if(account!=food.stocks.end())for(std::size_t kind=0;kind<account->amounts.size();++kind)
+            add(std::string(agriculture_food_name(kind,true))+" stock "+std::to_string(account->amounts[kind])+" | incoming "+std::to_string(incoming[kind])+" | return "+std::to_string(returning[kind])+" | received "+std::to_string(account->received[kind])+" | consumed "+std::to_string(account->consumed[kind]));
+        if(source!=body.id)add("Stock belongs to source #"+std::to_string(static_cast<unsigned>(source))+"; no field inventory copy");
+        for(const auto& stock:world_->original_goods_state()->stocks)if(stock.building_id==source)
+            for(std::size_t kind=0;kind<stock.amounts.size();++kind)add(std::string(goods_names[kind])+" stock "+std::to_string(stock.amounts[kind]));
+        for(const auto& stock:world_->original_production_state()->industry.auxiliary)if(stock.building_id==source)
+            for(std::size_t kind=0;kind<stock.amounts.size();++kind)add(std::string(aux_names[kind])+" stock "+std::to_string(stock.amounts[kind]));
+        if(body.kind==simulation::Object::OriginalSaltMine37) {const auto status=world_->supplement_status(body.id);add("Salt stock "+std::to_string(status.held[0])+" | incoming "+std::to_string(status.incoming[0]));add("Mining progress "+std::to_string(status.mining_progress)+"/80 | produced "+std::to_string(status.mined));if(!status.blocker.empty())add("Salt: "+status.blocker);}
+        for(const auto& courier:world_->couriers())if(courier.owner==source) {
+            add("Courier #"+std::to_string(static_cast<unsigned>(courier.id))+" "+courier_inspection_name(courier.id));
+            add(std::string(simulation::delivery_phase_name(courier.phase))+" | cargo "+std::to_string(displayed_courier_cargo(*world_,courier))+" | reserved "+std::to_string(displayed_courier_reservation(*world_,courier)));
+        }
+        // Retain the prepared route/recipe controls after the concise status;
+        // F1 alone contains the full callback/model/reconfiguration provenance.
+        for(const auto& row:advanced_food_lines_)if(row.first==body.id)for(const auto& text:row.second)add(text);
+        for(const auto& row:food_processing_lines_)if(row.first==body.id)for(const auto& text:row.second)add(text);
+        add("F1: full technical / provenance details; Ctrl-O Farm, Ctrl-N Hemp Farm");
+        production_inspections_.push_back(std::move(doc));
+    }
+    production_inspection_tick_=world_->ticks();production_inspection_sequence_=world_->command_sequence();
+}
+std::string SandboxView::courier_inspection_name(simulation::CourierId id) const {
+    for(const auto& row:production_courier_names_)if(row.first==id)return row.second;
+    return "Courier";
+}
+sandbox_ui::Rect SandboxView::diagnostic_field_link_rect(simulation::BuildingId target) const {
+    if(!advanced_food_logistics()||debug_open_||income_open_||!layout_.panel_open||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return {};
+    const auto selected=selected_building();if(!selected)return {};
+    const auto doc=std::find_if(production_inspections_.begin(),production_inspections_.end(),[&](const auto& value){return value.id==*selected;});
+    if(doc==production_inspections_.end())return {};
+    const auto panel=inspector_layout();std::size_t row=0;
+    for(const auto& item:doc->rows)for(const auto& text:wrap_panel_lines({item.text})) {
+        (void)text;
+        const auto rect=panel.detail_row_rect(row++);if(item.field==target&&rect.h>0)return rect;
+    }
+    return {};
+}
+std::optional<simulation::BuildingId> SandboxView::field_link_at(double x,double y) const {
+    if(!advanced_food_logistics()||debug_open_||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return {};
+    const auto selected=selected_building();if(!selected)return {};
+    const auto panel=inspector_layout();std::size_t index=0;
+    for(const auto& doc:production_inspections_)if(doc.id==*selected)for(const auto& row:doc.rows)
+        for(const auto& text:wrap_panel_lines({row.text})) {
+            (void)text;const auto rect=panel.detail_row_rect(index++);
+            if(row.field&&rect.contains(x,y))return row.field;
+        }
+    return {};
+}
+void SandboxView::select_inspected_field(simulation::BuildingId id) {
+    if(!advanced_food_logistics()||!input_focused_||walker_diagnostic_open_||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return;
+    const auto field=std::find_if(world_->agriculture_fields().begin(),world_->agriculture_fields().end(),[&](const auto& row){return row.field_id==id;});
+    if(field==world_->agriculture_fields().end()||!world_->building(id).placed)return;
+    cancel_gesture();clear_visual_selection();selected_=world_->building(id).cell;tool_=5;income_open_=false;
+    panel_scroll_=inspector_hint_scroll_=0;visual_frame_valid_=false;refresh_hover(true);
+    last_message_="Inspecting paid Field #"+std::to_string(static_cast<unsigned>(id));
+}
 void SandboxView::append_agriculture_calendar_lines(std::vector<std::string>& lines,simulation::BuildingId id) const {
     if (!original_agriculture()) return;
     const auto row=std::lower_bound(agriculture_calendar_lines_.begin(),agriculture_calendar_lines_.end(),id,
         [](const auto& value,auto wanted){return value.first<wanted;});
     if (row!=agriculture_calendar_lines_.end() && row->first==id)
         lines.insert(lines.end(),row->second.begin(),row->second.end());
+    if(advanced_food_logistics()&&debug_open_)if(const auto* visual=agriculture_visual_state_.find(id))
+        lines.push_back("Visual provenance: "+visual->reason);
 }
 int SandboxView::inspection_workers_assigned(simulation::BuildingId id) const {
     if (!original_agriculture()) return world_->workers_assigned(id);
@@ -8114,6 +8338,22 @@ std::vector<std::string> SandboxView::demolition_hint_lines() const {
 }
 std::vector<std::string> SandboxView::inspection_lines() const {
     std::vector<std::string> lines;
+    if(advanced_food_logistics()&&!debug_open_&&!selected_walker_&&!selected_hunting_animal_&&!selected_agriculture_actor_)if(const auto id=selected_building())
+        for(const auto& doc:production_inspections_)if(doc.id==*id) {
+            for(const auto& row:doc.rows) {const auto wrapped=wrap_panel_lines({row.text});lines.insert(lines.end(),wrapped.begin(),wrapped.end());}
+            return lines;
+        }
+    if(advanced_food_logistics()&&!debug_open_&&selected_walker_) {
+        const auto& actor=world_->courier(*selected_walker_);
+        if(actor.role==simulation::CourierRole::MarketPotteryDistribution||actor.role==simulation::CourierRole::MarketPotteryInbound)
+            return wrap_panel_lines({"Courier #"+std::to_string(static_cast<unsigned>(actor.id))+" "+courier_inspection_name(actor.id),
+                "Owner #"+std::to_string(static_cast<unsigned>(actor.owner))+" / target #"+std::to_string(static_cast<unsigned>(actor.target)),
+                std::string("Phase: ")+simulation::delivery_phase_name(actor.phase),
+                std::string("Goods: ")+(displayed_courier_cargo(*world_,actor)>0?displayed_courier_good(*world_,actor):"Empty")+" | actual cargo "+std::to_string(displayed_courier_cargo(*world_,actor)),
+                "Reserved: "+std::to_string(displayed_courier_reservation(*world_,actor)),
+                actor.route_pending?"Route interrupted; cargo remains physical":"Actual physical route; dispatch is not arrival",
+                "F1: internal role, provenance and route details"});
+    }
     if (food_processing() && selected_walker_ && processing_food_courier(world_->courier(*selected_walker_).role)) {
         const auto& actor=world_->courier(*selected_walker_);
         const char* role=food_warehouses()&&actor.role==simulation::CourierRole::OriginalFoodToMarket ? "Producer Food (AUTHORED)":
@@ -9680,7 +9920,7 @@ std::vector<std::string> SandboxView::inspection_lines() const {
                 c.role==simulation::CourierRole::MarketFoodDistribution ? "Food distributor":
                 "House supply";
             lines.push_back("Courier #"+std::to_string(static_cast<std::uint32_t>(c.id))+" "+
-                role_name);
+                (advanced_food_logistics()?courier_inspection_name(c.id):std::string(role_name)));
             lines.push_back("Target "+(c.phase==simulation::CourierPhase::IdleAtWorkshop ?
                 std::string("-"):std::to_string(static_cast<unsigned>(c.target)))+
                 " cargo "+std::to_string(displayed_courier_cargo(*world_,c)));
@@ -10652,9 +10892,12 @@ bool SandboxView::draw_hud() {
                        status_first_selected() ? "HOUSE INSPECTOR":"BUILDINGS",
                        layout_.panel.w-20*layout_.scale)) return false;
         const auto panel=inspector_layout();
+        const auto production_owner=selected_building();
+        const bool production_status=advanced_food_logistics()&&!debug_open_&&production_owner&&
+            std::any_of(production_inspections_.begin(),production_inspections_.end(),[&](const auto& doc){return doc.id==*production_owner;});
         if (panel.content.h>0 &&
             !draw_text(layout_.panel.x+10*layout_.scale,layout_.panel.y+29*layout_.scale,
-                (panel.scroll_limit || panel.hint_scroll_limit) ? "Wheel: scroll panel areas":"List / details",layout_.panel.w-20*layout_.scale)) return false;
+                production_status?"Ctrl-O Farm | Ctrl-N Hemp":(panel.scroll_limit || panel.hint_scroll_limit) ? "Wheel: scroll panel areas":"List / details",layout_.panel.w-20*layout_.scale)) return false;
         const auto entries=placed_buildings();
         for (std::size_t i=0;i<entries.size();++i) {
             const auto row=panel.list_row_rect(i);
@@ -10672,7 +10915,7 @@ bool SandboxView::draw_hud() {
         for (std::size_t i=0;i<details.size();++i) {
             const auto row=panel.detail_row_rect(i);
             if (row.h<=0) continue;
-            if (!SDL_SetRenderDrawColor(renderer_,205,225,238,255) ||
+            if (!SDL_SetRenderDrawColor(renderer_,advanced_food_logistics()&&!debug_open_&&details[i].starts_with("Field #")?100:205,225,238,255) ||
                 !draw_text(layout_.panel.x+10*layout_.scale,row.y,details[i],
                            layout_.panel.w-20*layout_.scale)) return false;
         }
