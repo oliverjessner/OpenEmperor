@@ -161,6 +161,25 @@ Supported Drain, pause and fire use actual existing World states. Salt remains
 protected; old generations keep their selectors and refusal domains. See the
 [visual provenance and resource contract](../building-visual-profile.md#rule41-readable-building-fallbacks).
 
+### Actor presentation (Rule41 UI)
+
+Salt/Spices transports join the existing bounded presentation cache using their
+actual fixed channel and active trip/order lifetime. Salt selects the newest
+unsettled transfer, including an accepted empty return; Spices selects the
+current paid Caravan ID. The sole actual courier cargo is displayed, never a
+Food projection or an extra stock account. Source settlement, not drawing,
+retires the visible identity. Current return destination and retained target
+are separate Inspector facts; a Caravan returns to its Mill even though its
+saved target still names the gateway.
+
+Normal actor documents and at most256 real path segments per actor are prepared
+at publication. The existing58-descriptor/128-triangle and asset budgets remain
+unchanged; no route is discovered in rendering or inspection. Existing lifetime
+guards already protect channel reuse. Older visuals/poses stay exact, and
+unknown Original registration remains distinct from own geometry. The complete
+[role/provenance matrix](../walker-visual-profile.md#rule41-transport-actors-and-normal-inspection)
+and matching validation records distinguish scripted, native and human evidence.
+
 ### Processing and logistics controls (Rule41 UI)
 
 The nonserialized processing placement observation uses the complete ordinary

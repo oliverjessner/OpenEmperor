@@ -23,6 +23,8 @@ struct AgricultureMesh {
     std::size_t count=0;
     double left=0,top=0,width=0,height=0;
 };
+// Salt/Spices transports use only actual held cargo and the saved moving-edge
+// phase. All historical actor kinds keep their existing exact geometry.
 AgricultureMesh prepare_agriculture_actor_mesh(const AgricultureActorPose&);
 // The opt-in readable style is independently authored for the paid Tent2x2,
 // Salt Mine2x2, Mill5x5 and FoodShop2x2 only. Legacy/default geometry stays exact.

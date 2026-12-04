@@ -119,6 +119,87 @@ void animal(Builder& b,const AgricultureActorPose& pose) {
     }
     if(!rear)b.rect(facing*(bird ? 8:antelope ? 14:10)-.5,bird ? -14:antelope ? -24:-9,1,1,ink);
 }
+void trade_person(Builder& b,const AgricultureActorPose& pose,bool spices) {
+    // Both new professions share their cart's complete facing transform. The
+    // only moving detail comes from an actual saved edge phase supplied here.
+    const bool rear=pose.dx+pose.dy<0;
+    const double stride=pose.moving ? std::array<double,4>{-2,0,2,0}[pose.phase%4]:0;
+    const Color coat=rear_tone(spices ? Color{159,74,60,255}:Color{82,122,151,255},rear);
+    const double x=-14;
+    b.line({x-2,-8},{x-4-stride,0},2.5,wood_dark);
+    b.line({x+2,-8},{x+3+stride,0},2.5,wood_dark);
+    b.line({x-4-stride,0},{x-1-stride,0},2,ink);
+    b.line({x+3+stride,0},{x+6+stride,0},2,ink);
+    b.quad({x-4,-20},{x+4,-20},{x+5,-7},{x-5,-7},coat);
+    b.line({x-4,-17},{x-6,-10-stride*.4},2.5,coat);
+    b.line({x+4,-17},{x+9,-11},2.3,skin);
+    b.line({x-4,-9},{x+4,-9},1.6,spices ? straw:Color{218,222,204,255});
+    b.oval(x,-25,3.8,4,rear ? Color{113,83,55,255}:skin);
+    if(spices) {
+        b.quad({x-5,-28},{x+4,-30},{x+5,-34},{x-4,-35},Color{224,205,158,255});
+        b.line({x-5,-29},{x+5,-31},1.6,Color{127,70,53,255});
+        b.quad({x-5,-29},{x-2,-29},{x-1,-18},{x-4,-20},Color{211,184,127,255});
+        b.line({x-3,-19},{x+2,-8},1.6,wood_dark);
+    } else {
+        b.quad({x-5,-28},{x+5,-28},{x+3,-33},{x-3,-33},Color{218,225,209,255});
+        b.line({x-5,-28},{x+5,-28},1.5,Color{122,147,153,255});
+        b.quad({x-5,-28},{x-2,-28},{x-3,-19},{x-6,-21},Color{198,213,203,255});
+    }
+    if(!rear) {
+        b.rect(x+2,-25.5,1,1.2,ink);
+        b.triangle({x+3,-25},{x+6,-23.5},{x+3,-22.5},skin);
+    }
+}
+void trade_wheel(Builder& b,double x,double y,const AgricultureActorPose& pose) {
+    b.oval(x,y,4,4,wood_dark,8);
+    b.oval(x,y,2.4,2.4,wood_light,6);
+    const double phase=pose.moving ? double(pose.phase%4):0;
+    constexpr double quarter_turn=1.57079632679489661923;
+    const double a=phase*quarter_turn/2;
+    b.line({x-2.5*std::cos(a),y-2.5*std::sin(a)},
+           {x+2.5*std::cos(a),y+2.5*std::sin(a)},1,wood_dark);
+}
+AgricultureMesh trade_actor(const AgricultureActorPose& pose,bool spices) {
+    Builder b;auto local=pose;const bool reflect=pose.dx-pose.dy<0;
+    if(reflect)std::swap(local.dx,local.dy);
+    trade_person(b,local,spices);
+    b.line({-6,-11},{8,-8},1.7,wood_light);
+    b.line({-5,-8},{10,-5},1.5,wood_dark);
+    trade_wheel(b,7,0,local);trade_wheel(b,25,-4,local);
+    if(spices) {
+        // A bare merchant's rack on the outward journey. Only real held cargo
+        // adds tied spice sacks; the frame/cloth never invents stock portions.
+        b.quad({3,-10},{22,-16},{30,-8},{11,-2},wood_dark);
+        b.quad({3,-10},{11,-2},{11,-6},{3,-14},wood);
+        b.quad({11,-2},{30,-8},{30,-12},{11,-6},wood_light);
+        b.line({4,-13},{4,-25},2,wood_dark);b.line({25,-15},{25,-28},2,wood_dark);
+        b.line({4,-25},{25,-28},2,wood_light);
+        b.line({5,-14},{24,-17},1.5,wood_light);
+        for(int n=0;n<std::clamp(pose.cargo,0,2);++n) {
+            const double x=12+9.0*n,y=-18-4.0*n;
+            b.oval(x,y,6,9,n ? Color{153,103,63,255}:Color{196,149,77,255},8);
+            b.line({x-3,y-7},{x+3,y-7},2,Color{151,58,48,255});
+            b.line({x,y-6},{x,y+6},1.4,Color{232,205,141,255});
+            b.triangle({x-3,y-8},{x,y-12},{x+3,y-8},Color{177,122,62,255});
+        }
+    } else {
+        // Shallow slatted Salt trolley, distinct from the existing Food cart.
+        b.quad({2,-10},{23,-16},{30,-10},{9,-4},Color{129,140,132,255});
+        b.quad({2,-10},{9,-4},{9,-8},{2,-14},wood_dark);
+        b.quad({9,-4},{30,-10},{30,-14},{9,-8},wood);
+        for(int n=0;n<3;++n)b.line({6+7.0*n,-11-2.0*n},{11+7.0*n,-7-2.0*n},1.1,wood_light);
+        b.line({2,-14},{23,-20},1.5,wood_light);b.line({9,-8},{30,-14},1.5,wood_light);
+        for(int n=0;n<std::clamp(pose.cargo,0,2);++n) {
+            const double x=11+10.0*n,y=-16-3.0*n;
+            b.quad({x-5,y-3},{x+3,y-5},{x+5,y+5},{x-3,y+7},Color{210,217,201,255});
+            b.line({x-3,y-2},{x+3,y-3},1.6,Color{122,147,153,255});
+            b.triangle({x-4,y-4},{x,y-8},{x+4,y-5},Color{242,243,216,255});
+            b.line({x,y-3},{x+1,y+5},1.2,Color{157,167,145,255});
+        }
+    }
+    if(reflect)for(std::size_t n=0;n<b.mesh.count;++n)for(auto& point:b.mesh.triangles[n].points)point.x=-point.x;
+    return b.finish();
+}
 void site_floor(Builder& b,int side,Color color) {
     const double s=side,cy=-20*(s-1);
     b.quad({0,cy-20*s},{40*s,cy},{0,20},{-40*s,cy},color);
@@ -234,6 +315,8 @@ AgricultureMesh readable_shop() {
 } // namespace
 
 AgricultureMesh prepare_agriculture_actor_mesh(const AgricultureActorPose& pose) {
+    if(pose.kind==AgricultureActorKind::SaltCourier)return trade_actor(pose,false);
+    if(pose.kind==AgricultureActorKind::SpicesCaravan)return trade_actor(pose,true);
     Builder b;
     if(pose.kind==AgricultureActorKind::WildPig || pose.kind==AgricultureActorKind::Pheasant ||
        pose.kind==AgricultureActorKind::Antelope) animal(b,pose);

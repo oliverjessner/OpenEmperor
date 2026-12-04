@@ -3,6 +3,7 @@
 #include "EconomyStartViewFixture.h"
 #include "AdvancedFoodLogisticsFixture.h"
 #include "app/WalkerPose.h"
+#include "app/AgricultureActorPresentation.h"
 #include "core/PerformanceDiagnostics.h"
 #include "renderer/AgricultureFallbackRenderer.h"
 #include "simulation/original/IrrigationRules.h"
@@ -82,11 +83,20 @@ void click(oe::SandboxView& view,SDL_Renderer* renderer,Point point){
 void center(oe::SandboxView& view,Point ground){
     const auto map=view.layout().map;const auto zoom=view.camera().zoom;
     const Point wanted{map.x+map.w*.5-ground.x*zoom,map.y+map.h*.5-ground.y*zoom};
+    const auto start=view.camera().offset;
     for(unsigned n=0;n<1000;++n){const auto now=view.camera().offset;const auto dx=wanted.x-now.x,dy=wanted.y-now.y;
         if(std::abs(dx)<1e-6&&std::abs(dy)<1e-6)return;oe::SandboxView::PanKeyState held{};
-        if(std::abs(dx)>1e-6){held.left=dx>0;held.right=dx<0;view.update(std::min(.05,std::abs(dx)/400),held);}
-        else{held.up=dy>0;held.down=dy<0;view.update(std::min(.05,std::abs(dy)/400),held);}}
-    throw std::runtime_error("Paused normal camera did not reach paid construction");
+        const bool move_x=std::abs(dx)>=1e-6,move_y=std::abs(dy)>=1e-6;
+        held.left=move_x&&dx>0;held.right=move_x&&dx<0;held.up=move_y&&dy>0;held.down=move_y&&dy<0;
+        const auto remaining=move_x&&move_y?std::min(std::abs(dx),std::abs(dy)):move_x?std::abs(dx):std::abs(dy);
+        view.update(std::min(.05,remaining/400),held);}
+    const auto actual=view.camera().offset;const auto input=view.input_diagnostic_state();
+    throw std::runtime_error("Paused normal camera did not reach paid construction: start="+
+        std::to_string(start.x)+","+std::to_string(start.y)+" desired="+std::to_string(wanted.x)+","+std::to_string(wanted.y)+
+        " actual="+std::to_string(actual.x)+","+std::to_string(actual.y)+" ground="+std::to_string(ground.x)+","+std::to_string(ground.y)+
+        " zoom="+std::to_string(view.camera().zoom)+" tool="+std::to_string(view.tool())+" tick="+std::to_string(view.world().ticks())+
+        " paused="+std::to_string(view.paused())+" focused="+std::to_string(input.input_focused)+
+        " budget="+std::to_string(view.budget_warning_pending())+" demolition="+std::to_string(view.demolition_pending()));
 }
 
 void select(oe::SandboxView& view,SDL_Renderer* renderer,sim::BuildingId id) {
@@ -1308,6 +1318,146 @@ void readable_paid_buildings_and_prepared_ghosts(t::Fixture& source,SDL_Window* 
     }
     view->shutdown();
 }
+
+std::optional<Point> supplement_pixel(oe::SandboxView& view,SDL_Renderer* renderer,sim::CourierId id) {
+    oe::AgricultureActorPresentationCache cache;cache.prepare(view.world());const auto* actor=cache.find_courier(id);
+    if(!actor)return {};
+    const auto mesh=oe::prepare_agriculture_actor_mesh(actor->pose);
+    const Point ground{(actor->position.x-actor->position.y)*40,(actor->position.x+actor->position.y-2)*20+20};
+    center(view,{ground.x+mesh.left+mesh.width*.5,ground.y+mesh.top+mesh.height*.5});view.set_tool(5);
+    auto pixels=visual_pixels(view,renderer);const auto diagnostics=view.agriculture_visual_diagnostics();
+    const auto shown=std::find_if(diagnostics.begin(),diagnostics.end(),[&](const auto& row){
+        return row.domain==VisualDiagnostic::Domain::Courier&&row.id==static_cast<std::uint32_t>(id);});
+    if(shown==diagnostics.end()||!shown->submitted)return {};
+    const auto screen=view.camera().world_to_screen(ground);const auto zoom=view.camera().zoom;
+    check(!shown->sprite_drawn&&!shown->asset&&shown->lifetime_id==actor->lifetime_id&&shown->source==actor->owner&&
+        shown->target==actor->target&&shown->cargo==actor->pose.cargo&&
+        shown->key.layer==oe::scene::WorldVisualLayer::SandboxWalker&&
+        std::abs(shown->screen_ground.x-screen.x)<1e-6&&std::abs(shown->screen_ground.y-screen.y)<1e-6&&
+        std::abs(shown->image_origin.x-screen.x-mesh.left*zoom+1)<1e-6&&
+        std::abs(shown->image_origin.y-screen.y-mesh.top*zoom+1)<1e-6,
+        "Actual supplement actor lost its lifetime, current leg, cargo, World feet or submitted authored silhouette");
+    const auto map=view.layout().map;
+    for(std::size_t n=mesh.count;n>0;--n){const auto& triangle=mesh.triangles[n-1];Point local{};
+        for(const auto p:triangle.points){local.x+=p.x/3;local.y+=p.y/3;}
+        const Point point{screen.x+local.x*zoom,screen.y+local.y*zoom};
+        if(!map.contains(point.x,point.y)||!visual_colour(visual_pixel(pixels.get(),point),triangle.color))continue;
+        click(view,renderer,point);const auto selected=view.selected_agriculture_actor();
+        if(selected&&selected->first==VisualDiagnostic::Domain::Courier&&selected->second==static_cast<std::uint32_t>(id))return point;
+    }
+    return {};
+}
+template<class Predicate>Point seek_supplement_pixel(oe::SandboxView& view,SDL_Renderer* renderer,sim::CourierId id,
+        Predicate eligible,const char* why,unsigned limit=2500) {
+    for(unsigned tick=0;tick<limit;++tick) {
+        if(eligible(view.world()))if(const auto point=supplement_pixel(view,renderer,id))return *point;
+        key(view,SDLK_PERIOD);view.update(0);
+    }
+    throw std::runtime_error(why);
+}
+Point inspect_supplement_at_all_zooms(oe::SandboxView& view,SDL_Renderer* renderer,sim::CourierId id,const char* name) {
+    const auto before=view.world().snapshot();const auto routes=view.world().route_refresh_count();
+    oe::AgricultureActorPresentationCache cache;cache.prepare(view.world());const auto* prepared=cache.find_courier(id);
+    check(prepared&&prepared->lifetime_id>0,"Supplement UI test requires a genuine dispatched lifetime");const auto actor=*prepared;
+    Point selected_pixel{};
+    for(const double zoom:{1.,2.,4.}) {
+        visual_zoom(view,zoom);const auto point=supplement_pixel(view,renderer,id);
+        check(point.has_value(),"Visible supplement actor lost normal opaque-pixel selection at1x/2x/4x");selected_pixel=*point;
+        const auto text=document(view);const auto& physical=view.world().courier(id);
+        check(text.find(std::string(name)+" #"+std::to_string(static_cast<std::uint32_t>(id))+" / lifetime "+std::to_string(actor.lifetime_id))!=std::string::npos&&
+            text.find("Owner: ")!=std::string::npos&&text.find("Current leg destination: #"+std::to_string(static_cast<std::uint32_t>(*actor.target)))!=std::string::npos&&
+            text.find("Retained target: #"+std::to_string(static_cast<std::uint32_t>(physical.target)))!=std::string::npos&&
+            text.find(actor.pose.cargo?std::string("Cargo: ")+(physical.role==sim::CourierRole::SaltMineCourier?"Salt ":"Spices ")+std::to_string(actor.pose.cargo):"Cargo: empty")!=std::string::npos&&
+            text.find("Blocker: ")!=std::string::npos,
+            "Normal supplement Inspector lost actual owner/lifetime/current leg/retained target/cargo/blocker facts");
+        const auto selected=view.input_diagnostic_state().selected_actor;
+        check(selected&&selected->id==static_cast<std::uint32_t>(id)&&selected->lifetime_id==actor.lifetime_id&&
+            selected->source==static_cast<std::uint32_t>(actor.owner)&&selected->target==static_cast<std::uint32_t>(*actor.target),
+            "Normal actor selection boundary retained another channel, lifetime or leg destination");
+        const auto mesh=oe::prepare_agriculture_actor_mesh(actor.pose);
+        const Point ground{(actor.position.x-actor.position.y)*40,(actor.position.x+actor.position.y-2)*20+20};
+        const auto screen=view.camera().world_to_screen(ground);bool air=false;
+        for(unsigned y=1;y<16&&!air;++y)for(unsigned x=1;x<16&&!air;++x) {
+            const Point local{mesh.left+mesh.width*x/16,mesh.top+mesh.height*y/16};
+            const Point empty{screen.x+local.x*zoom,screen.y+local.y*zoom};
+            if(!view.layout().map.contains(empty.x,empty.y)||oe::hit_agriculture_mesh(mesh,local,1/zoom))continue;
+            click(view,renderer,empty);const auto picked=view.selected_agriculture_actor();
+            check(!picked||picked->first!=VisualDiagnostic::Domain::Courier||picked->second!=static_cast<std::uint32_t>(id),
+                "Transparent air inside a supplement bounding box selected the invisible actor rectangle");air=true;
+        }
+        check(air&&supplement_pixel(view,renderer,id).has_value(),"Supplement silhouette has no visible transparent-air witness or could not be reselected");
+        const auto stats=view.agriculture_display_stats();oe::performance::set_enabled(true);oe::performance::reset();
+        for(unsigned frame=0;frame<6;++frame){view.update(.017);check(view.render(),"Render actual paused supplement actor");(void)view.inspection_lines();}
+        for(unsigned n=0;n<static_cast<unsigned>(oe::performance::Counter::Count);++n)
+            check(!oe::performance::counter(static_cast<oe::performance::Counter>(n)),"Supplement frame/Inspector performed resource, World or navigator work");
+        oe::performance::set_enabled(false);const auto after=view.agriculture_display_stats();
+        check(view.world().snapshot()==before&&view.world().route_refresh_count()==routes&&view.paused()&&
+            after.prepare_count==stats.prepare_count&&after.cpu_mesh_bytes==stats.cpu_mesh_bytes&&after.preview_meshes==4&&
+            after.prepared_meshes<=82+58&&after.cpu_mesh_bytes<=4*sizeof(oe::AgricultureMesh)+(82+58)*sizeof(oe::AgricultureMesh),
+            "Supplement selection/pan/zoom/paused frames advanced authority, routes, poses or unbounded cached resources");
+    }
+    toolbar(view,renderer,oe::sandbox_ui::Action::Speed4);toolbar(view,renderer,oe::sandbox_ui::Action::Pause);
+    for(unsigned frame=0;frame<4;++frame){view.update(0);check(view.render(),"Render actual supplement at running4x without elapsed time");}
+    check(!view.paused()&&view.simulation_speed()==4&&view.world().snapshot()==before,
+        "Supplement read-only frames changed running speed or advanced time without elapsed input");
+    toolbar(view,renderer,oe::sandbox_ui::Action::Pause);return selected_pixel;
+}
+void actual_supplement_actor_pixels_loaded_saves_and_reused_channel(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    check(SDL_SetWindowSize(window,1440,1000),"Resize ordinary supplement actor test window");auto view=empty(source,window,renderer);
+    auto paid=view->world();const auto city=t::s::build(paid,false,false);
+    for(int y=110;y<=126;++y)t::f::buy(paid,{sim::CommandType::PlaceRoad,{114,y}});
+    const auto mine=t::purchase(paid,sim::CommandType::PlaceOriginalSaltMine,{115,125});t::operate(paid,mine,false);
+    t::until(paid,[&]{return paid.validate(sim::import_spices(city.mill)).accepted;},"Paid immigration never enabled the actual Caravan source/gateway");
+    t::f::buy(paid,sim::import_spices(city.mill));t::operate(paid,mine,true);
+    const auto salt=t::channel(paid,mine,sim::CourierRole::SaltMineCourier);
+    const auto caravan=t::channel(paid,city.mill,sim::CourierRole::SupplementCaravan);
+    restore_earned(view,source,window,renderer,paid);
+    const auto first_caravan=static_cast<std::uint32_t>(view->world().salt_spices_meals_state()->orders.back().caravan_id);
+    seek_supplement_pixel(*view,renderer,caravan,[&](const sim::World& world){return world.courier(caravan).phase==sim::CourierPhase::ToWarehouse&&
+        !world.salt_spices_meals_state()->orders.back().boundary_tick&&!world.courier(caravan).cargo;},"Real prepaid empty Caravan never exposed visible pixels");
+    inspect_supplement_at_all_zooms(*view,renderer,caravan,"Spices caravan");
+    seek_supplement_pixel(*view,renderer,salt,[&](const sim::World& world){return world.courier(salt).phase==sim::CourierPhase::ToWarehouse&&
+        world.courier(salt).cargo>0&&world.courier(salt).edge_progress>0;},"Actual paid Mine never exposed a genuinely loaded Salt actor");
+    inspect_supplement_at_all_zooms(*view,renderer,salt,"Salt courier");
+    const auto first_salt=view->input_diagnostic_state().selected_actor->lifetime_id;const auto loaded=view->world().snapshot();
+    const auto saved=view->save_generation();key(*view,SDLK_F5);check(view->save_generation()==saved+1,"Loaded Salt F5 did not publish its actual state");
+    const auto bytes=t::f::read_text(view->save_path());key(*view,SDLK_PERIOD);check(view->world().ticks()==loaded.ticks+1,"Single Step did not advance exactly one actual loaded-trip tick");
+    key(*view,SDLK_F9);check(view->world().snapshot()==loaded&&t::f::read_text(view->save_path())==bytes,
+        "Loaded Salt F5/F9 changed channel/lifetime/cargo/current and begun edge or canonical save bytes");
+    // Re-submit and retain the actual first-lifetime hit while real World
+    // steps settle it and start another trip on the same paid channel.
+    const auto old_pixel=supplement_pixel(*view,renderer,salt);check(old_pixel.has_value(),"Restored loaded Salt was not selectable");
+    bool empty_return=false,retired=false,new_lifetime=false;
+    for(unsigned step=0;step<1500&&!new_lifetime;++step) {
+        key(*view,SDLK_PERIOD);oe::AgricultureActorPresentationCache current;current.prepare(view->world());const auto* actor=current.find_courier(salt);
+        if(actor&&actor->lifetime_id==first_salt&&view->world().courier(salt).phase==sim::CourierPhase::Returning) {
+            check(actor->pose.cargo==0&&actor->target==mine,"Accepted Salt empty return hid its real source destination or retained delivered cargo");empty_return=true;
+        }
+        if(!actor){check(!view->selected_agriculture_actor(),"Retired supplement selection remained attached to its old lifetime");retired=true;}
+        new_lifetime=actor&&actor->lifetime_id>first_salt&&view->world().courier(salt).edge_progress>0;
+    }
+    check(empty_return&&retired&&new_lifetime,"Actual Salt did not settle empty and reuse its paid channel with a new lifetime");
+    const auto before_stale=view->world().snapshot();click(*view,renderer,*old_pixel);const auto stale=view->selected_agriculture_actor();
+    check((!stale||stale->first!=VisualDiagnostic::Domain::Courier||stale->second!=static_cast<std::uint32_t>(salt))&&view->world().snapshot()==before_stale,
+        "Old submitted Salt pixels selected a successor lifetime or changed paid World state");
+    check(supplement_pixel(*view,renderer,salt).has_value(),"Fresh actual Salt successor pixels were not selectable");
+    check(view->input_diagnostic_state().selected_actor->lifetime_id>first_salt,"Fresh Salt pixels reopened the retired trip identity");
+    seek_supplement_pixel(*view,renderer,caravan,[&](const sim::World& world){return world.courier(caravan).phase==sim::CourierPhase::Returning&&
+        world.courier(caravan).cargo==2&&world.courier(caravan).edge_progress>0;},"Real boundary-loaded Caravan never exposed its two-portion return pixels");
+    inspect_supplement_at_all_zooms(*view,renderer,caravan,"Spices caravan");
+    check(view->input_diagnostic_state().selected_actor->lifetime_id==first_caravan&&t::supplements(view->world(),city.mill).received[1]==0,
+        "Boundary Caravan changed lifetime or prematurely credited accepted Mill Spices");
+    const auto loaded_spices=view->world().snapshot();key(*view,SDLK_F5);const auto spices_bytes=t::f::read_text(view->save_path());
+    key(*view,SDLK_PERIOD);key(*view,SDLK_F9);check(view->world().snapshot()==loaded_spices&&t::f::read_text(view->save_path())==spices_bytes,
+        "Loaded Spices F5/F9 changed its paid order/lifetime/cargo/reservation/real return edge");
+    check(supplement_pixel(*view,renderer,caravan).has_value(),"Restored loaded Caravan has no actual selectable pixels");
+    for(unsigned step=0;step<1500&&!view->world().salt_spices_meals_state()->orders.back().completed_tick;++step)key(*view,SDLK_PERIOD);
+    check(view->world().salt_spices_meals_state()->orders.back().completed_tick&&t::supplements(view->world(),city.mill).received[1]==2&&
+        !view->selected_agriculture_actor(),"Actual Caravan return did not credit exactly2 once and retire its selected lifetime");
+    const auto settled=view->world().snapshot();for(unsigned frame=0;frame<8;++frame){view->update(.017);check(view->render(),"Render retired actual Caravan");}
+    check(view->world().snapshot()==settled&&t::supplements(view->world(),city.mill).received[1]==2,
+        "Retired Caravan rendering credited a duplicate arrival or advanced World");t::valid(view->world());view->shutdown();
+}
 } // namespace
 int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     check(SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy")&&SDL_Init(SDL_INIT_VIDEO),"Initialize ordinary dummy SDL");
@@ -1326,6 +1476,7 @@ int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     mouse_shop_binding_and_precise_mine_quota(source,window,renderer);
     mouse_gateway_prepayment_and_physical_arrival(source,window,renderer);
     readable_paid_buildings_and_prepared_ghosts(source,window,renderer);
+    actual_supplement_actor_pixels_loaded_saves_and_reused_channel(source,window,renderer);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
     std::cout<<"Rule41 menu57, paid routing controls, full-width inspectors, pure frames and exact saves passed\n";return 0;
 }catch(const std::exception& e){oe::performance::set_enabled(false);std::cerr<<e.what()<<'\n';

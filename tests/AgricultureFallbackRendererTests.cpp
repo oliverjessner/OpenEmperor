@@ -126,6 +126,130 @@ unsigned readable_building_pixels() {
             prepare_agriculture_building_mesh(kind,side,3,supplied)),"Readable flag changed another historical building kind");
     return checked;
 }
+constexpr std::array<std::pair<int,int>,4> transport_directions{{{1,0},{0,1},{-1,0},{0,-1}}};
+AgricultureActorPose transport_pose(AgricultureActorKind kind,int cargo,int dx,int dy,unsigned phase) {
+    AgricultureActorPose pose;pose.kind=kind;pose.cargo=cargo;pose.dx=static_cast<std::int8_t>(dx);
+    pose.dy=static_cast<std::int8_t>(dy);pose.phase=static_cast<std::uint8_t>(phase);pose.moving=true;
+    pose.action=cargo ? AgricultureActorAction::Returning:AgricultureActorAction::Walking;return pose;
+}
+unsigned transport_actor_pixels() {
+    static_assert(static_cast<unsigned>(AgricultureActorKind::Antelope)==8&&
+        static_cast<unsigned>(AgricultureActorKind::SaltCourier)==9&&
+        static_cast<unsigned>(AgricultureActorKind::SpicesCaravan)==10);
+    unsigned checked=0;
+    for(const auto kind:{AgricultureActorKind::SaltCourier,AgricultureActorKind::SpicesCaravan}) {
+        for(const int cargo:{0,1,2})for(const auto [dx,dy]:transport_directions)for(unsigned phase=0;phase<4;++phase) {
+            const auto pose=transport_pose(kind,cargo,dx,dy,phase);const auto mesh=prepare_agriculture_actor_mesh(pose);
+            check(mesh.count>0&&mesh.count<=AgricultureMesh::triangle_limit&&mesh.width>20&&mesh.height>25,
+                "Salt/Spices transport lost its bounded substantial authored silhouette");
+            for(std::size_t n=0;n<mesh.count;++n)for(const auto point:mesh.triangles[n].points)
+                check(std::isfinite(point.x)&&std::isfinite(point.y)&&std::abs(point.x)<=36&&point.y>=-40&&point.y<=5,
+                    "Transport detail escaped its finite local ground envelope");
+            auto repeated=pose;repeated.phase=static_cast<std::uint8_t>(phase+4);
+            check(same_mesh(mesh,prepare_agriculture_actor_mesh(repeated)),"Transport introduced a phase beyond its actual modulo-four saved edge input");
+            for(const int zoom:{1,2,4}) {
+                const int width=static_cast<int>(std::ceil(mesh.width*zoom))+32;
+                const int height=static_cast<int>(std::ceil(mesh.height*zoom))+32;
+                Surface image(SDL_CreateSurface(width,height,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);check(bool(image),"Create transport pixel surface");
+                Renderer renderer(SDL_CreateSoftwareRenderer(image.get()),SDL_DestroyRenderer);check(bool(renderer),"Create actual transport software renderer");
+                const scene::Point ground{16-mesh.left*zoom,16-mesh.top*zoom};clear(renderer.get());
+                check(SDL_SetRenderDrawBlendMode(renderer.get(),SDL_BLENDMODE_NONE)&&
+                    draw_agriculture_mesh(renderer.get(),mesh,ground,zoom)&&SDL_FlushRenderer(renderer.get()),
+                    "Draw actual Salt/Spices actor pixels at requested display scale");
+                SDL_BlendMode blend{};check(SDL_GetRenderDrawBlendMode(renderer.get(),&blend)&&blend==SDL_BLENDMODE_NONE,
+                    "Transport drawing changed caller blend state");
+                unsigned opaque=0,missed=0;
+                for(int y=0;y<height;++y)for(int x=0;x<width;++x)if(pixel(image.get(),x,y)!=background) {
+                    ++opaque;missed+=!hit_agriculture_mesh(mesh,{(x+.5-ground.x)/zoom,(y+.5-ground.y)/zoom},1.0/zoom);
+                }
+                if(missed>2) {
+                    const auto output=fresh_failure_directory();
+                    const auto file=output/("transport-"+std::to_string(static_cast<unsigned>(kind))+"-cargo"+std::to_string(cargo)+
+                        "-dx"+std::to_string(dx)+"-dy"+std::to_string(dy)+"-phase"+std::to_string(phase)+"-zoom"+std::to_string(zoom)+".png");
+                    check(SDL_SavePNG(image.get(),file.string().c_str()),"Preserve unique actual transport failure pixels");
+                    std::cerr<<"Transport opaque/hit mismatch count="<<missed<<" image="<<std::filesystem::absolute(file)<<'\n';
+                }
+                check(opaque>100U*static_cast<unsigned>(zoom*zoom)&&missed<=2,
+                    "Drawn Salt/Spices opaque pixels cannot be picked from the same immutable triangles");
+                // Find actual transparent air strictly inside the submitted
+                // bounds, then exercise the production one-display-pixel rule.
+                bool air=false;
+                for(int y=17;y<height-17&&!air;++y)for(int x=17;x<width-17&&!air;++x) {
+                    const scene::Point local{(x+.5-ground.x)/zoom,(y+.5-ground.y)/zoom};
+                    if(local.x<=mesh.left||local.y<=mesh.top||local.x>=mesh.left+mesh.width||local.y>=mesh.top+mesh.height||
+                       pixel(image.get(),x,y)!=background||hit_agriculture_mesh(mesh,local,1.0/zoom))continue;
+                    air=true;
+                }
+                check(air&&!hit_agriculture_mesh(mesh,{mesh.left-1,mesh.top-1}),
+                    "Salt/Spices bounds have no real transparent-air picking witness");
+                const auto before=pixels_hash(image.get());clear(renderer.get());
+                check(draw_agriculture_mesh(renderer.get(),mesh,ground,zoom)&&SDL_FlushRenderer(renderer.get())&&pixels_hash(image.get())==before,
+                    "Repeated prepared transport drawing advanced an ambient clock or changed the actual cargo");
+                ++checked;
+            }
+        }
+        for(const int cargo:{0,1,2}) {
+            auto pose=transport_pose(kind,cargo,1,0,0);pose.moving=false;
+            const auto frozen=prepare_agriculture_actor_mesh(pose);
+            for(unsigned phase=0;phase<4;++phase) {
+                pose.phase=static_cast<std::uint8_t>(phase);pose.working=true;pose.action=AgricultureActorAction::Waiting;
+                check(same_mesh(frozen,prepare_agriculture_actor_mesh(pose)),
+                    "Stationary Salt/Spices actor invented movement/work from an unrelated retained phase");
+            }
+            pose=transport_pose(kind,cargo,1,0,2);auto mirror=pose;mirror.dx=0;mirror.dy=1;
+            const auto forward=prepare_agriculture_actor_mesh(pose),turned=prepare_agriculture_actor_mesh(mirror);
+            check(forward.count==turned.count,"Turning transport lost the person's hitch, cart or actual cargo");
+            for(std::size_t n=0;n<forward.count;++n)for(std::size_t v=0;v<3;++v)
+                check(forward.triangles[n].points[v].x==-turned.triangles[n].points[v].x&&
+                    forward.triangles[n].points[v].y==turned.triangles[n].points[v].y&&
+                    forward.triangles[n].color==turned.triangles[n].color,
+                    "Turning Salt/Spices transport left part of its complete silhouette facing the old direction");
+            std::set<std::uint64_t> directions;
+            Surface image(SDL_CreateSurface(160,128,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);check(bool(image),"Create four-direction transport aperture");
+            Renderer renderer(SDL_CreateSoftwareRenderer(image.get()),SDL_DestroyRenderer);check(bool(renderer),"Create direction renderer");
+            for(const auto [dx,dy]:transport_directions) {
+                pose=transport_pose(kind,cargo,dx,dy,2);clear(renderer.get());
+                check(draw_agriculture_mesh(renderer.get(),prepare_agriculture_actor_mesh(pose),{80,100},2)&&SDL_FlushRenderer(renderer.get()),"Draw four actual Salt/Spices directions");
+                directions.insert(pixels_hash(image.get()));
+            }
+            check(directions.size()==4,"Transport artwork collapsed front/rear or reflected saved land directions");
+            std::set<std::uint64_t> phases;
+            for(unsigned phase=0;phase<4;++phase) {
+                pose=transport_pose(kind,cargo,1,0,phase);clear(renderer.get());
+                check(draw_agriculture_mesh(renderer.get(),prepare_agriculture_actor_mesh(pose),{80,100},2)&&SDL_FlushRenderer(renderer.get()),
+                    "Draw actual saved transport edge phases");phases.insert(pixels_hash(image.get()));
+            }
+            check(phases.size()==4,"Moving transport ignored actual saved edge phases");
+        }
+        const auto empty=transport_pose(kind,0,1,0,2),one=transport_pose(kind,1,1,0,2),two=transport_pose(kind,2,1,0,2);
+        check(!same_mesh(prepare_agriculture_actor_mesh(empty),prepare_agriculture_actor_mesh(one))&&
+            !same_mesh(prepare_agriculture_actor_mesh(one),prepare_agriculture_actor_mesh(two)),
+            "Actual empty/one/two-unit transport cargo collapsed into the same sack/cart load");
+        auto negative=empty;negative.cargo=-1;auto bounded=two;bounded.cargo=INT32_MAX;
+        check(same_mesh(prepare_agriculture_actor_mesh(negative),prepare_agriculture_actor_mesh(empty))&&
+            same_mesh(prepare_agriculture_actor_mesh(bounded),prepare_agriculture_actor_mesh(two)),
+            "Transport cargo artwork escaped its bounded two-sack geometry");
+    }
+    check(!same_mesh(prepare_agriculture_actor_mesh(transport_pose(AgricultureActorKind::SaltCourier,0,1,0,2)),
+        prepare_agriculture_actor_mesh(transport_pose(AgricultureActorKind::SpicesCaravan,0,1,0,2))),
+        "Empty Salt Courier and Spices Caravan lost their distinct profession silhouettes");
+    return checked;
+}
+void transport_contact_sheets(const std::filesystem::path& output) {
+    for(const int zoom:{1,2,4}) {
+        Surface sheet(SDL_CreateSurface(384*zoom,220*zoom,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);check(bool(sheet),"Create transport contact sheet");
+        Renderer renderer(SDL_CreateSoftwareRenderer(sheet.get()),SDL_DestroyRenderer);check(bool(renderer),"Create transport contact renderer");clear(renderer.get());
+        for(std::size_t row=0;row<transport_directions.size();++row)for(unsigned column=0;column<6;++column) {
+            const auto [dx,dy]=transport_directions[row];
+            const auto kind=column<3?AgricultureActorKind::SaltCourier:AgricultureActorKind::SpicesCaravan;
+            const auto pose=transport_pose(kind,static_cast<int>(column%3),dx,dy,2);
+            check(draw_agriculture_mesh(renderer.get(),prepare_agriculture_actor_mesh(pose),
+                {double(32+64*column)*zoom,double(48+52*row)*zoom},zoom),"Draw authored empty/loaded transport contact");
+        }
+        check(SDL_FlushRenderer(renderer.get())&&SDL_SavePNG(sheet.get(),(output/("transport-actors-"+std::to_string(zoom)+"x.png")).string().c_str()),
+            "Write private authored Salt/Spices transport capture");
+    }
+}
 void readable_contact_sheets(const std::filesystem::path& output) {
     for(const int zoom:{1,2,4}) {
         Surface sheet(SDL_CreateSurface(1008*zoom,280*zoom,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);
@@ -229,10 +353,11 @@ int main(){try {
         bool roof=false;for(double y=mesh.top;y<mesh.top+25;y+=1)for(double x=mesh.left;x<mesh.left+mesh.width;x+=1)roof=roof||hit_agriculture_mesh(mesh,{x,y});
         check(roof,"Raised authored roof has no exact picking geometry");
     }
-    const auto building_cases=readable_building_pixels();
+    const auto building_cases=readable_building_pixels();const auto transport_cases=transport_actor_pixels();
     const auto output=std::filesystem::path(".local/agri-mac12")/("mesh-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     check(std::filesystem::create_directories(output),"Use fresh private visual output");
     readable_contact_sheets(output);
+    transport_contact_sheets(output);
     for(const int z:{1,2,4}) {
         Surface sheet(SDL_CreateSurface(9*62*z,70*z,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);
         Renderer sheet_renderer(SDL_CreateSoftwareRenderer(sheet.get()),SDL_DestroyRenderer);check(bool(sheet)&&bool(sheet_renderer),"Create authored contact sheet");clear(sheet_renderer.get());
@@ -244,6 +369,8 @@ int main(){try {
         check(SDL_FlushRenderer(sheet_renderer.get())&&SDL_SavePNG(sheet.get(),(output/("actors-"+std::to_string(z)+"x.png")).string().c_str()),"Write private authored visual capture");
     }
     const auto mesh=prepare_agriculture_actor_mesh({});
+    const std::array transports{prepare_agriculture_actor_mesh(transport_pose(AgricultureActorKind::SaltCourier,2,1,0,2)),
+        prepare_agriculture_actor_mesh(transport_pose(AgricultureActorKind::SpicesCaravan,2,0,-1,2))};
     std::array<AgricultureMesh,4> prepared_buildings;
     for(std::size_t n=0;n<readable_buildings.size();++n) {
         const auto& building=readable_buildings[n];prepared_buildings[n]=prepare_agriculture_building_mesh(building.kind,building.side,2,false,true);
@@ -251,11 +378,12 @@ int main(){try {
     performance::set_enabled(true);performance::reset();
     for(unsigned i=0;i<3000;++i) {
         check(draw_agriculture_mesh(renderer.get(),mesh,{128,176},1),"Pure prepared actor mesh frame");
+        check(draw_agriculture_mesh(renderer.get(),transports[i%transports.size()],{128,176},1),"Pure prepared Salt/Spices transport frame");
         check(draw_agriculture_mesh(renderer.get(),prepared_buildings[i%prepared_buildings.size()],{128,176},1),"Pure prepared readable building mesh frame");
     }
     for(std::size_t i=0;i<static_cast<std::size_t>(performance::Counter::Count);++i)
         check(performance::counter(static_cast<performance::Counter>(i))==0,"Mesh draw performed forbidden World, route, decode, upload or file work");
     performance::set_enabled(false);
-    std::cout<<"PASS "<<checked<<" actor/direction/phase/zoom and "<<building_cases<<" readable building/phase/zoom pixel cases; exact legacy defaults, shared-mesh raster picking, transparent air, frozen poses, bounded roofs and3000 pure mesh frames; captures="<<std::filesystem::absolute(output)<<'\n';
+    std::cout<<"PASS "<<checked<<" historical actor/direction/phase/zoom, "<<transport_cases<<" Salt/Spices cargo/direction/phase/zoom and "<<building_cases<<" readable building/phase/zoom pixel cases; exact legacy defaults, shared-mesh raster picking, transparent air, frozen poses, bounded roofs and3000 pure mesh frames; captures="<<std::filesystem::absolute(output)<<'\n';
     return 0;
 }catch(const std::exception& e){std::cerr<<"Agriculture mesh pixels FAIL: "<<e.what()<<'\n';return 1;}}

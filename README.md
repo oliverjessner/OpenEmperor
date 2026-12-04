@@ -210,6 +210,14 @@ building names; **F1** identifies the authored geometry and still-unqualified
 Original artwork. Actual work, pause, fire and available Drain state remain
 World observations. Earlier modes retain their historical drawings.
 
+Select a visible Agriculture actor for its actual owner, task, cargo and
+prepared route. Rule41 includes distinct Salt couriers and Spices caravans;
+the normal Inspector separates the current leg destination from a retained
+delivery/gateway target. An accepted empty Salt return remains a live trip
+until source settlement. Own transport poses use actual movement counters;
+F1 retains provenance and history. Original animation registration remains
+unqualified where documented; no new sprite IDs or ambient clock are added.
+
 For Rule41 Field/plant tools, selecting a paid Farm/source or its actual child
 sets an **Explicit parent** for that family. It survives repeated purchases,
 refusals, tool changes, Escape and camera movement. **Cycle parent** selects an

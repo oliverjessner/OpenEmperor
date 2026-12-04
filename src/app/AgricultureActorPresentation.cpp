@@ -35,6 +35,11 @@ bool food_courier(sim::CourierRole role) {
 }
 }
 
+const char* agriculture_actor_kind_name(AgricultureActorKind kind) {
+    constexpr std::array names{"Food Grower","Hemp Grower","Plantation Grower","Food Courier",
+        "Fishing Boat","Hunter","Wild Pig","Pheasant","Antelope","Salt courier","Spices caravan"};
+    return names.at(static_cast<std::size_t>(kind));
+}
 void AgricultureActorPresentationCache::prepare(const simulation::World& world) {
     if(!world.agriculture_reconfiguration_enabled()){clear();return;}
     std::array<AgricultureActorVisual,capacity> next{};std::size_t count=0;
@@ -44,8 +49,10 @@ void AgricultureActorPresentationCache::prepare(const simulation::World& world) 
     };
     for(const auto& courier:world.couriers()) {
         const bool food=food_courier(courier.role);
+        const bool salt=world.advanced_food_logistics_enabled()&&courier.role==sim::CourierRole::SaltMineCourier;
+        const bool spices=world.advanced_food_logistics_enabled()&&courier.role==sim::CourierRole::SupplementCaravan;
         if(!food&&courier.role!=sim::CourierRole::OriginalFoodGrower&&
-            courier.role!=sim::CourierRole::OriginalSeasonalHempGrower&&courier.role!=sim::CourierRole::OriginalPlantationGrower)continue;
+            courier.role!=sim::CourierRole::OriginalSeasonalHempGrower&&courier.role!=sim::CourierRole::OriginalPlantationGrower&&!salt&&!spices)continue;
         // Every admitted Agriculture source channel hides at its actual idle
         // terminal, matching the existing live walker visibility contract.
         if(courier.phase==sim::CourierPhase::IdleAtWorkshop)continue;
@@ -55,7 +62,25 @@ void AgricultureActorPresentationCache::prepare(const simulation::World& world) 
         row.pose.action=courier.phase==sim::CourierPhase::Returning?Action::Returning:Action::Walking;
         edge(row.pose,courier);
         if(courier.route_pending&&!courier.edge_progress)row.pose.action=Action::Waiting;
-        if(food) {
+        if(salt||spices) {
+            row.pose.kind=salt?Kind::SaltCourier:Kind::SpicesCaravan;row.pose.cargo=courier.cargo;
+            row.target=courier.phase==sim::CourierPhase::Returning?courier.owner:courier.target;
+            if(!world.salt_spices_meals_state())continue;
+            const auto& supplements=*world.salt_spices_meals_state();
+            if(salt) {
+                const sim::SupplementTrip* latest=nullptr;
+                for(const auto& trip:supplements.trips)if(trip.transfer.courier_id==courier.id&&!trip.settled_tick&&
+                    (!latest||trip.transfer.sequence>latest->transfer.sequence))latest=&trip;
+                if(!latest)continue;
+                row.lifetime_id=latest->transfer.sequence;
+            } else {
+                const sim::SupplementImportOrder* latest=nullptr;
+                for(const auto& order:supplements.orders)if(order.courier_id==courier.id&&!order.completed_tick&&
+                    (!latest||order.caravan_id>latest->caravan_id))latest=&order;
+                if(!latest)continue;
+                row.lifetime_id=static_cast<std::uint32_t>(latest->caravan_id);
+            }
+        }else if(food) {
             row.pose.kind=Kind::FoodCourier;row.pose.cargo=world.original_food_cargo(courier.id);
             if(world.processed_food_state())for(const auto& trip:world.processed_food_state()->trips)
                 if(trip.transfer.courier_id==courier.id){row.lifetime_id=trip.transfer.sequence;break;}

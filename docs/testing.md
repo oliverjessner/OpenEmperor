@@ -341,6 +341,79 @@ SDL(606.9453125,354.0078125) and selects Watch14 instead of the Salt shaft.
 No coordinate workaround is introduced. Native resize, unassisted human and
 distribution acceptance remain NOT_RUN;08–11 are separate.
 
+## Agriculture actor presentation
+
+Rule41 now includes actual Salt couriers and Spices caravans in the existing
+prepared Actor presentation. Their own blue/white low trolley and red/beige
+high rack distinguish physical cargo from reserved imports. Existing Food/Hemp
+Growers, plantation workers, Food couriers, boats, hunters and prey retain their
+actual identities, saved movement and existing visual contracts. Normal Actor
+inspection shows owner, current task/leg, retained target, real cargo and
+reservation separately. Prepared routes use saved segments only. No World,
+production, clock, save-generation or asset-authority change is introduced.
+Original animation registration remains unqualified.
+
+The final focused arm64 Release run `checks-p08-03` passes16/16 in64.04 seconds,
+including288 new renderer cases alongside432 existing Actor and48 building
+cases, actual Salt/Spices lifetime transitions, transparent/stale-frame picking,
+paused/running selection, resize, exact loaded F5/F9 and bounded pure frames.
+The retained initial13/14 failure came from a test-camera helper exhausting its
+1000-iteration bound while moving two long axes consecutively. Simultaneous
+ordinary axis input fixes that helper; the1000 bound,1e-6 camera precision and
+World assertions remain. The corrected14/14 run and final16/16 run are separate
+receipts. Final SHA:
+`cda9e3c1585d11a149493c7d87fb98b032357c80e08627ed956a8c926a4402ce`.
+The final inventory also executes the unchanged default paid A–E Creator/Replay
+city:23 canonical/Recovery checkpoints and two20400-tick continuations pass.
+All23 Creator saves remain byte-identical to the Prompt06 reference. Its signed
+debt and missing luxury use do not establish economic stability or the later
+mixed-city acceptance.
+
+An optional `--actor-proof ABS_SAVE` on the existing advanced-Food acceptance
+tool uses the actual prepaid-Spices checkpoint at tick13912, then pays for one
+Road and a second Salt Mine through ordinary commands. A separate Creator and
+Replay observe Salt cargo1 at14012, actual Mill credit and empty return at14076,
+and source settlement at14161. All three canonical and Recovery payloads match;
+source bytes, finance and physical cargo are preserved. Proof receipt SHA:
+`bcc94c92e0d191bbc1c4f2c4a98e42f8a2366444129a4a20b8150054df03e583`.
+The default A–E and shore acceptance paths are unchanged.
+
+The first scripted-software image run remains overall FAIL:8/10 cases pass,
+while birth-position Spices and meal couriers are hidden by real roofs. All24
+passing images and three own-renderer contact sheets were opened; dock-boat,
+source-Hemp and plantation occlusion remain qualified. Six subsequent free
+positions earned through ordinary native steps/continuation or the paid Salt
+proof pass strict1×/2×/4× visible-pixel picking,3000 pure frames per subject,
+literal F5 bytes, cold F9 pose and single-step replay: Salt cargo1, empty and
+loaded Spices, Wheat Warehouse courier, working Boat149 and Antelope57. All18
+new images were visually reviewed. Capture receipt SHA:
+`eed78b975987e1f2a58eed1368db3a200c31442930e52f6dc2427cede2a55020`.
+The free-image inspection receipt is
+`77ea42ab56964b083e7da79328ea3cf2212240711d0a779d29b620b82dc763cf`.
+Exact Wheat1 remains Inspector-dependent; small1× details and the actual
+Spices/animal and Boat/dock overlap retain their stated limits. These are
+scripted SDL software results; no depth override or foreground relocation is used.
+
+Five fresh private Cocoa/Metal/SDL3.4.14 probes use executable SHA
+`301347f998b3b0409da3cd81f9956d4af1e3ecae01a2aeb4533a42bd127d6139`.
+Actual resize1100×700→5055×1378→1100×700 leaves the original complete F5 save
+byte-exact. Ordinary steps earn loaded Hemp at25538, empty Spices at14037,
+loaded returning Spices at14178 and Wheat transport at2081. Boat149/Hunter48/
+Antelope57 at45885 and free Salt33 at14012 are visibly examined at all three
+zooms. Salt moves at14013 and F9 restores the same14012 identity/cargo/pose;
+other loaded probes likewise restore their saved paused tick. Source-Hemp is
+partly hidden by Farm artwork; it is not mislabelled as the adjacent goods cart.
+The2081 city really burns after2000 and is not a bootstrap PASS. All five own
+apps are closed;158/295/73/283/39 retained records have zero overwrites and
+all source/build/Original/save/bundle guards pass.
+
+Native mouse selection remains NOT_VERIFIED: distinct Grower, Boat, Hunter and
+prey click requests arrive at the same stale SDL position
+(606.9453125,354.0078125). Actual keyboard camera/zoom and resize observations
+are separate from native mouse acceptance. Human and distribution acceptance
+remain NOT_RUN. Private receipts and images remain under ignored `.local/`;
+no Original pixels or private saves enter Git or bundles.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

@@ -51,6 +51,46 @@ not a completed validation claim; [testing](testing.md) records actual-data,
 scripted SDL, native Metal and performance evidence separately. Human acceptance
 remains `NOT_RUN` until the user's post-MAC14 playtest.
 
+## Rule41 transport actors and normal inspection
+
+Rule41 adds two authored actor kinds without changing any existing kind value,
+profile role or saved state. Salt couriers use their latest unsettled physical
+Salt trip sequence as the lifetime. The latest accepted trip remains visible
+through its empty return until actual source settlement. Spices caravans use
+the active paid order's monotone Caravan ID, independently of the fixed Mill
+courier channel. Actual `CourierState.cargo` supplies both roles' load; the Food
+cargo helper is not their ledger. An outward prepaid Spices order carries zero
+until actual boundary loading. A returning caravan's destination is its Mill,
+while the retained courier target still identifies its permanent gateway.
+
+| Role | Admitted pixels / own geometry | Actual state authority |
+| --- | --- | --- |
+| Food / Hemp Grower | Existing authored person/tool/basket | Bound field, monotone Grower lifetime, real wait/work/harvest or instantaneous Hemp pickup, physical return |
+| Plantation worker | Existing authored person/basket; known native source-specific walking registrations remain unadmitted | Bound source/plant, real pickup and return; no invented tending |
+| Boat / fisher | Existing authored hull/fisher/net/load | Actual Boat ID, water edges, fishing work, cargo, dock unload |
+| Hunter | Existing authored person/bow/load | Actual Hunter/prey IDs, pursuit, hunt work, Meat return and unload |
+| Pig / pheasant / antelope | Existing distinct authored animals | Living ID/species and actual next/begun edge, never decorative population |
+| Raw Food supplier/distributor | Existing admitted clip pixels; curated profession association remains unproved, mesh fallback | Current sole Food trip and typed cargo |
+| Meal / Warehouse Food courier | Existing authored person/cart | Latest transfer sequence, twelve-kind cargo, target acceptance and empty/loaded return |
+| Salt courier / Spices caravan | Own job-specific trolley/rack, person and visible real sacks; no Original role admitted | Latest active trip/order lifetime, actual empty/loaded cargo and physical outward/return edges |
+
+The normal actor Inspector is prepared at publication. It shows owner, actual
+task, current leg destination separately from retained target, real commodity
+and amount, reservations, route progress and blockers. Source pause/fire/work
+conditions do not claim that a physically continuing return has stopped. F1
+retains detailed provenance and history. Selected routes copy at most256 real
+remaining segments per actor; neither inspection nor drawing finds a new path.
+Animal movement exposes only its actual saved next edge. Inspector text is
+bounded to64 rows per actor within the existing58-descriptor limit.
+
+Direction and pose still derive from saved edge/work counters. The new
+transport meshes add no ambient clock or Original-sprite inference. Existing
+lifetime checks prevent a selected or submitted old identity from becoming its
+same-channel successor. The128-triangle,58-channel and asset/profile limits
+remain unchanged. Rules40 and earlier retain their selectors, markers, text and
+poses. Current implementation and matching runtime/native evidence are separate;
+native mouse and human acceptance are not implied by scripted SDL.
+
 Rule31's [physical Food Grower](original-economy/agriculture.md#physical-food-growers-agri-mac06)
 has no qualified Original animation role. Its live shared courier channel draws
 a green marker and `Grower*` label at the actual World feet, without the older
