@@ -184,6 +184,19 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
         result[7].lines.push_back("A changed route controls future loads; real loaded cargo keeps its commitment.");
     }
     if(hemp_reconfiguration) {
+        result[0].lines.insert(result[0].lines.begin(),{
+            "T: actual Funds, installed upkeep and the contextual city start plan.",
+            "Start with four connected Houses, then staffed Well and Ancestor visits.",
+            "Buy two Fire Watches early (F), connect them and prioritize their four jobs.",
+            "One fully staffed Food Farm, Wheat and Market earn the first real Food chain.",
+            "A new House grants no workers; wait for actual immigration before adding optional jobs."});
+        result[2].lines.insert(result[2].lines.begin(),{
+            "Fire: current risk, actual protection and the next unvisited fire boundary.",
+            "Incoming Inspector is not protection; only accepted arrival grants the existing timer.",
+            "ETA uses a real saved physical path in simulation ticks; interrupted paths have no ETA.",
+            "Inspect Watch / target / Inspector links select and centre actual objects without dispatching.",
+            "Paused production still risks fire and pays installed upkeep.",
+            "Natural fire expiry is not evidence that a Watch extinguished it."});
         result[8].lines.insert(result[8].lines.begin(),{
             "Rule42: Hemp Farms and Hemp Fields can also drain and retire.",
             "Drain each live Hemp Field before its Farm; remove children first.",

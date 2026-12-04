@@ -75,6 +75,15 @@ complete original-game compatibility.
   Source stock with no compatible physical receiver prevents removal. See the
   [new contract](docs/original-economy/agriculture.md#hemp-reconfiguration-rule42).
 
+- **Early fire risk is placement-relative, including paused production.**
+  Unvisited tick0 buildings reach the existing risk threshold at tick2000;
+  proximity to a Watch and an Inspector dispatch grant no protection. Rule42's
+  prepared warning and start plan expose staffing, actual visits and physical
+  path ETAs. They do not change risk, natural expiry, prices, upkeep or the two
+  Watch limit. Optional buildings in a paid starter remain installed and at
+  risk even while their jobs are paused. A bounded core bootstrap does not
+  establish universal coverage, sustainable income or human acceptance.
+
 - **Historical Agriculture reconfiguration keeps its owner refusals.** Explicit
   Rule36/schema52 and its Rule37/38 successors support only Food-field,
   plantation-plant and Pump retirement. Farmhouses, sheds, Quays, Tents, Mills,

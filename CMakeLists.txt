@@ -854,6 +854,13 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-hemp-reconfiguration-view-tests)
     add_test(NAME hemp-reconfiguration-view COMMAND openemperor-hemp-reconfiguration-view-tests)
     set_tests_properties(hemp-reconfiguration-view PROPERTIES TIMEOUT 600)
+    add_executable(openemperor-fire-bootstrap-view-tests
+        tests/FireBootstrapViewTests.cpp ${original_menu_test_sources})
+    target_link_libraries(openemperor-fire-bootstrap-view-tests PRIVATE
+        openemperor-recovery SDL3::SDL3 openemperor-version Threads::Threads ZLIB::ZLIB OpenSSL::Crypto)
+    openemperor_enable_warnings(openemperor-fire-bootstrap-view-tests)
+    add_test(NAME fire-bootstrap-view COMMAND openemperor-fire-bootstrap-view-tests)
+    set_tests_properties(fire-bootstrap-view PROPERTIES TIMEOUT 600)
     add_executable(openemperor-food-warehouses-presentation-tests
         tests/FoodProcessingPresentationTests.cpp ${original_menu_test_sources})
     target_compile_definitions(openemperor-food-warehouses-presentation-tests PRIVATE OPENEMPEROR_FOOD_WAREHOUSES_ACCEPTANCE=1)
@@ -1580,6 +1587,22 @@ if(BUILD_TESTING)
         add_test(NAME hemp-reconfiguration-save-${hemp_save_case}
             COMMAND openemperor-hemp-reconfiguration-save-tests --case ${hemp_save_case})
         set_tests_properties(hemp-reconfiguration-save-${hemp_save_case} PROPERTIES TIMEOUT 600)
+    endforeach()
+    add_executable(openemperor-fire-bootstrap-world-tests tests/FireBootstrapWorldTests.cpp)
+    target_link_libraries(openemperor-fire-bootstrap-world-tests PRIVATE openemperor-recovery ZLIB::ZLIB)
+    openemperor_enable_warnings(openemperor-fire-bootstrap-world-tests)
+    foreach(fire_bootstrap_world_case no-watch-deadline watch-controls inflight-and-protected save-fire-continuation)
+        add_test(NAME fire-bootstrap-world-${fire_bootstrap_world_case}
+            COMMAND openemperor-fire-bootstrap-world-tests --case ${fire_bootstrap_world_case})
+        set_tests_properties(fire-bootstrap-world-${fire_bootstrap_world_case} PROPERTIES TIMEOUT 600)
+    endforeach()
+    add_executable(openemperor-fire-bootstrap-guidance-tests tests/FireBootstrapGuidanceTests.cpp)
+    target_link_libraries(openemperor-fire-bootstrap-guidance-tests PRIVATE openemperor-recovery ZLIB::ZLIB)
+    openemperor_enable_warnings(openemperor-fire-bootstrap-guidance-tests)
+    foreach(fire_bootstrap_guidance_case risk-boundaries watch-controls-and-trips fire-arrival-vs-expiry historical-and-purity)
+        add_test(NAME fire-bootstrap-guidance-${fire_bootstrap_guidance_case}
+            COMMAND openemperor-fire-bootstrap-guidance-tests --case ${fire_bootstrap_guidance_case})
+        set_tests_properties(fire-bootstrap-guidance-${fire_bootstrap_guidance_case} PROPERTIES TIMEOUT 600)
     endforeach()
     foreach(reconfiguration_layer world edge save)
         if(reconfiguration_layer STREQUAL "world")
@@ -2803,6 +2826,12 @@ if(BUILD_TESTING)
             --executable $<TARGET_FILE:openemperor-advanced-food-logistics-acceptance>
             --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
         set_tests_properties(hemp-reconfiguration-paid-city-real PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME fire-bootstrap-paid-replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_fire_bootstrap_paid_replay.py
+            --executable $<TARGET_FILE:openemperor-advanced-food-logistics-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
+        set_tests_properties(fire-bootstrap-paid-replay PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
             SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-paid-complete-reconfiguration-city-real COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_paid_complete_city.py

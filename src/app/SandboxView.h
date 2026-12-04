@@ -600,6 +600,18 @@ public:
     };
     // Visible, fully clipped blocker links from the prepared removal document.
     std::vector<DemolitionFocusControl> demolition_focus_controls() const;
+    const simulation::CityStartGuidance* city_start_guidance() const;
+    struct FireFocusControl {
+        enum class Kind { Building,Inspector };
+        Kind kind=Kind::Building;
+        simulation::BuildingId subject{},destination{};
+        DemolitionFocusControl actor{};
+        sandbox_ui::Rect rect{};
+        std::string label;
+        bool same_target(const FireFocusControl&) const;
+    };
+    // Visible links from the prepared normal fire document, never a dispatch.
+    std::vector<FireFocusControl> fire_focus_controls() const;
     sandbox_ui::Rect diagnostic_field_link_rect(simulation::BuildingId) const;
     std::uint64_t agriculture_inspection_prepare_count() const { return agriculture_inspection_prepare_count_; }
     using OriginalHouseSection=original_house_ui::Section;
@@ -661,6 +673,12 @@ private:
     void select_inspected_field(simulation::BuildingId);
     void prepare_demolition_inspections();
     void focus_demolition_obligation(const DemolitionFocusControl&);
+    void focus_courier_obligation(const DemolitionFocusControl&);
+    void prepare_city_start_guidance(bool force=false);
+    std::vector<std::string> prepared_fire_lines(simulation::BuildingId) const;
+    void focus_fire_control(const FireFocusControl&);
+    bool draw_bootstrap_fire_routes();
+    std::vector<std::string> base_inspection_lines() const;
     simulation::DemolitionStatus inspection_demolition_status(simulation::BuildingId) const;
     void prepare_fishing_visuals(bool force=false);
     void prepare_hunting_visuals(bool force=false);
@@ -1222,6 +1240,14 @@ private:
     std::vector<DemolitionFocusControl> demolition_focus_identities_;
     std::uint64_t demolition_inspection_tick_=UINT64_MAX,demolition_inspection_sequence_=UINT64_MAX;
     std::optional<DemolitionFocusControl> pressed_demolition_focus_;
+    struct FireInspection {simulation::BuildingId id{};std::vector<std::string> rows;std::vector<FireFocusControl> controls;};
+    std::optional<simulation::CityStartGuidance> city_start_guidance_;
+    const simulation::World* city_start_world_=nullptr;
+    std::uint64_t city_start_road_revision_=UINT64_MAX;
+    std::vector<FireInspection> fire_inspections_;
+    struct FireRoute {simulation::CourierId courier{};simulation::BuildingId owner{},target{};bool interrupted=false;std::vector<std::pair<scene::Point,scene::Point>> segments;};
+    std::vector<FireRoute> fire_routes_;
+    std::optional<FireFocusControl> pressed_fire_focus_;
     struct ProductionInspectionRow { std::string text;std::optional<simulation::BuildingId> field;std::optional<ProductionControl> action={}; };
     struct ProductionInspection { simulation::BuildingId id{};std::vector<ProductionInspectionRow> rows; };
     std::vector<ProductionInspection> production_inspections_;
