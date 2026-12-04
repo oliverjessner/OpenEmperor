@@ -1,6 +1,7 @@
 #include "renderer/AgricultureFallbackRenderer.h"
 #include "core/PerformanceDiagnostics.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -24,6 +25,121 @@ std::uint64_t pixels_hash(SDL_Surface* image){
     std::uint64_t hash=UINT64_C(1469598103934665603);
     for(int y=0;y<image->h;++y)for(int x=0;x<image->w;++x)for(const auto value:pixel(image,x,y))hash=(hash^value)*UINT64_C(1099511628211);
     return hash;
+}
+std::filesystem::path fresh_failure_directory() {
+    const auto parent=std::filesystem::path(".local/agri-mac12/pixel-failures");
+    std::filesystem::create_directories(parent);
+    const auto stamp=std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    for(unsigned attempt=0;attempt<64;++attempt) {
+        const auto path=parent/("run-"+stamp+"-"+std::to_string(attempt));
+        if(std::filesystem::create_directory(path))return path;
+    }
+    throw std::runtime_error("Cannot reserve fresh private pixel failure output");
+}
+bool same_mesh(const AgricultureMesh& a,const AgricultureMesh& b) {
+    if(a.count!=b.count||a.left!=b.left||a.top!=b.top||a.width!=b.width||a.height!=b.height)return false;
+    for(std::size_t n=0;n<a.count;++n) {
+        if(a.triangles[n].color!=b.triangles[n].color)return false;
+        for(std::size_t p=0;p<3;++p)if(a.triangles[n].points[p].x!=b.triangles[n].points[p].x||
+            a.triangles[n].points[p].y!=b.triangles[n].points[p].y)return false;
+    }
+    return true;
+}
+struct ReadableBuilding {simulation::Object kind;int side;std::size_t legacy_count,count;double legacy_top;scene::Point opaque;};
+constexpr std::array<ReadableBuilding,4> readable_buildings{{
+    {simulation::Object::OriginalHuntersTent,2,20,50,-110,{-17,-20}},
+    {simulation::Object::OriginalSaltMine37,2,20,60,-110,{-43,-60}},
+    {simulation::Object::OriginalMill53,5,56,104,-238,{116,-74}},
+    {simulation::Object::OriginalFoodShop66,2,40,78,-105,{-42,-21}}
+}};
+unsigned readable_building_pixels() {
+    unsigned checked=0;std::set<std::size_t> silhouettes;
+    for(const auto& building:readable_buildings) {
+        const auto initial=prepare_agriculture_building_mesh(building.kind,building.side,0,false,true);
+        check(initial.count==building.count&&initial.count<=AgricultureMesh::triangle_limit,
+            "Readable building lost its distinct bounded construction geometry");
+        silhouettes.insert(initial.count);
+        for(unsigned phase=0;phase<4;++phase) {
+            const auto legacy=prepare_agriculture_building_mesh(building.kind,building.side,phase);
+            check(legacy.count==building.legacy_count&&legacy.top==building.legacy_top&&legacy.left==-40*building.side&&
+                legacy.width==80*building.side&&legacy.top+legacy.height==20&&
+                same_mesh(legacy,prepare_agriculture_building_mesh(building.kind,building.side,phase,false,false)),
+                "Opt-in building style changed historical default geometry or its paid ground anchor");
+            const auto mesh=prepare_agriculture_building_mesh(building.kind,building.side,phase,false,true);
+            check(!same_mesh(mesh,legacy)&&same_mesh(mesh,prepare_agriculture_building_mesh(building.kind,building.side,phase,true,true)),
+                "Readable building reused the old generic box or invented a supply-dependent appearance");
+            check(mesh.left>=-40*building.side&&mesh.left+mesh.width<=40*building.side&&std::abs(mesh.top+mesh.height-20)<1e-9,
+                "Readable body escaped its paid horizontal envelope or moved its front-ground anchor");
+            for(std::size_t n=0;n<mesh.count;++n)for(const auto p:mesh.triangles[n].points)
+                check(std::isfinite(p.x)&&std::isfinite(p.y)&&std::abs(p.x)<=40*building.side&&p.y<=20,
+                    "Readable detail escaped bounded finite paid footprint geometry");
+            if(building.kind==simulation::Object::OriginalMill53) {
+                check((phase==0)==same_mesh(mesh,initial),"Actual Mill work phase did not change its prepared wheel pose");
+                check(same_mesh(mesh,prepare_agriculture_building_mesh(building.kind,building.side,phase+4,false,true)),
+                    "Mill wheel introduced a new clock outside the explicit four actual work phases");
+            } else check(same_mesh(mesh,initial),"Static Tent/Salt/Shop artwork invented an external work/frame clock");
+            for(const int zoom:{1,2,4}) {
+                const int width=static_cast<int>(std::ceil(mesh.width*zoom))+32;
+                const int height=static_cast<int>(std::ceil(mesh.height*zoom))+32;
+                Surface image(SDL_CreateSurface(width,height,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);
+                check(bool(image),"Create readable building pixel surface");
+                Renderer renderer(SDL_CreateSoftwareRenderer(image.get()),SDL_DestroyRenderer);check(bool(renderer),"Create readable building renderer");
+                const scene::Point ground{16-mesh.left*zoom,16-mesh.top*zoom};clear(renderer.get());
+                check(SDL_SetRenderDrawBlendMode(renderer.get(),SDL_BLENDMODE_NONE)&&
+                    draw_agriculture_mesh(renderer.get(),mesh,ground,zoom)&&SDL_FlushRenderer(renderer.get()),
+                    "Draw actual readable building geometry at the requested display scale");
+                SDL_BlendMode blend{};check(SDL_GetRenderDrawBlendMode(renderer.get(),&blend)&&blend==SDL_BLENDMODE_NONE,
+                    "Readable geometry did not restore caller blend state");
+                unsigned opaque=0,missed=0;
+                // One sample per logical pixel at every actual display scale.
+                // This covers the complete body without a zoom-squared test cost.
+                for(int y=0;y<height;y+=zoom)for(int x=0;x<width;x+=zoom)if(pixel(image.get(),x,y)!=background) {
+                    ++opaque;const scene::Point local{(x+.5-ground.x)/zoom,(y+.5-ground.y)/zoom};
+                    missed+=!hit_agriculture_mesh(mesh,local,1.0/zoom);
+                }
+                if(missed>2)std::cerr<<"Readable building pixel miss object="<<static_cast<unsigned>(building.kind)
+                    <<" phase="<<phase<<" zoom="<<zoom<<" opaque="<<opaque<<" missed="<<missed<<'\n';
+                check(opaque>1000&&missed<=2,"Readable opaque pixels disagree with the actual immutable picking triangles");
+                const int hit_x=static_cast<int>(std::floor(ground.x+building.opaque.x*zoom));
+                const int hit_y=static_cast<int>(std::floor(ground.y+building.opaque.y*zoom));
+                check(pixel(image.get(),hit_x,hit_y)!=background&&hit_agriculture_mesh(mesh,building.opaque),
+                    "Distinctive visible building detail has no exact pixel/mesh hit");
+                for(const scene::Point air:std::array<scene::Point,4>{{{mesh.left+8,mesh.top+8},{mesh.left+mesh.width-8,mesh.top+8},
+                    {mesh.left+8,mesh.top+24},{mesh.left+mesh.width-8,mesh.top+24}}}) {
+                    const int x=static_cast<int>(std::floor(ground.x+air.x*zoom)),y=static_cast<int>(std::floor(ground.y+air.y*zoom));
+                    check(pixel(image.get(),x,y)==background&&!hit_agriculture_mesh(mesh,air,1.0/zoom),
+                        "Transparent air inside a readable building bounding box became an invisible rectangular hit");
+                }
+                const auto before=pixels_hash(image.get());clear(renderer.get());
+                check(draw_agriculture_mesh(renderer.get(),mesh,ground,zoom)&&SDL_FlushRenderer(renderer.get())&&pixels_hash(image.get())==before,
+                    "Repeated immutable building drawing advanced its phase or changed pixels");
+                ++checked;
+            }
+        }
+        check(same_mesh(prepare_agriculture_building_mesh(building.kind,1,2,false,true),prepare_agriculture_building_mesh(building.kind,1,2)),
+            "Readable flag expanded an unsupported footprint to its own preferred paid size");
+    }
+    check(silhouettes.size()==4,"Four readable building kinds collapsed into one generic body");
+    for(const auto [kind,side]:std::array<std::pair<simulation::Object,int>,4>{{{simulation::Object::OriginalFoodFarm,3},
+        {simulation::Object::OriginalIrrigationPump,2},{simulation::Object::OriginalHempFarm,2},{simulation::Object::OriginalTeaCuringShed237,2}}})
+        for(const bool supplied:{false,true})check(same_mesh(prepare_agriculture_building_mesh(kind,side,3,supplied,true),
+            prepare_agriculture_building_mesh(kind,side,3,supplied)),"Readable flag changed another historical building kind");
+    return checked;
+}
+void readable_contact_sheets(const std::filesystem::path& output) {
+    for(const int zoom:{1,2,4}) {
+        Surface sheet(SDL_CreateSurface(1008*zoom,280*zoom,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);
+        check(bool(sheet),"Create own readable building contact sheet");
+        Renderer renderer(SDL_CreateSoftwareRenderer(sheet.get()),SDL_DestroyRenderer);check(bool(renderer),"Create readable contact renderer");
+        clear(renderer.get());double left=16;
+        for(const auto& building:readable_buildings) {
+            const auto mesh=prepare_agriculture_building_mesh(building.kind,building.side,2,false,true);
+            check(draw_agriculture_mesh(renderer.get(),mesh,{(left+40*building.side)*zoom,250.0*zoom},zoom),
+                "Draw own readable building contact sheet");left+=80*building.side+32;
+        }
+        check(SDL_FlushRenderer(renderer.get())&&SDL_SavePNG(sheet.get(),(output/("buildings-readable-"+std::to_string(zoom)+"x.png")).string().c_str()),
+            "Write private independently authored building contact capture");
+    }
 }
 }
 int main(){try {
@@ -60,7 +176,7 @@ int main(){try {
             }
             check(visible>25*zoom*zoom,"No substantial visible actor silhouette");
             if(missed>2) {
-                const auto dir=std::filesystem::path(".local/agri-mac12/pixel-failures");std::filesystem::create_directories(dir);
+                const auto dir=fresh_failure_directory();
                 const auto name="kind-"+std::to_string(kind)+"-dx"+std::to_string(dx)+"-dy"+std::to_string(dy)+"-phase"+std::to_string(phase)+"-zoom"+std::to_string(int(zoom))+"-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".png";
                 const auto path=dir/name;check(!std::filesystem::exists(path)&&SDL_SavePNG(image.get(),path.string().c_str()),"Preserve first private failure pixels");
                 std::cerr<<"Mismatch kind="<<kind<<" direction="<<dx<<','<<dy<<" phase="<<phase<<" zoom="<<zoom<<" visible="<<visible<<" missed="<<missed<<" image="<<std::filesystem::absolute(path)<<'\n';
@@ -113,8 +229,10 @@ int main(){try {
         bool roof=false;for(double y=mesh.top;y<mesh.top+25;y+=1)for(double x=mesh.left;x<mesh.left+mesh.width;x+=1)roof=roof||hit_agriculture_mesh(mesh,{x,y});
         check(roof,"Raised authored roof has no exact picking geometry");
     }
+    const auto building_cases=readable_building_pixels();
     const auto output=std::filesystem::path(".local/agri-mac12")/("mesh-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     check(std::filesystem::create_directories(output),"Use fresh private visual output");
+    readable_contact_sheets(output);
     for(const int z:{1,2,4}) {
         Surface sheet(SDL_CreateSurface(9*62*z,70*z,SDL_PIXELFORMAT_RGBA32),SDL_DestroySurface);
         Renderer sheet_renderer(SDL_CreateSoftwareRenderer(sheet.get()),SDL_DestroyRenderer);check(bool(sheet)&&bool(sheet_renderer),"Create authored contact sheet");clear(sheet_renderer.get());
@@ -126,11 +244,18 @@ int main(){try {
         check(SDL_FlushRenderer(sheet_renderer.get())&&SDL_SavePNG(sheet.get(),(output/("actors-"+std::to_string(z)+"x.png")).string().c_str()),"Write private authored visual capture");
     }
     const auto mesh=prepare_agriculture_actor_mesh({});
+    std::array<AgricultureMesh,4> prepared_buildings;
+    for(std::size_t n=0;n<readable_buildings.size();++n) {
+        const auto& building=readable_buildings[n];prepared_buildings[n]=prepare_agriculture_building_mesh(building.kind,building.side,2,false,true);
+    }
     performance::set_enabled(true);performance::reset();
-    for(unsigned i=0;i<3000;++i)check(draw_agriculture_mesh(renderer.get(),mesh,{128,176},1),"Pure prepared mesh frame");
+    for(unsigned i=0;i<3000;++i) {
+        check(draw_agriculture_mesh(renderer.get(),mesh,{128,176},1),"Pure prepared actor mesh frame");
+        check(draw_agriculture_mesh(renderer.get(),prepared_buildings[i%prepared_buildings.size()],{128,176},1),"Pure prepared readable building mesh frame");
+    }
     for(std::size_t i=0;i<static_cast<std::size_t>(performance::Counter::Count);++i)
         check(performance::counter(static_cast<performance::Counter>(i))==0,"Mesh draw performed forbidden World, route, decode, upload or file work");
     performance::set_enabled(false);
-    std::cout<<"PASS "<<checked<<" actor/direction/phase/zoom pixel cases; shared-mesh raster picking, frozen stationary poses, bounded building roofs and3000 pure mesh frames; captures="<<std::filesystem::absolute(output)<<'\n';
+    std::cout<<"PASS "<<checked<<" actor/direction/phase/zoom and "<<building_cases<<" readable building/phase/zoom pixel cases; exact legacy defaults, shared-mesh raster picking, transparent air, frozen poses, bounded roofs and3000 pure mesh frames; captures="<<std::filesystem::absolute(output)<<'\n';
     return 0;
 }catch(const std::exception& e){std::cerr<<"Agriculture mesh pixels FAIL: "<<e.what()<<'\n';return 1;}}

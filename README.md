@@ -203,6 +203,13 @@ chains: Tea Shed/Bush → Tea, Refinery/Tree → Lacquer, Silkworm/Mulberry → 
 → Weaver/Silk, and Logging/Wood + Lacquer → Lacquerware. Tool access alone proves
 no later House luxury consumption.
 
+Rule41 gives Hunters Tent, Salt Mine, Mill and Food Shop distinct own procedural
+bodies, matching translucent placement previews and visible-pixel selection.
+Their paid footprints and depth anchors stay unchanged. Normal labels use the
+building names; **F1** identifies the authored geometry and still-unqualified
+Original artwork. Actual work, pause, fire and available Drain state remain
+World observations. Earlier modes retain their historical drawings.
+
 For Rule41 Field/plant tools, selecting a paid Farm/source or its actual child
 sets an **Explicit parent** for that family. It survives repeated purchases,
 refusals, tool changes, Escape and camera movement. **Cycle parent** selects an

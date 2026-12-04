@@ -543,6 +543,7 @@ public:
     struct AgricultureDisplayStats {
         bool active=false;
         std::size_t cached_entities=0,cached_actors=0,prepared_meshes=0,cpu_mesh_bytes=0;
+        std::size_t preview_meshes=0,preview_cpu_mesh_bytes=0,preview_cpu_allowance=0;
         std::uint64_t prepare_count=0,prepared_tick=0,prepared_sequence=0;
     };
     // Explicit diagnostics only: never called from normal frame/hover work.
@@ -801,6 +802,7 @@ private:
     const AgricultureMesh* agriculture_actor_mesh(AgricultureActorDomain,std::uint64_t) const;
     std::shared_ptr<const AgricultureMesh> agriculture_actor_mesh_owner(AgricultureActorDomain,std::uint64_t) const;
     std::shared_ptr<const AgricultureMesh> agriculture_building_mesh(simulation::BuildingId) const;
+    std::shared_ptr<const AgricultureMesh> agriculture_building_preview(simulation::Object) const;
     std::uint8_t agriculture_road_mask(simulation::Cell) const;
     void prepare_irrigation_visuals(bool force=false);
     bool draw_irrigation_overlay();
@@ -1218,10 +1220,13 @@ private:
         simulation::Object kind{};
         unsigned side=0,progress=0,target=0;
         bool wet=false;
+        bool readable_authored=false;
         std::shared_ptr<const AgricultureMesh> mesh;
         std::string label;
     };
     std::vector<AgriculturePreparedBuilding> agriculture_building_meshes_;
+    static constexpr std::size_t agriculture_preview_mesh_limit=4;
+    std::array<std::shared_ptr<const AgricultureMesh>,agriculture_preview_mesh_limit> agriculture_building_previews_{};
     struct AgricultureWorldObject {
         simulation::Cell cell{};
         simulation::Object kind{};

@@ -296,6 +296,51 @@ Native mouse recipes/routing/Shop construction and Inspector scrolling remain
 NOT_VERIFIED because of the recorded external input bridge limitation. Native
 resize, unassisted human and distribution acceptance are NOT_RUN;07–11 remain separate.
 
+## Agriculture readable building presentation
+
+Rule41 now gives Hunters Tent, Salt Mine, Mill and Food Shop distinct own
+procedural bodies, matching prepared previews and visible-pixel picking.
+Original registration remains unqualified. Paid footprints, front-cell anchors,
+painter order, World authority and all earlier generations remain unchanged.
+Four preview meshes add the bounded CPU allowance `4 * sizeof(AgricultureMesh)`;
+there are no additional textures or asset-budget increases.
+
+The final focused arm64 Release run `checks-p07-04` passes14/14 in11.46 seconds,
+including48 readable building/phase/zoom raster cases,432 existing Actor cases,
+actual paid four-building View selection, transparent air, front/back overlap,
+all four normal tool previews at1×/2×/4×, resize, exact snapshots/routes/clocks
+and prepared-frame/resource checks. Receipt SHA:
+`ff47922cd35420b4f0cb579ff074425457152e2a4175af2963cc874d8a0a9c33`.
+The retained initial failures found a test expectation missing the established
+one-display-pixel bounds envelope and a real Select→same-tool/same-cell preview
+cache defect. The fix invalidates cleared cache keys and requires a payload;
+strict pixel assertions remain. An additional private report-audit field-shape
+error is retained separately from its passing actual capture processes.
+
+The same genuinely earned Rule41 city at tick25485/sequence210 supplies all
+four subjects. All twelve before and twelve final after images were opened,
+along with the three own-building contact sheets. The final strict capture
+receipt `after-p07-03` passes all four subjects, three zooms and3000 pure frames
+per subject, exact F5/F9/single-step replay, actual pixel picks and unchanged
+source/Original/input/metadata guards. SHA:
+`e00a8a742dca20d4a631d1cc6f424f14e287af2aa35b602129ee51ff13a77f1e`.
+The Mill's real5×5 body naturally exceeds the viewport at4×; no anchor or camera
+compensation changes its footprint. Tent/foreground-House occlusion is retained.
+
+Native Cocoa/Metal/SDL3.4.14 views were opened for all four buildings at1×/2×/4×.
+The executable SHA is
+`0b72e0fadbeead571c7079e604ab1250ef4a20aa955f7095e4cc76f9120746a0`.
+F5 preserves the whole earned canonical document, SHA
+`c25263c57131b3eb92bad8b3fbee2d7d3ce992bfd24bd759843362ed0c37dc4c`;
+one real single-step reaches25486 and F9 returns paused to25485 with sequence210.
+All79 native records have zero overwrites, the own app is closed, and all
+source/build/Original/save/bundle guards pass. Native receipt SHA:
+`e8276a0c06ef6627241a831f1baba902a02cad7d7daaf2391ec31c310afbccb3`.
+Native mouse selection remains NOT_VERIFIED: requested(344,248) arrives at
+SDL(606.9453125,354.0078125) and selects Watch14 instead of the Salt shaft.
+No coordinate workaround is introduced. Native resize, unassisted human and
+distribution acceptance remain NOT_RUN;08–11 are separate.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

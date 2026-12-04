@@ -4,6 +4,7 @@
 #include "AdvancedFoodLogisticsFixture.h"
 #include "app/WalkerPose.h"
 #include "core/PerformanceDiagnostics.h"
+#include "renderer/AgricultureFallbackRenderer.h"
 #include "simulation/original/IrrigationRules.h"
 #include "simulation/original/FishingRules.h"
 
@@ -927,7 +928,8 @@ void production_click(oe::SandboxView& view,SDL_Renderer* renderer,ProductionAct
     click(view,renderer,{r.x+r.w*.5,r.y+r.h*.5});
 }
 void mouse_food_tool(oe::SandboxView& view,SDL_Renderer* renderer,oe::sandbox_ui::Action action) {
-    tool_group(view,renderer,action==oe::sandbox_ui::Action::OriginalSaltMine?oe::sandbox_ui::ToolGroup::Materials:oe::sandbox_ui::ToolGroup::FoodLogistics);
+    tool_group(view,renderer,action==oe::sandbox_ui::Action::OriginalSaltMine?oe::sandbox_ui::ToolGroup::Materials:
+        action==oe::sandbox_ui::Action::OriginalHuntersTent?oe::sandbox_ui::ToolGroup::Agriculture:oe::sandbox_ui::ToolGroup::FoodLogistics);
     for(std::size_t n=0;n<view.layout().tool_pages;++n){
         if(std::any_of(view.layout().buttons.begin(),view.layout().buttons.end(),[&](const auto& b){return b.action==action;})){toolbar(view,renderer,action);return;}
         if(n+1<view.layout().tool_pages)toolbar(view,renderer,oe::sandbox_ui::Action::ToolPageNext);
@@ -1115,6 +1117,197 @@ void mouse_gateway_prepayment_and_physical_arrival(t::Fixture& source,SDL_Window
         !view->world().validate(sim::configure_supplement_import(city.mill,interior)).accepted&&view->world().snapshot()==final,
         "Permanent binding inspection lost its owner or changed license, order or received supplements");t::valid(earned);view->shutdown();
 }
+
+using VisualDiagnostic=oe::SandboxView::AgricultureVisualDiagnostic;
+using VisualSurface=std::unique_ptr<SDL_Surface,decltype(&SDL_DestroySurface)>;
+using VisualColour=std::array<std::uint8_t,4>;
+VisualDiagnostic building_visual(const oe::SandboxView& view,sim::BuildingId id) {
+    const auto rows=view.agriculture_visual_diagnostics();
+    const auto row=std::find_if(rows.begin(),rows.end(),[&](const auto& value){
+        return value.domain==VisualDiagnostic::Domain::Building&&value.id==static_cast<std::uint64_t>(id);});
+    check(row!=rows.end(),"A paid Rule41 building has no actual cached display diagnostic");return *row;
+}
+VisualSurface visual_pixels(oe::SandboxView& view,SDL_Renderer* renderer) {
+    int w=0,h=0;check(SDL_GetCurrentRenderOutputSize(renderer,&w,&h),"Read current visual-test output aperture");
+    std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> target(
+        SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_TARGET,w,h),SDL_DestroyTexture);
+    check(target&&SDL_SetRenderTarget(renderer,target.get())&&view.render(),"Draw the ordinary paid frame to its owned pixel target");
+    VisualSurface raw(SDL_RenderReadPixels(renderer,nullptr),SDL_DestroySurface);
+    VisualSurface rgba(raw?SDL_ConvertSurface(raw.get(),SDL_PIXELFORMAT_RGBA32):nullptr,SDL_DestroySurface);
+    check(bool(rgba)&&SDL_SetRenderTarget(renderer,nullptr),"Read actual paid pixels and restore the ordinary render target");return rgba;
+}
+VisualColour visual_pixel(SDL_Surface* surface,Point p) {
+    VisualColour c{};check(SDL_ReadSurfacePixel(surface,int(p.x),int(p.y),&c[0],&c[1],&c[2],&c[3]),"Read actual building/ghost pixel");return c;
+}
+bool visual_colour(VisualColour a,VisualColour b) {
+    return a[3]>240&&std::abs(int(a[0])-int(b[0]))<=2&&std::abs(int(a[1])-int(b[1]))<=2&&std::abs(int(a[2])-int(b[2]))<=2;
+}
+std::optional<VisualColour> visual_mesh_colour(const oe::AgricultureMesh& mesh,Point p) {
+    const auto cross=[](Point a,Point b,Point c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);};
+    for(std::size_t n=mesh.count;n>0;--n){const auto& t=mesh.triangles[n-1];
+        const auto a=cross(t.points[0],t.points[1],p),b=cross(t.points[1],t.points[2],p),c=cross(t.points[2],t.points[0],p);
+        if((a>=0&&b>=0&&c>=0)||(a<=0&&b<=0&&c<=0))return t.color;
+    }
+    return {};
+}
+Point paid_front(const oe::SandboxView& view,sim::Object kind,sim::Cell cell) {
+    const auto front=sim::building_front_cell(view.world().profile(),view.world().rule_version(),kind,cell);
+    return oe::maps::terrain_ground({unsigned(front.x),unsigned(front.y)},1);
+}
+void visual_zoom(oe::SandboxView& view,double scale) {
+    for(unsigned n=0;n<5&&view.camera().zoom!=scale;++n)key(view,SDLK_Z);
+    check(view.camera().zoom==scale,"Ordinary visual zoom missed1x/2x/4x");
+}
+void readable_paid_buildings_and_prepared_ghosts(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    check(SDL_SetWindowSize(window,1680,1050),"Resize real four-building visual aperture");auto view=empty(source,window,renderer);
+    auto paid=view->world();const auto city=t::build(paid,{},true);
+    for(int y=110;y<=114;++y)t::f::buy(paid,{sim::CommandType::PlaceRoad,{114,y}});
+    for(int x=115;x<=118;++x)t::f::buy(paid,{sim::CommandType::PlaceRoad,{x,114}});
+    const auto tent=t::purchase(paid,sim::CommandType::PlaceOriginalHuntersTent,{117,112});
+    restore_earned(view,source,window,renderer,paid);check(view->paused()&&view->render(),"Submit genuine paid four-building World");
+    const std::array ids{tent,city.mine,city.mill,city.shop};const auto before=view->world().snapshot();
+    const auto routes=view->world().route_refresh_count();const auto initial=view->agriculture_display_stats();
+    check(initial.active&&initial.preview_meshes==4&&initial.preview_cpu_mesh_bytes==4*sizeof(oe::AgricultureMesh)&&
+        initial.preview_cpu_allowance==initial.preview_cpu_mesh_bytes&&initial.prepared_meshes<=82+58&&
+        initial.cpu_mesh_bytes<=initial.preview_cpu_allowance+(82+58)*sizeof(oe::AgricultureMesh),
+        "Rule41 readable bodies/previews expanded fixed CPU/channel budgets or lost the four cached previews");
+    for(const double scale:{1.,2.,4.})for(const auto id:ids) {
+        visual_zoom(*view,scale);view->set_tool(5);const auto& body=view->world().building(id);
+        const auto side=sim::building_footprint(view->world().profile(),41,body.kind).width;
+        const auto mesh=oe::prepare_agriculture_building_mesh(body.kind,side,0,false,true);
+        const auto ground=paid_front(*view,body.kind,body.cell);
+        center(*view,{ground.x+mesh.left+mesh.width*.5,ground.y+mesh.top+mesh.height*.5});
+        auto pixels=visual_pixels(*view,renderer);const auto row=building_visual(*view,id);const auto screen=view->camera().world_to_screen(ground);
+        // Submitted hit bounds include the existing one displayed-pixel
+        // triangle-rounding envelope; mesh geometry and its ground stay exact.
+        check(row.submitted&&!row.sprite_drawn&&!row.asset&&row.source==id&&row.object==body.kind&&
+            row.art=="AUTHORED procedural fallback"&&mesh.count>0&&mesh.count<=oe::AgricultureMesh::triangle_limit&&
+            std::abs(row.screen_ground.x-screen.x)<1e-6&&std::abs(row.screen_ground.y-screen.y)<1e-6&&
+            std::abs(row.image_origin.x-screen.x-mesh.left*scale+1)<1e-6&&
+            std::abs(row.image_origin.y-screen.y-mesh.top*scale+1)<1e-6&&
+            std::abs(row.image_width-mesh.width*scale-2)<1e-6&&std::abs(row.image_height-mesh.height*scale-2)<1e-6&&
+            row.key.layer==oe::scene::WorldVisualLayer::SandboxBuilding&&row.key.stable_id==static_cast<std::uint64_t>(id)&&
+            std::abs(row.key.depth-ground.y)<1e-6&&std::abs(row.key.ground_x-ground.x)<1e-6,
+            "Readable paid building lost its actual authored mesh bounds, front-cell foot, depth, identity or honest art qualification");
+        bool opaque=false,air=false;const auto map=view->layout().map;
+        for(std::size_t n=mesh.count;n>0&&!opaque;--n) {
+            const auto& triangle=mesh.triangles[n-1];Point local{};
+            for(const auto p:triangle.points){local.x+=p.x/3;local.y+=p.y/3;}
+            const Point point{screen.x+local.x*scale,screen.y+local.y*scale};
+            if(!map.contains(point.x,point.y)||!visual_colour(visual_pixel(pixels.get(),point),triangle.color))continue;
+            click(*view,renderer,point);opaque=view->selected_building()==id&&!view->selected_agriculture_actor();
+        }
+        check(opaque,"Actual visible opaque pixels did not select the paid Tent, Salt Mine, Mill or Food Shop");
+        for(unsigned y=1;y<16&&!air;++y)for(unsigned x=1;x<16&&!air;++x) {
+            const Point local{mesh.left+mesh.width*x/16,mesh.top+mesh.height*y/32};
+            const Point point{screen.x+local.x*scale,screen.y+local.y*scale};
+            if(!map.contains(point.x,point.y)||oe::hit_agriculture_mesh(mesh,local,1/scale))continue;
+            const auto cell=view->pick(point);if(cell&&view->world().building_owner_at(*cell)==id)continue;
+            click(*view,renderer,point);check(view->selected_building()!=id,
+                "Transparent authored-mesh air inside the bounding box selected its paid building");air=true;
+        }
+        check(air,"Four-building transparency regression has no actual visible bounding-box air witness");
+        if(id==tent) {
+            // These two ordinary adjacent paid bodies overlap in projection.
+            // Compare a stable interior raster pixel with the front triangle,
+            // then use the same normal pointer to inspect that front identity.
+            const auto back=building_visual(*view,city.mine);const auto rear=oe::prepare_agriculture_building_mesh(sim::Object::OriginalSaltMine37,2,0,false,true);
+            check(back.submitted&&back.key<row.key,"Paid overlap fixture lost its actual front/back painter order");
+            bool overlap=false;
+            const int left=std::max(map.x,int(std::ceil(std::max(row.image_origin.x,back.image_origin.x))));
+            const int top=std::max(map.y,int(std::ceil(std::max(row.image_origin.y,back.image_origin.y))));
+            const int right=std::min(map.x+map.w,int(std::floor(std::min(row.image_origin.x+row.image_width,back.image_origin.x+back.image_width))));
+            const int bottom=std::min(map.y+map.h,int(std::floor(std::min(row.image_origin.y+row.image_height,back.image_origin.y+back.image_height))));
+            for(int y=top;y<bottom&&!overlap;++y)for(int x=left;x<right&&!overlap;++x) {
+                const Point point{x+.5,y+.5};const Point local{(point.x-screen.x)/scale,(point.y-screen.y)/scale};
+                if(local.y>=-30)continue;
+                const Point other{(point.x-back.screen_ground.x)/scale,(point.y-back.screen_ground.y)/scale};
+                const auto front_colour=visual_mesh_colour(mesh,local),back_colour=visual_mesh_colour(rear,other);
+                if(!front_colour||!back_colour||*front_colour==*back_colour)continue;
+                bool interior=true;
+                for(const int dx:{-1,1})for(const int dy:{-1,1})
+                    interior=interior&&visual_mesh_colour(mesh,{local.x+dx/scale,local.y+dy/scale})==front_colour&&
+                        visual_mesh_colour(rear,{other.x+dx/scale,other.y+dy/scale})==back_colour;
+                if(!interior)continue;
+                check(visual_colour(visual_pixel(pixels.get(),point),*front_colour),"Overlapping paid Tent/Mine raster used the rear building despite its actual draw key");
+                click(*view,renderer,point);check(view->selected_building()==tent&&!view->selected_agriculture_actor(),
+                    "Overlapping paid silhouettes selected the rear Mine instead of the visible front Tent");overlap=true;
+            }
+            check(overlap,"Actual paid Tent/Mine overlap has no stable differently coloured opaque pixel witness");
+        }
+        const auto stable=view->agriculture_display_stats();oe::performance::set_enabled(true);oe::performance::reset();
+        for(unsigned frame=0;frame<6;++frame){view->update(.017);check(view->render(),"Render cached readable building");(void)view->inspection_lines();}
+        for(unsigned n=0;n<static_cast<unsigned>(oe::performance::Counter::Count);++n)
+            check(!oe::performance::counter(static_cast<oe::performance::Counter>(n)),"Readable paid frame performed resource, World or navigation work");
+        oe::performance::set_enabled(false);const auto after=view->agriculture_display_stats();
+        check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes&&view->paused()&&
+            after.prepare_count==initial.prepare_count&&after.prepared_tick==initial.prepared_tick&&after.prepared_sequence==initial.prepared_sequence&&
+            after.prepared_meshes==initial.prepared_meshes&&after.preview_meshes==4&&
+            after.cpu_mesh_bytes==stable.cpu_mesh_bytes&&after.preview_cpu_mesh_bytes==initial.preview_cpu_mesh_bytes,
+            "Pan/zoom/pixel selection or repeated readable frames changed paid state, routes, clock or cached mesh lifetime");
+    }
+    toolbar(*view,renderer,oe::sandbox_ui::Action::Speed4);toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);
+    for(unsigned frame=0;frame<6;++frame){view->update(0);check(view->render(),"Render readable bodies without elapsed running time");}
+    check(!view->paused()&&view->simulation_speed()==4&&view->world().snapshot()==before&&view->world().route_refresh_count()==routes,
+        "Read-only current building frames changed chosen running speed or advanced World without elapsed time");
+    toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);
+    check(SDL_SetWindowSize(window,1440,1000)&&view->render(),"Discover actual resize for readable paid meshes");
+    select(*view,renderer,city.mine);check(view->world().snapshot()==before&&view->agriculture_display_stats().preview_meshes==4,
+        "Resize/pick rebuilding changed a paid identity or discarded prepared ghosts");view->shutdown();
+
+    // Ghosts use the same prepared geometry but never allocate a paid body.
+    view=empty(source,window,renderer);auto preview_world=view->world();
+    t::purchase(preview_world,sim::CommandType::PlaceMarket,{97,110});restore_earned(view,source,window,renderer,preview_world);
+    struct Preview {oe::sandbox_ui::Action action;sim::CommandType command;sim::Object kind;sim::Cell cell;};
+    const std::array previews{
+        Preview{oe::sandbox_ui::Action::OriginalHuntersTent,sim::CommandType::PlaceOriginalHuntersTent,sim::Object::OriginalHuntersTent,{105,110}},
+        Preview{oe::sandbox_ui::Action::OriginalSaltMine,sim::CommandType::PlaceOriginalSaltMine,sim::Object::OriginalSaltMine37,{115,110}},
+        Preview{oe::sandbox_ui::Action::OriginalMill,sim::CommandType::PlaceOriginalMill,sim::Object::OriginalMill53,{119,110}},
+        Preview{oe::sandbox_ui::Action::OriginalFoodShop,sim::CommandType::PlaceOriginalFoodShop,sim::Object::OriginalFoodShop66,{98,110}}};
+    const auto unbuilt=view->world().snapshot();const auto preview_routes=view->world().route_refresh_count();
+    const auto preview_stats=view->agriculture_display_stats();
+    for(const auto& item:previews)for(const double scale:{1.,2.,4.}) {
+        check(view->world().validate({item.command,item.cell}).accepted,"Readable ghost fixture has no actual legal paid candidate");
+        visual_zoom(*view,scale);view->set_tool(5);const auto ground=paid_front(*view,item.kind,item.cell);
+        const auto side=sim::building_footprint(view->world().profile(),41,item.kind).width;
+        const auto mesh=oe::prepare_agriculture_building_mesh(item.kind,side,0,false,true);
+        center(*view,{ground.x+mesh.left+mesh.width*.5,ground.y+mesh.top+mesh.height*.5});
+        const auto origin=oe::maps::terrain_ground({unsigned(item.cell.x),unsigned(item.cell.y)},1);
+        const auto point=view->camera().world_to_screen(origin);check(view->layout().map.contains(point.x,point.y),"Actual ghost pointer escaped map");
+        auto background=visual_pixels(*view,renderer);mouse_food_tool(*view,renderer,item.action);
+        placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_MOTION);view->update(0);auto ghost=visual_pixels(*view,renderer);
+        const auto screen=view->camera().world_to_screen(ground);unsigned changed=0,clear=0,opaque_samples=0,air_samples=0;
+        const auto map=view->layout().map;
+        for(int y=map.y;y<map.y+map.h;y+=2)for(int x=map.x;x<map.x+map.w;x+=2) {
+            const Point pixel{double(x)+.5,double(y)+.5};const Point local{(pixel.x-screen.x)/scale,(pixel.y-screen.y)/scale};
+            if(local.y>=-60||local.x<=mesh.left||local.x>=mesh.left+mesh.width||local.y<=mesh.top||local.y>=mesh.top+mesh.height)continue;
+            const bool same=visual_pixel(background.get(),pixel)==visual_pixel(ghost.get(),pixel);
+            if(oe::hit_agriculture_mesh(mesh,local)){++opaque_samples;changed+=!same;}
+            else if(!oe::hit_agriculture_mesh(mesh,local,1/scale)){++air_samples;clear+=same;}
+        }
+        if(changed<8||!clear) {
+            const auto picked=view->pick(point);
+            std::string detail="Actual normal ghost lacked visible authored upper-body pixels or transparent air: kind="+
+                std::string(sim::starter_building_name(item.kind))+" zoom="+std::to_string(scale)+" tool="+std::to_string(view->tool())+
+                " changed/opaque="+std::to_string(changed)+"/"+std::to_string(opaque_samples)+
+                " clear/air="+std::to_string(clear)+"/"+std::to_string(air_samples)+
+                " expected_cell="+std::to_string(item.cell.x)+","+std::to_string(item.cell.y)+
+                " picked_cell="+(picked?std::to_string(picked->x)+","+std::to_string(picked->y):"none")+
+                " pointer="+std::to_string(point.x)+","+std::to_string(point.y)+
+                " mesh="+std::to_string(mesh.left)+","+std::to_string(mesh.top)+","+std::to_string(mesh.width)+","+std::to_string(mesh.height)+
+                " front="+std::to_string(screen.x)+","+std::to_string(screen.y)+" message="+view->last_message();
+            for(const auto& line:view->tool_context_lines())detail+=" | "+line;
+            throw std::runtime_error(detail);
+        }
+        const auto stats=view->agriculture_display_stats();
+        check(view->world().snapshot()==unbuilt&&view->world().route_refresh_count()==preview_routes&&view->paused()&&
+            stats.preview_meshes==4&&stats.preview_cpu_mesh_bytes==4*sizeof(oe::AgricultureMesh)&&
+            stats.preview_cpu_allowance==stats.preview_cpu_mesh_bytes&&stats.prepare_count==preview_stats.prepare_count&&
+            stats.cpu_mesh_bytes==preview_stats.cpu_mesh_bytes,
+            "Hover/zoom ghost allocated gameplay, refreshed routes, advanced time or rebuilt/grows cached resources");
+    }
+    view->shutdown();
+}
 } // namespace
 int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     check(SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy")&&SDL_Init(SDL_INIT_VIDEO),"Initialize ordinary dummy SDL");
@@ -1132,6 +1325,7 @@ int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     mouse_recipes_and_owner_routes(source,window,renderer);
     mouse_shop_binding_and_precise_mine_quota(source,window,renderer);
     mouse_gateway_prepayment_and_physical_arrival(source,window,renderer);
+    readable_paid_buildings_and_prepared_ghosts(source,window,renderer);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
     std::cout<<"Rule41 menu57, paid routing controls, full-width inspectors, pure frames and exact saves passed\n";return 0;
 }catch(const std::exception& e){oe::performance::set_enabled(false);std::cerr<<e.what()<<'\n';
