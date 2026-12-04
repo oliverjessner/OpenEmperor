@@ -1538,7 +1538,8 @@ if(BUILD_TESTING)
                 raw-direct-wheat raw-direct-millet raw-direct-rice raw-direct-cabbage raw-direct-beancurd raw-direct-fish raw-direct-meat
                 meal-market-grade1 meal-market-grade2 meal-market-grade3 meal-market-grade4 meal-market-grade5
                 meal-warehouse-grade1 meal-warehouse-grade2 meal-warehouse-grade3 meal-warehouse-grade4 meal-warehouse-grade5
-                direct-shop-preserved loaded-relay-policy-cut loaded-return qualified-shortage full-capacity-closed-target natural-fire-staff paired-20400
+                direct-shop-preserved direct-shop-grade1 direct-shop-grade2 direct-shop-grade4 direct-shop-grade5
+                loaded-relay-policy-cut loaded-return qualified-shortage full-capacity-closed-target natural-fire-staff paired-20400
                 full-warehouse32-relay staff-loss-warehouse-house
                 full-house8 simultaneous-warehouse-house rejected-shop-market-meals)
         else()

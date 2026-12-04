@@ -143,6 +143,40 @@ Its explicit mode and replay produce their own evidence; default A–E logistics
 behavior remains separate. Earlier Rule33 irrigation or Rule28 fishing records
 are historical evidence, not a new Rule41 or native-pointer acceptance.
 
+### Processing and logistics controls (Rule41 UI)
+
+The nonserialized processing placement observation uses the complete ordinary
+Mill, Food Shop or Salt Mine validation. Purchase quota, lifetime body/channel
+counts and Funds remain separate facts. A Mine's two-purchase lifetime quota
+is independent of each finite16-portion deposit and eight-portion storage.
+The ordinary historical command results, predicate order and admission remain
+unchanged; the inspection supplies the more precise explanation.
+
+Shop geometry comes from the same pure cardinal-adjacency helper used by parent
+selection and strict restore: a2×2 Shop around a1×1 Market has eight origins.
+The selected Market is a neutral preview focus, never an explicit admission
+override. Blue origins are geometry only. The actual unique unbound parent is
+shown, remembered on press and checked again immediately before the ordinary
+paid command. Ambiguous, occupied and already-bound sites remain refused.
+
+Normal Mill rows directly request grades1–5 using the existing recipe command.
+They distinguish available distinct physical ingredients, supplements, the
+future grade and an already committed batch. Owner-specific Warehouse/Shop
+rows issue existing route commands. The actual loaded trip, target, cargo and
+return room retain their commitment. Gateway rows name the real paid Warehouse
+and40-Funds license; an order prepays12 for2 Spices. Prepared action results
+are refreshed at input/publication boundaries, with gateway route checks reused
+while owner/topology/commands/Funds remain unchanged. Drawing and getters do
+not perform route searches or validation.
+
+The finite Spices offer is citywide: sixteen portions/eight orders, not per
+Mill. Actual empty outbound movement, boundary loading and accepted source
+return remain distinct. Salt mining, storage, cargo and Mill arrival read the
+existing supplement state. No replenishment, extra stock, simulation clock,
+recipe, routing rule, policy/schema or migration is introduced. Long-term
+finite-supplement playability remains a separate gameplay decision; current
+tool access does not establish untested luxury/House consumption.
+
 The original accepted blend is unchanged. Arrival alone assigns its existing
 quality witness; the sole ordinary House event consumes one portion, meals first,
 with the existing per-kind consumed history. New Market meal first receipts bind

@@ -281,6 +281,19 @@ public:
     // constructs a Field, and Inspector selection alone is not this context.
     const simulation::AgriculturePlacementInspection* agriculture_placement_inspection() const;
     const simulation::ShorePlacementInspection* shore_placement_inspection() const;
+    const simulation::ProcessingPlacementInspection* processing_placement_inspection() const;
+    enum class ProductionAction {
+        Grade1,Grade2,Grade3,Grade4,Grade5,ChooseGateway,BindGateway,ImportSpices,
+        WarehouseAutomatic,WarehouseMarkets,WarehouseHouses,WarehouseRelay,ShopDirectHouse,ShopParentMarket
+    };
+    struct ProductionControl {
+        ProductionAction action;
+        std::optional<simulation::BuildingId> target;
+        bool enabled=false;
+        std::string reason;
+    };
+    std::vector<ProductionControl> production_controls() const;
+    sandbox_ui::Rect production_action_rect(ProductionAction,std::optional<simulation::BuildingId> target={}) const;
     std::optional<simulation::BuildingId> active_placement_parent() const;
     sandbox_ui::Rect placement_parent_cycle_rect() const;
     sandbox_ui::Rect placement_parent_clear_rect() const;
@@ -623,6 +636,9 @@ private:
     bool agriculture_inspector_selected() const;
     void prepare_agriculture_inspection(bool force=false);
     void prepare_production_inspection(bool force=false);
+    bool prepare_production_actions(bool force=false);
+    std::optional<ProductionControl> production_action_at(double,double) const;
+    void perform_production_action(const ProductionControl&);
     std::optional<simulation::BuildingId> field_link_at(double x,double y) const;
     void select_inspected_field(simulation::BuildingId);
     simulation::DemolitionStatus inspection_demolition_status(simulation::BuildingId) const;
@@ -970,6 +986,8 @@ private:
     std::optional<simulation::CommandResult> prepared_tool_preview_;
     std::optional<simulation::AgriculturePlacementInspection> agriculture_placement_;
     std::optional<simulation::ShorePlacementInspection> shore_placement_;
+    std::optional<simulation::ProcessingPlacementInspection> processing_placement_;
+    std::array<std::optional<simulation::ProcessingPlacementInspection>,3> processing_purchase_facts_{};
     // Food, Hemp and each of the three material species have independent,
     // transient explicit bindings. An absent ID is the historical unbound mode.
     std::array<std::optional<simulation::BuildingId>,6> placement_parents_{};
@@ -1171,12 +1189,21 @@ private:
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> food_warehouse_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> advanced_food_lines_;
     std::vector<std::pair<simulation::BuildingId,simulation::DemolitionStatus>> agriculture_demolition_status_;
-    struct ProductionInspectionRow { std::string text;std::optional<simulation::BuildingId> field; };
+    struct ProductionInspectionRow { std::string text;std::optional<simulation::BuildingId> field;std::optional<ProductionControl> action={}; };
     struct ProductionInspection { simulation::BuildingId id{};std::vector<ProductionInspectionRow> rows; };
     std::vector<ProductionInspection> production_inspections_;
     std::vector<std::pair<simulation::CourierId,std::string>> production_courier_names_;
     std::uint64_t production_inspection_tick_=UINT64_MAX,production_inspection_sequence_=UINT64_MAX;
     std::optional<simulation::BuildingId> pressed_field_link_;
+    std::optional<ProductionControl> pressed_production_action_;
+    std::optional<simulation::BuildingId> pressed_production_owner_;
+    struct ProductionActionDocument {simulation::BuildingId id{};std::vector<std::pair<std::string,ProductionControl>> rows;};
+    std::optional<ProductionActionDocument> production_actions_;
+    const simulation::World* production_actions_world_=nullptr;
+    std::uint64_t production_actions_sequence_=UINT64_MAX,production_actions_road_=UINT64_MAX;
+    std::uint64_t production_actions_tick_=UINT64_MAX;
+    std::int64_t production_actions_funds_=INT64_MIN;
+    std::optional<simulation::BuildingId> production_actions_pending_mill_;
     std::uint64_t agriculture_inspection_tick_=UINT64_MAX,agriculture_inspection_sequence_=UINT64_MAX;
     std::uint64_t agriculture_inspection_prepare_count_=0;
     agriculture_visual::Cache agriculture_visual_state_;

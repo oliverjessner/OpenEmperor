@@ -225,6 +225,77 @@ Legal native mouse construction remains NOT_VERIFIED: requested(300,250) again
 arrives at SDL(606.9453125,354.0078125). No offset workaround is introduced.
 Native resize, human and distribution acceptance remain NOT_RUN;06–11 are separate.
 
+## Agriculture processing and routing controls
+
+Rule41 adds prepared, owner-specific normal Inspector actions for all five
+recipe grades, licensed gateway selection, finite Spices orders and targeted
+Warehouse/Shop future routes. Current recipe commitments and loaded trips stay
+separate. Processing previews use complete ordinary validation and the shared
+eight Shop2×2 origins beside a Market1×1; neutral focus cannot choose a different
+parent. Salt's lifetime two-purchase quota, sixteen-portion deposit, body/channel
+budgets and Funds now have distinct explanations. No rule/schema/default,
+quantity, recipe, price, capacity or historical admission changes.
+
+The final focused arm64 Release run `checks-p06-03` passes66/66 in31.32 seconds.
+It covers actual mouse grade1–5 controls, Shop purchases, clipping/resizing,
+pending gateway state, real loaded Shop/Caravan inspection and route changes,
+all41 World scenarios and five Save scenarios, historical Food processing,
+Warehouses and Salt/Spices, Help/input and the strict core evidence contract.
+Every grade is tested through both Shop→House and Shop→Market→House with actual
+distinct input debits, a genuinely paused committed batch, exact staffed work,
+physical arrival and later consumption of that grade by the concrete recipient.
+Receipt SHA:
+`e17e5938a4ef4d81a0169eb7ccbc9e5021ee6197ada3847e4174f47a8ad57083`.
+
+Initial failures remain retained. A new closure fixture now earns an actual tick
+before removing its earlier Shop, respecting the unchanged historical same-tick
+parent-proof limitation recorded in [known issues](../KNOWN_ISSUES.md). A genuine
+Funds-shortage fixture buys the same5964 Roads outside initial wildlife cells;
+no actor guard, money assertion or World admission was weakened. Two new
+indentation warnings were corrected; unrelated existing warnings remain.
+
+Fresh supplied Chengdu evidence is under private
+`.local/agri-mac17/ctest-paid-city-21f9366fc1de45c49f423c68dcd89dfd/`.
+Creator/Replay pass all23 canonical/Recovery checkpoints and two exact20400-tick
+post-maturity continuations. All twelve Food kinds are actually consumed; Salt,
+prepaid Spices, Warehouse relays/direct Houses and both Shop routes remain real.
+An independent receipt audit binds the following actual events. Each listed
+House consumes one portion of that grade at the final column's recorded event.
+
+| Grade / staffed work | Mill completion | Shop input | Market input | House / arrival | House consumption |
+| --- | --- | --- | --- | --- | --- |
+|1 /20 |4594 |4678 |4693 |3 /4703 |4936 |
+|2 /40 |5304 |5388 |5403 |6 /5458 |5752 |
+|3 /60 |11752 |11836 |11851 |2 /11871 |12280 |
+|4 /80 |13589 |13673 |13688 |8 /13852 |13912 |
+|5 /100 |21584 |21668 |21683 |7 /21753 |22072 |
+
+Grade5 uses three actual raw kinds plus one Salt and one Spices. Audit SHA:
+`530804dc81e4a0a6664d7700cbb34ffba8f5740815b941b1f8be69dd63ee7448`.
+All23 newly earned canonical checkpoints also match the earlier reference bytes.
+The actual acceptance executable remains SHA
+`87325d28cb4a05601b39066806b11b030718c5823e2e2b7d02b37f2eb4ad5a07`.
+Final Funds are−6270:12000+8097 tax−2611 construction−23744 upkeep−12 import.
+This is not financial stability, luxury House-use proof or a human result.
+
+The fresh matching-library comparison passes74/74 with unchanged numerical
+results and114 current source bindings. Public report SHA:
+`ab0f48dc2d184a090c93a6c28b00cdc63ba6b7eaaf05b5ff4ec0b288af9ff50e`.
+
+Native Cocoa/Metal/SDL3.4.14 inspection shows actual Mill, Mine, Warehouse and
+Shop owner contexts, stock/staff and finite Salt facts. The executable SHA is
+`a12e3b2161b7d4458b7f8dfea0a9d7923af3da26874f96ac4fb626548aaee16b`.
+One ordinary keyboard Shop future-route change leaves the loaded Courier9
+transfer1, targetMarket11, Grade1 cargo1 and begun edge exact. F5/F9 matches the
+entire expected canonical document at tick4679/sequence179, SHA
+`8891d9d2da75287607b04102a78be8622722033db0d7bba1d8cd1e9d97cf3d43`.
+All65 retained native records have zero overwrites; the own app is closed and
+all source/build/Original/save/bundle guards pass. Native receipt SHA:
+`82aa65b14e8bcffb6743ce81badb070d34c9ec0e8054735620c22e65db0d51ac`.
+Native mouse recipes/routing/Shop construction and Inspector scrolling remain
+NOT_VERIFIED because of the recorded external input bridge limitation. Native
+resize, unassisted human and distribution acceptance are NOT_RUN;07–11 remain separate.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

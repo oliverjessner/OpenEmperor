@@ -55,6 +55,15 @@ complete original-game compatibility.
   saves never migrate. See the
   [historical matrix](docs/original-economy/agriculture.md#safe-agriculture-reconfiguration-agri-mac11).
 
+- **Historical same-tick Shop closure can make parent proof ambiguous.** In
+  Rule41/schema57, an earlier Shop can be removed after another Shop was bought
+  beside two Markets during the same paused tick. The historical restore proof
+  lacks that later body's purchase command sequence and can interpret the earlier
+  Shop's closure as preceding the later purchase. Advance an actual World tick
+  after the later purchase before draining/removing the earlier Shop. The new
+  processing preview preserves historical admission; it does not repair such an
+  already ambiguous saved history or migrate its generation.
+
 - **Complete owner reconfiguration retains finite lifetime capacity.** Rule39
   keeps eight total pending/closed journal entries, 82 body purchases, 58 channels
   and inherited per-kind quotas. A retired owner and its idle channels remain in

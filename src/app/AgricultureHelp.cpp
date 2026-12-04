@@ -172,6 +172,14 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
         result[5].lines.push_back("Warehouse: Automatic / Markets / Houses / Relay to the other Warehouse.");
         result[5].lines.push_back("Shop: direct House delivery or physical delivery to its parent Market.");
         result[5].lines.push_back("Market meals keep grades1-5; one ordinary House portion is consumed.");
+        result[5].lines.push_back("Mill inspector: click Set grade 1-5; the active paid batch keeps its ingredients and work.");
+        result[5].lines.push_back("Shop preview shows its actual Market and 8 adjacent origin positions; blue is geometry, not permission.");
+        result[5].lines.push_back("Click an owner's Future route row for a specific choice; existing loaded trips keep cargo, target and return room.");
+        result[5].lines.push_back("Mill inspector binds a named boundary Warehouse for 40 Funds, then prepays 12 for 2 Spices.");
+        result[5].lines.push_back("The finite citywide offer is 8 orders / 16 Spices; payment and boundary cargo are not Mill stock.");
+        result[6].lines.push_back("Tea Shed + Tea Bush -> Tea; Refinery + Lacquer Tree -> Lacquer; Silkworm + Mulberry -> Raw Silk.");
+        result[6].lines.push_back("Weaver turns returned Raw Silk into Silk; Logging Wood + returned Lacquer supply Lacquerware.");
+        result[6].lines.push_back("Salt Mine: at most 2 lifetime purchases, each a separate finite 16-portion deposit; no replenishment.");
         result[7].lines.push_back("Inspect current route, actual cargo, reservations and qualified Food shortages.");
         result[7].lines.push_back("A changed route controls future loads; real loaded cargo keeps its commitment.");
     }

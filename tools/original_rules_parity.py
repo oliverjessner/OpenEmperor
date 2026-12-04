@@ -147,11 +147,17 @@ HOUSING_SIMULATION_DEPENDENCIES = ("original-rules-model", "original-desirabilit
 # terrain/claims and saved layouts remain unchanged. Review binds the collector
 # and affected Fishing runtime source as well; this establishes no Original
 # shoreline, ecology or navigation parity.
+# Processing inspection adds a nonserialized bounded DTO and optional reason
+# sink, without mutable World layout or save changes. Shop selection and restore
+# share the unchanged Shop2x2/Market1x1 cardinal geometry; neutral focus cannot
+# choose a parent. Historical no-sink predicates and probe calls remain exact.
+# Recompare the matching current archives before publishing these source pins.
 REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalCultureState.h": "c577ef5b6111833508a718b967be649597dce55e",
-    "World.h": "2e33d0fad8f3081229e395c64bf6876ea8d22bc4",
+    "World.h": "84abdb73e4ef2c03f58354dafd6fef8605be3e9e",
     "AgriculturePlacementGeometry.h": "6c7f8eb356ed7d605ef459694844dc839d6fc16c",
     "ShorePlacementDiagnostics.h": "e00ecc435b5457fdcc140406c52314cdbb003e70",
+    "FoodShopPlacementGeometry.h": "66f0a03cbfd3c7807b1f80d2e6c500ad7bba56c0",
     "GrowerNavigationState.h": "b08f36ade9f77e064936bbe247070d4ed52302ec",
     "GrowerLifecycleState.h": "ebd1494add1e99f72948a36df5d5eea5c45a4401",
     "GrowerSourceFacts.h": "c4bbdd4ab08d1eb41bfeb87fc20c576cf8df01d1",
