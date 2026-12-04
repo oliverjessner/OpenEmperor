@@ -66,6 +66,42 @@ binding. An actual later tick permits normal closure; no historical41 save is
 repaired or reinterpreted. Executed tests/native evidence are reported separately
 in [testing](../testing.md); human acceptance remains open until the retest.
 
+### Prepared fire warning and bounded start plan (Prompt10)
+
+Rule42 reuses `CityStartGuidance` for an Original-aware, nonserialized overview.
+It prepares actual population, assigned/required staff, installed upkeep and
+the source-priced four-House / Well / Ancestor / Food Farm / Wheat / Market /
+two-Watch start plan after a World publication. It never assumes the classic
+six residents per House or four Farm workers. **T** shows the next concrete
+step; the normal header warns before the placement-relative risk threshold.
+An empty World has no paid building at fire risk. Pausing optional work frees
+jobs but preserves the building's real fire risk and installed invoices.
+
+The normal building, House and Watch documents share prepared current risk,
+burn duration, actual protection and the next ordinary unvisited ignition
+boundary. This is a projection of the existing risk clock, never a new timer.
+After a completed World tick the projection starts at the next kernel boundary;
+an incoming ETA is completed tick plus remaining actual saved edge time.
+Only a matching real outbound Fire trip and usable saved path provide an ETA.
+Source pause, fire or staffing loss does not erase a trip already moving;
+an interrupted route provides no future arrival promise. Returning Inspectors
+head to their Watch, retaining their visited target identity without providing
+another incoming protection commitment. Actual arrival alone resets risk and
+grants the unchanged protection timer. Natural expiry is recorded separately
+from an actual Inspector extinguishing a fire.
+
+**Inspect Watch / target / Inspector** links reuse ordinary selection and the
+stable visit identity used by the removal footer. They permit a moving same-trip
+actor to be focused and reject a new trip or leg under an old press. They never
+build, dispatch, search for a route or change the World. The selected Watch,
+target or Inspector shows at most256 edges of each of the two actual saved
+paths; cyan means usable and amber means interrupted, not a new route proposal.
+Those at most512 segments are prepared outside drawing. Rules1–41 retain their
+existing guidance, rendering and gameplay paths. The executable bounded paid
+and explicitly Empty Normal/Chengdu bootstrap evidence is reported separately
+in [testing](../testing.md); neither UI preparation nor the proposed build order
+is by itself a successful city, native mouse or human playtest.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

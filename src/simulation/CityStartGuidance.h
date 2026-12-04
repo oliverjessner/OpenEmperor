@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace openemperor::simulation {
@@ -52,6 +53,36 @@ struct HouseholdStartStatus {
     int pottery_inbound=0,food_inbound=0;
 };
 
+// Nonserialized observations of the completed World tick. An incoming visit
+// is never protection; an ETA exists only for an actual usable saved path.
+struct StarterFireVisit {
+    CourierId courier_id=static_cast<CourierId>(0);
+    BuildingId owner=static_cast<BuildingId>(0),target=static_cast<BuildingId>(0);
+    CourierPhase phase=CourierPhase::IdleAtWorkshop;
+    std::uint64_t dispatch_tick=0;
+    bool route_pending=false,route_usable=false;
+    std::optional<std::uint64_t> eta_tick,eta_remaining;
+    std::size_t remaining_edges=0;
+    int edge_progress=0;
+};
+struct StarterFireBuilding {
+    BuildingId id=static_cast<BuildingId>(0);
+    Object kind=Object::Empty;
+    int risk=0;
+    bool operating=true,burning=false,protected_now=false;
+    std::uint64_t burn_remaining=0,protection_remaining=0;
+    std::optional<std::uint64_t> next_ignition_tick;
+    std::vector<StarterFireVisit> incoming;
+};
+struct StarterFireWatch {
+    BuildingId id=static_cast<BuildingId>(0);
+    int workers_assigned=0,workers_required=0;
+    bool operating=true,burning=false,road_connected=false;
+    CourierDispatchStatus dispatch_status=CourierDispatchStatus::NoTarget;
+    std::string blocker;
+    std::optional<StarterFireVisit> visit;
+};
+
 struct CityStartGuidance {
     bool applicable=false;
     std::vector<Object> missing_supply_buildings;
@@ -86,6 +117,15 @@ struct CityStartGuidance {
     // Null means the exact gap exceeds int64. Reserve costs remain exact.
     std::optional<std::int64_t> missing_building_funds_gap,construction_funds_gap;
     MaintenanceProjection maintenance;
+    // Explicit Rule42 presentation only; historical guidance stays exact.
+    bool original_bootstrap=false;
+    std::uint64_t tick=0,command_sequence=0;
+    std::vector<StarterFireBuilding> fire_buildings;
+    std::vector<StarterFireWatch> fire_watches;
+    std::size_t fire_eligible=0,fire_protected=0,fire_burning=0;
+    std::optional<std::uint64_t> earliest_ignition_tick;
+    std::string fire_warning,next_step;
+    std::vector<std::string> bootstrap_steps;
 };
 
 struct StarterBudgetWarning {

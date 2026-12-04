@@ -488,6 +488,104 @@ ctest --test-dir "$BUILD_DIR" --output-on-failure \
   --replay "$PWD/.local/agri-mac17/hemp-creator-fresh"
 ```
 
+## Fire warning and paid bootstrap (Prompt10)
+
+Rule42's normal header, Income/start plan and House/producer/Watch Inspectors
+now separate actual risk, fire, protection and incoming service. ETA uses the
+completed World tick and the usable saved path; a returning Inspector's ETA
+is to its Watch, not another protection grant. Paused jobs retain fire risk
+and installed upkeep. No World rule, schema, price, dispatch, risk or timer
+constant changes; historical41/classic guidance remains separate.
+
+The final arm64 Release run `checks-p10-02` passes24/24 in27.60 seconds,
+including four Guidance cases, four World cases, ordinary View controls,
+supplied-source Creator/Replay and historical Fire/Save/View/core-contract
+checks. Receipt SHA:
+`f95533cd45cc03e11439a9d648be78ebd3e6284e42e24d3f1b128eecbbaba2c0`.
+Cases cover completed ticks0/19/20/1999/2000/2600, no-Watch early warning,
+unstaffed/paused/disconnected/burning Watches, real outward/returning visits,
+actual extinguishing versus natural expiry, exact58 F5/F9/Recovery and pure
+frames. Normal source/target/Inspector links, stale-leg cancellation, scroll,
+focus, real resize and1×/2×/4× preserve paid state and selected clock/speed.
+
+The predeclared Normal/Chengdu criteria are saved before measured ticks:
+maximum12000, observation through at least2600, all ten fixed core owners
+visited by their original2000 deadlines, every first visit physically returned,
+actual same-House Wheat consumption and nonnegative Funds. The actual Paid
+and Empty recipes both finish at2600 with no fires on any paid body; all38
+active jobs are staffed at320. Their observed results are:
+
+| Start | Construction | Installed jobs / upkeep per816 | Minimum / final Funds | Last first core arrival / return |
+| --- | --- | --- | --- | --- |
+| Paid |1577 |99 /198 |9917 /9917 |1315 /1340 |
+| Empty |778 |38 /76 |11070 /11082 |530 /560 |
+
+Both earn88 tax; actual upkeep is594 Paid and228 Empty. Both physically return
+Wheat from Farm8 at1730, reach Market7 at1800 and House1 at1850, then consume
+Wheat in that same occupied House at2029. The separate no-Watch variant is
+`EXPECTED_UNPROTECTED_FIRE_CONTROL`: eight real fires at2000 expire naturally
+at2600, with no Inspector/protection, zero tax and204 upkeep. It is not a
+protected-bootstrap success.
+
+For this exact source, complete the following paid layout while paused, then
+resume and watch actual immigration/staffing. The recorded commands preserve
+the ordinary prices and full installed liabilities.
+
+- **Paid:** use the unchanged19-body starter at origin(98,92), costing1404.
+  Add Roads(101,97–100), Watches(100,97)/(111,95), and Wheat(101,103) bound to
+  primary Farm8. Pause optional owners10–13 and15–19; keep the four Houses and
+  primary Well5/Ancestor6/Market7/Farm8 operating. Give both Watches and Well5
+  High workforce priority. Pausing optional jobs leaves99 installed jobs.
+- **Empty:** buy Roads(x98–108,y96), (x101,y97–100), (x98–101,y101); four
+  Houses(x98/101/104/107,y94); Well(102,97), Ancestor(104,97), Market(107,97),
+  Farm(98,102), Watches(100,97)/(108,97), then Wheat(101,103) bound to that
+  Farm. Give both Watches and the Well High workforce priority.
+
+Fresh independent Creator/Replay each preserve15 full canonical/roundtrip /
+Recovery checkpoints across the three variants. All15 canonical payloads also
+remain byte-equal to the retained first C++ run. Evidence is under
+`.local/agri-mac17/ctest-fire-bootstrap-51677022956743e08cb0ab03e0de697d/`.
+The initial `checks-p10-01` remains FAIL23/24: its Python audit expected objects
+where the actual inherited fire journal uses arrival3/trip9 arrays. The strict
+current-format decoder and warning-only casts/names/braces were corrected;
+criteria, limits, admission and constants stayed unchanged. The117 current
+core bindings remain; the fresh74/74 measurement belongs to Prompt09, not10.
+This2600-tick bootstrap establishes neither universal coverage nor economic
+stability. The separate20400-tick mixed-city acceptance belongs to Prompt11.
+
+Two actual Cocoa/Metal/system-SDL3.4.14 probes use executable SHA
+`82754064d74d04c43e7b268c2ea62f74c813732a41f80f9e868034ac2efb2af6`.
+No-Watch1900 displays risk95 and deadline2000;100 ordinary steps produce eight
+real fires with600 ticks remaining and zero protection. F5 / step2001 / F9
+restores the complete actual2000 payload, SHA
+`e263131a5a6704336b766d4b2a911dbcd6176436c853054018c79fa80fbd5a8a`.
+The second probe shows actual Inspector20 from Watch21 to paused Hemp13 at121:
+19 remaining edges, progress1, ETA215/94 ticks and protection NONE. Exactly94
+ordinary steps reach its real arrival and2400 protection; F9 restores paused121
+with full bytes equal to the C++ checkpoint, SHA
+`e0ed73be0fbf0f89f43a1c79961b2b6b1fcb936609f5b4f02d8c6d7765629f7f`.
+Actual resize1100×700→5055×1378→1100×700, three zooms and normal T show active38 /
+installed99 / assigned8. Both own apps are closed;231/251 records have zero
+overwrites and all guards pass. Native receipt SHA:
+`7564c526ada035c56a55c005089148fb6627596773da70ddc1884e542af2c04e`.
+No native mouse test was attempted; status remains NOT_VERIFIED after the
+recorded input-bridge failure. Human and distribution acceptance remain NOT_RUN.
+
+Use the configured `BUILD_DIR` and licensed `DATA_ROOT` described above, with
+new output paths for every run:
+
+```sh
+ctest --test-dir "$BUILD_DIR" --output-on-failure \
+  -R '^fire-bootstrap-(guidance-|world-|view$|paid-replay$)'
+"$BUILD_DIR/openemperor-advanced-food-logistics-acceptance" \
+  --data "$DATA_ROOT" --map Cities/Chengdu.map --bootstrap-proof \
+  --output "$PWD/.local/agri-mac17/fire-bootstrap-creator-fresh"
+"$BUILD_DIR/openemperor-advanced-food-logistics-acceptance" \
+  --data "$DATA_ROOT" --map Cities/Chengdu.map --bootstrap-proof \
+  --output "$PWD/.local/agri-mac17/fire-bootstrap-replay-fresh" \
+  --replay "$PWD/.local/agri-mac17/fire-bootstrap-creator-fresh"
+```
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

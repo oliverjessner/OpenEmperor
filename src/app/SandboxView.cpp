@@ -3014,6 +3014,7 @@ void SandboxView::prepare_original_field_order(bool force) {
     prepare_agriculture_inspection(force);
     prepare_agriculture_visuals(force);
     prepare_demolition_inspections();
+    prepare_city_start_guidance(force);
     prepare_production_inspection(force);
     prepare_tool_context(force);
     if (!force && world_ && original_field_order_revision_==world_->road_revision()) return;
@@ -4911,7 +4912,7 @@ void SandboxView::cancel_gesture() {
     pressed_agriculture_placement_.reset();pressed_placement_parent_action_.reset();
     pressed_land_trade_action_.reset();
     pressed_operation_action_.reset();
-    pressed_demolition_=false;pressed_demolition_focus_.reset();
+    pressed_demolition_=false;pressed_demolition_focus_.reset();pressed_fire_focus_.reset();
     pressed_original_house_section_.reset();
     pressed_original_house_overlay_=false;
     original_house_panel_pressed_=false;
@@ -5930,6 +5931,9 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         for(const auto& control:demolition_focus_controls())if(control.rect.contains(pointer_->x,pointer_->y)) {
             pressed_demolition_focus_=control;ui_pressed_=true;return;
         }
+        for(const auto& control:fire_focus_controls())if(control.rect.contains(pointer_->x,pointer_->y)) {
+            pressed_fire_focus_=control;ui_pressed_=true;return;
+        }
         if (!income_open_ && layout_.panel_open && !land_trade_selected() && world_->demolition_supported() && selected_building() &&
             (!original_house_inspector_active() || (input_focused_ && !walker_diagnostic_open_)) &&
             demolition_button_rect().contains(pointer_->x,pointer_->y)) {
@@ -6006,6 +6010,11 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             return;
         }
         if (ui_pressed_) {
+            if(pressed_fire_focus_) {
+                const auto pressed=*pressed_fire_focus_;std::optional<FireFocusControl> matching;
+                if(pointer_)for(const auto& current:fire_focus_controls())if(current.rect.contains(pointer_->x,pointer_->y)&&current.same_target(pressed))matching=current;
+                cancel_gesture();if(matching)focus_fire_control(*matching);return;
+            }
             if(pressed_demolition_focus_) {
                 const auto pressed=*pressed_demolition_focus_;std::optional<DemolitionFocusControl> matching;
                 if(pointer_)for(const auto& current:demolition_focus_controls())if(current.rect.contains(pointer_->x,pointer_->y)&&
@@ -7732,7 +7741,7 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
         }
         if (!SDL_SetRenderDrawBlendMode(renderer_,previous) || !ok) return false;
     }
-    if (!draw_original_house_overlay() || !draw_agriculture_routes()) return false;
+    if (!draw_original_house_overlay() || !draw_agriculture_routes() || !draw_bootstrap_fire_routes()) return false;
     if (selected_) {
         const auto owner=world_->building_owner_at(*selected_);
         if (owner) {
@@ -8485,6 +8494,119 @@ void SandboxView::perform_production_action(const ProductionControl& control) {
     if(command) {const auto result=request_execute(*command);if(result.accepted&&control.action==P::BindGateway)supplement_binding_mill_.reset();}
     prepare_production_inspection(true);refresh_hover(true);
 }
+const simulation::CityStartGuidance* SandboxView::city_start_guidance() const {
+    if(!world_||!hemp_reconfiguration()||city_start_world_!=world_.get()||!city_start_guidance_||
+        city_start_guidance_->tick!=world_->ticks()||city_start_guidance_->command_sequence!=world_->command_sequence()||
+        city_start_road_revision_!=world_->road_revision())return nullptr;
+    return &*city_start_guidance_;
+}
+std::vector<std::string> SandboxView::prepared_fire_lines(simulation::BuildingId id) const {
+    if(!city_start_guidance())return {};
+    for(const auto& doc:fire_inspections_)if(doc.id==id)return doc.rows;
+    return {};
+}
+bool SandboxView::FireFocusControl::same_target(const FireFocusControl& other) const {
+    return kind==other.kind&&subject==other.subject&&destination==other.destination&&
+        (kind==Kind::Building||actor.same_actor(other.actor));
+}
+void SandboxView::prepare_city_start_guidance(bool force) {
+    if(!world_||!hemp_reconfiguration()){city_start_guidance_.reset();fire_inspections_.clear();fire_routes_.clear();city_start_world_=nullptr;return;}
+    if(!force&&city_start_guidance())return;
+    city_start_guidance_=simulation::inspect_city_start(*world_);city_start_world_=world_.get();city_start_road_revision_=world_->road_revision();
+    fire_inspections_.clear();fire_routes_.clear();fire_routes_.reserve(simulation::Rules::fire_watch_limit);
+    for(const auto& watch:city_start_guidance_->fire_watches)if(watch.visit) {
+        const auto& courier=world_->courier(watch.visit->courier_id);FireRoute route;route.courier=courier.id;route.owner=courier.owner;route.target=courier.target;route.interrupted=courier.route_pending;
+        if(courier.path_vertex<courier.path.size()) {
+            const auto edges=std::min<std::size_t>(256,courier.path.size()-1-courier.path_vertex);
+            route.segments.reserve(edges);
+            for(std::size_t n=0;n<edges;++n){const auto a=courier.path[courier.path_vertex+n],b=courier.path[courier.path_vertex+n+1];
+                const auto from=n==0?world_->courier_position(courier.id):std::optional<simulation::Position>{};
+                route.segments.emplace_back(from?world_for(*from):world_for({double(a.x),double(a.y)}),world_for({double(b.x),double(b.y)}));}
+        }
+        fire_routes_.push_back(std::move(route));
+    }
+    const auto id=[](auto value){return std::to_string(static_cast<unsigned>(value));};
+    for(const auto& body:city_start_guidance_->fire_buildings) {
+        FireInspection doc;doc.id=body.id;
+        const auto building_link=[&](simulation::BuildingId target,const std::string& title) {
+            FireFocusControl control;control.kind=FireFocusControl::Kind::Building;control.subject=body.id;control.destination=target;
+            control.label="[Inspect "+title+" #"+id(target)+"]";doc.rows.push_back(control.label);doc.controls.push_back(std::move(control));
+        };
+        const auto visit=[&](const simulation::StarterFireVisit& trip) {
+            doc.rows.push_back(std::string(trip.phase==simulation::CourierPhase::Returning?"Inspector returning: #":"Inspector incoming: #")+id(trip.courier_id)+
+                " | Watch #"+id(trip.owner)+" | retained target #"+id(trip.target));
+            const auto destination=trip.phase==simulation::CourierPhase::Returning?trip.owner:trip.target;
+            doc.rows.push_back("Current leg destination: #"+id(destination)+(trip.eta_tick?
+                " | ETA tick "+std::to_string(*trip.eta_tick)+" / "+std::to_string(*trip.eta_remaining)+" simulation ticks":" | ETA unavailable; no usable saved path"));
+            doc.rows.push_back("Route: "+std::string(trip.route_pending?"interrupted; repair the real road":trip.route_usable?"actual saved physical path":"no usable physical path")+
+                " | remaining edges "+std::to_string(trip.remaining_edges)+" / edge progress "+std::to_string(trip.edge_progress)+"; a dispatch is not protection");
+            doc.rows.push_back("Select Watch / target / Inspector for the saved route: cyan usable, amber interrupted; up to 256 remaining edges.");
+            if(body.id!=trip.owner)building_link(trip.owner,"Watch");
+            if(body.id!=trip.target)building_link(trip.target,"target");
+            for(const auto& identity:demolition_focus_identities_)if(identity.courier==trip.courier_id) {
+                FireFocusControl control;control.kind=FireFocusControl::Kind::Inspector;control.subject=body.id;control.destination=destination;control.actor=identity;
+                control.actor.subject=body.id;control.label="[Inspect Inspector #"+id(trip.courier_id)+"]";
+                doc.rows.push_back(control.label);doc.controls.push_back(std::move(control));break;
+            }
+        };
+        doc.rows.push_back(std::string("Fire: ")+(body.burning?"burning / "+std::to_string(body.burn_remaining)+" ticks remaining":"not burning")+
+            " | risk "+std::to_string(body.risk)+"/"+std::to_string(simulation::Rules::fire_risk_threshold));
+        doc.rows.push_back(std::string("Protection: ")+(body.protected_now?std::to_string(body.protection_remaining)+" actual ticks remaining":"none; nearby or incoming Watches grant no protection"));
+        doc.rows.push_back(body.next_ignition_tick?"Next unvisited fire: tick "+std::to_string(*body.next_ignition_tick)+
+            " / "+std::to_string(*body.next_ignition_tick-world_->ticks())+" ticks if no further visit":"Next unvisited fire: beyond supported clock");
+        if(!body.operating)doc.rows.push_back("Paused work still faces fire risk and installed upkeep.");
+        if(body.burning)doc.rows.push_back("Natural expiry is not evidence that an Inspector extinguished this fire.");
+        for(const auto& trip:body.incoming)visit(trip);
+        for(const auto& watch:city_start_guidance_->fire_watches)if(watch.id==body.id) {
+            doc.rows.push_back("Watch staff: "+std::to_string(watch.workers_assigned)+"/"+std::to_string(watch.workers_required)+
+                " | operation "+(watch.operating?"on":"paused")+(watch.burning?" | Watch burning":""));
+            doc.rows.push_back("Inspector task: "+watch.blocker);
+            if(watch.visit)visit(*watch.visit);
+            else doc.rows.push_back("Route: "+std::string(watch.road_connected?"connected entrance; ":"no road entrance; ")+watch.blocker);
+        }
+        fire_inspections_.push_back(std::move(doc));
+    }
+}
+bool SandboxView::draw_bootstrap_fire_routes() {
+    if(!city_start_guidance()||debug_open_||income_open_)return true;
+    const auto selected=selected_building();
+    SDL_Rect old{};const bool clipped=SDL_RenderClipEnabled(renderer_);if(!SDL_GetRenderClipRect(renderer_,&old))return false;
+    struct Restore{SDL_Renderer* renderer;bool enabled;SDL_Rect clip;~Restore(){SDL_SetRenderClipRect(renderer,enabled?&clip:nullptr);}}restore{renderer_,clipped,old};
+    const SDL_Rect clip{layout_.map.x,layout_.map.y,layout_.map.w,layout_.map.h};
+    if(!SDL_SetRenderClipRect(renderer_,&clip))return false;
+    for(const auto& route:fire_routes_)if(selected_walker_==route.courier||(!selected_walker_&&selected&&(*selected==route.owner||*selected==route.target))) {
+        if(!SDL_SetRenderDrawColor(renderer_,route.interrupted?245:90,route.interrupted?170:205,route.interrupted?80:245,255))return false;
+        for(const auto& [from,to]:route.segments){const auto a=camera_.world_to_screen(from),b=camera_.world_to_screen(to);
+            if(!SDL_RenderLine(renderer_,static_cast<float>(a.x),static_cast<float>(a.y),static_cast<float>(b.x),static_cast<float>(b.y)))return false;}
+    }
+    return true;
+}
+std::vector<SandboxView::FireFocusControl> SandboxView::fire_focus_controls() const {
+    std::vector<FireFocusControl> result;
+    if(!city_start_guidance()||debug_open_||income_open_||!layout_.panel_open||!input_focused_||walker_diagnostic_open_||
+        selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return result;
+    const auto selected=selected_building();if(!selected)return result;
+    const auto doc=std::find_if(fire_inspections_.begin(),fire_inspections_.end(),[&](const auto& value){return value.id==*selected;});
+    if(doc==fire_inspections_.end())return result;
+    const bool house=original_house_inspector_active();const auto lines=house?original_house_section_lines():inspection_lines();
+    const auto panel=inspector_layout();const auto content=house?original_house_content_rect():sandbox_ui::Rect{};
+    for(std::size_t n=0;n<lines.size();++n)for(const auto& control:doc->controls)if(lines[n]==control.label) {
+        auto current=control;
+        current.rect=house?sandbox_ui::visible_text_row(content.y+static_cast<int>(n)*17*layout_.scale-original_house_scroll_,12*layout_.scale,content):panel.detail_row_rect(n);
+        if(current.rect.h>0)result.push_back(std::move(current));
+    }
+    return result;
+}
+void SandboxView::focus_fire_control(const FireFocusControl& control) {
+    const auto controls=fire_focus_controls();const auto current=std::find_if(controls.begin(),controls.end(),[&](const auto& row){return row.same_target(control);});
+    if(current==controls.end())return;
+    if(control.kind==FireFocusControl::Kind::Inspector){focus_courier_obligation(current->actor);last_message_="Inspecting the actual Inspector and saved route; no dispatch or protection grant";return;}
+    const auto& body=world_->building(control.destination);if(!body.placed)return;
+    cancel_gesture();clear_visual_selection();selected_=body.cell;tool_=5;income_open_=false;panel_open_=true;
+    panel_scroll_=inspector_hint_scroll_=original_house_scroll_=0;bind_placement_parent_from_selection();update_layout(true);
+    camera_.center_on(world_for({double(body.cell.x),double(body.cell.y)}));camera_.offset.x+=layout_.map.x;camera_.offset.y+=layout_.map.y;
+    visual_frame_valid_=false;refresh_hover(true);last_message_="Inspecting actual fire source/target; no World action performed";
+}
 void SandboxView::prepare_production_inspection(bool force) {
     if(!world_||!advanced_food_logistics()) {production_inspections_.clear();production_courier_names_.clear();return;}
     force=prepare_production_actions(force)||force;
@@ -8738,6 +8860,11 @@ void SandboxView::prepare_production_inspection(bool force) {
             add(text);
         }
         add("F1: full technical / provenance details; Ctrl-O Farm, Ctrl-N Hemp Farm");
+        if(hemp_reconfiguration()) {
+            const auto prepared_fire=prepared_fire_lines(body.id);
+            auto position=doc.rows.begin()+static_cast<std::ptrdiff_t>(std::min<std::size_t>(1,doc.rows.size()));
+            for(const auto& line:prepared_fire){position=doc.rows.insert(position,ProductionInspectionRow{line,{},{}});++position;}
+        }
         production_inspections_.push_back(std::move(doc));
     }
     production_inspection_tick_=world_->ticks();production_inspection_sequence_=world_->command_sequence();
@@ -8849,6 +8976,9 @@ void SandboxView::append_prepared_food_logistics(simulation::BuildingId id,std::
 std::vector<std::string> SandboxView::original_house_section_lines() const {
     if (!original_house_inspector_active()) return {};
     auto lines=original_house_ui::section_lines(*world_,*selected_building(),original_house_section_);
+    if(hemp_reconfiguration()&&!debug_open_) {
+        const auto fire=prepared_fire_lines(*selected_building());lines.insert(lines.begin(),fire.begin(),fire.end());
+    }
     if(advanced_food_logistics() && original_house_section_==OriginalHouseSection::Needs)
         append_prepared_food_logistics(*selected_building(),lines);
     if (original_house_section_==OriginalHouseSection::State) {
@@ -9014,6 +9144,9 @@ void SandboxView::focus_demolition_obligation(const DemolitionFocusControl& cont
     const auto controls=demolition_focus_controls();
     const auto current=std::find_if(controls.begin(),controls.end(),[&](const auto& row){return row.same_actor(control);});
     if(current==controls.end())return;
+    focus_courier_obligation(*current);
+}
+void SandboxView::focus_courier_obligation(const DemolitionFocusControl& control) {
     const auto& courier=world_->courier(control.courier);const auto position=world_->courier_position(courier.id);
     if(courier.phase==simulation::CourierPhase::IdleAtWorkshop||!position)return;
     cancel_gesture();clear_visual_selection();selected_walker_=courier.id;
@@ -9169,6 +9302,19 @@ std::vector<std::string> SandboxView::prepare_actor_inspection(const Agriculture
     return lines;
 }
 std::vector<std::string> SandboxView::inspection_lines() const {
+    if(hemp_reconfiguration()&&!debug_open_&&!selected_walker_&&!selected_hunting_animal_&&!selected_agriculture_actor_)if(const auto id=selected_building()) {
+        if(fire_watch_selected()) {
+            auto lines=prepared_fire_lines(*id);lines.insert(lines.begin(),"Fire Watch #"+std::to_string(static_cast<unsigned>(*id)));
+            return wrap_panel_lines(lines);
+        }
+        auto lines=base_inspection_lines();
+        const bool prepared=std::any_of(production_inspections_.begin(),production_inspections_.end(),[&](const auto& doc){return doc.id==*id;});
+        if(!prepared){const auto fire=wrap_panel_lines(prepared_fire_lines(*id));lines.insert(lines.begin()+static_cast<std::ptrdiff_t>(std::min<std::size_t>(1,lines.size())),fire.begin(),fire.end());}
+        return lines;
+    }
+    return base_inspection_lines();
+}
+std::vector<std::string> SandboxView::base_inspection_lines() const {
     std::vector<std::string> lines;
     if(advanced_food_logistics()&&!debug_open_)if(const auto selected=selected_agriculture_actor())
         for(const auto& row:agriculture_actor_meshes_) {
@@ -10785,6 +10931,15 @@ std::vector<std::string> SandboxView::inspection_lines() const {
     return simulation::maintenance_profile(rules_) ? wrap_panel_lines(lines):lines;
 }
 std::vector<std::string> SandboxView::income_summary_lines() const {
+    if(const auto* start=city_start_guidance()) {
+        if(!start->fire_eligible)return {"No paid buildings at fire risk | T: city start plan",start->next_step};
+        std::string action=start->fire_warning;
+        const auto first=action.find(" | ");const auto second=first==std::string::npos?first:action.find(" | ",first+3);
+        if(second!=std::string::npos)action=action.substr(second+3);
+        if(action=="Incoming Inspector is not protection")action=start->next_step;
+        return {"Fire: "+std::to_string(start->fire_burning)+" burning | protected "+std::to_string(start->fire_protected)+"/"+std::to_string(start->fire_eligible)+
+            (start->earliest_ignition_tick?" | next unvisited tick "+std::to_string(*start->earliest_ignition_tick):"")+" | T: start plan",std::move(action)};
+    }
     if (original_production_fixture()) {
         const auto goal=world_->original_goal_status();
         return {"Funds "+std::to_string(world_->treasury())+" | Tax received "+std::to_string(world_->taxes_collected_total())+
@@ -10853,7 +11008,7 @@ std::vector<std::string> SandboxView::income_lines() const {
         const auto hemp=world_->original_goods_balance(original::Goods::Hemp);
         const auto goal=world_->original_goal_status();
         const auto next=next_original_tax_tick(world_->ticks());
-        return wrap_panel_lines({"Original economy development",
+        std::vector<std::string> lines{"Original economy development",
         std::string("Difficulty: ")+original_difficulty_name(world_->original_rules_model()->difficulty()),
         "Funds: "+std::to_string(world_->treasury())+" | Debt: "+std::to_string(original_debt(world_->treasury())),
         "Taxes actually received: "+std::to_string(world_->taxes_collected_total()),
@@ -10880,7 +11035,24 @@ std::vector<std::string> SandboxView::income_lines() const {
         "Ceramics stock: "+std::to_string(balance.stock)+" | cargo: "+std::to_string(balance.cargo),
         "Hemp stock: "+std::to_string(hemp.stock)+" | cargo: "+std::to_string(hemp.cargo),
         "Incoming reserved: "+std::to_string(balance.incoming_reserved),
-        "Paid sources and goods; deliveries at actual arrival"});
+        "Paid sources and goods; deliveries at actual arrival"};
+        if(const auto* start=city_start_guidance()) {
+            lines.insert(lines.begin(),{"FIRE AND CITY START",start->fire_warning,"Next: "+start->next_step,
+                "Active workers required: "+std::to_string(start->workforce_active_demand)+" | installed: "+std::to_string(start->workforce_installed_demand)+
+                    " | assigned: "+std::to_string(start->workforce_used)+" / available: "+std::to_string(start->workforce_supply),
+                "Core jobs from the current source model: "+std::to_string(start->workforce_required_for_starter)+"; immigration is actual, never promised",
+                "Missing planned construction: "+std::to_string(start->minimum_missing_building_funds)+" Funds before roads",
+                "Paused operations keep their installed upkeep and fire risk; two Watches cannot promise all-city coverage."});
+            lines.insert(lines.begin()+7,start->bootstrap_steps.begin(),start->bootstrap_steps.end());
+            for(const auto& watch:start->fire_watches) {
+                lines.push_back("Fire Watch #"+std::to_string(static_cast<unsigned>(watch.id))+" staff "+std::to_string(watch.workers_assigned)+"/"+
+                    std::to_string(watch.workers_required)+" | "+watch.blocker);
+                if(watch.visit)lines.push_back(std::string(watch.visit->phase==simulation::CourierPhase::Returning?"Returning":"Outward")+
+                    " Inspector #"+std::to_string(static_cast<unsigned>(watch.visit->courier_id))+" | "+
+                    (watch.visit->eta_tick?"actual-path ETA tick "+std::to_string(*watch.visit->eta_tick):"ETA unavailable")+"; dispatch is not protection");
+            }
+        }
+        return wrap_panel_lines(lines);
     }
     if (original_influence_fixture()) return {"Well72 influence development",
         "Paid sources affect desirability only; no water, workers, income or upkeep"};
@@ -11409,13 +11581,15 @@ bool SandboxView::draw_hud() {
         else if(original_save_fixture_)overview+=" | Policy 3 | Save 23 | Scheduler-only fixture";
         else if(world_->ramps_supported())overview+=" | Policy 3 | Save 22 | Ramps "+std::to_string(world_->ramps().size())+" | Bridges "+std::to_string(world_->bridges().size());
         else if(world_->bridges_supported())overview+=" | Policy 3 | Save 21 | Bridges "+std::to_string(world_->bridges().size());
+        if(const auto* start=city_start_guidance())overview="Rule42 / policy3 / save58 | Funds "+std::to_string(start->funds_current)+
+            " | Residents "+std::to_string(start->workforce_supply);
         overview+=" | Tick "+
             std::to_string(world_->ticks())+" | "+(clock_.paused() ? "Paused ":"Running ")+
             std::to_string(clock_.speed())+"x";
         if (!draw_text(8*layout_.scale,10*layout_.scale,overview,layout_.top.w-310*layout_.scale)) return false;
         const auto income=income_summary_lines();
         for (std::size_t i=0;i<income.size();++i)
-            if (!draw_text(8*layout_.scale,(28+static_cast<int>(i)*18)*layout_.scale,income[i],
+            if (!draw_text(8*layout_.scale,(28+static_cast<int>(i)*(hemp_reconfiguration()?12:18))*layout_.scale,income[i],
                 layout_.top.w-(managed_ && i>0 ? 112:16)*layout_.scale)) return false;
     } else if (!draw_text(8*layout_.scale,18*layout_.scale,overview,
         layout_.top.w-200*layout_.scale)) return false;

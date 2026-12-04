@@ -7,6 +7,8 @@
 #include "../tests/HempReconfigurationFixture.h"
 #include "FoodNativePlaytest.h"
 #include "simulation/original/IrrigationRules.h"
+#include "simulation/OriginalEconomyStarter.h"
+#include "simulation/CityStartGuidance.h"
 #include <deque>
 #include <map>
 #include <set>
@@ -17,7 +19,7 @@ namespace p=oe_food_playtest;
 namespace t=oe_advanced_food_logistics_fixture;
 namespace {
 using Id=sim::BuildingId;using C=sim::CommandType;
-constexpr const char* usage="openemperor-advanced-food-logistics-acceptance --data ABS --output FRESH_.local/agri-mac17/SUBDIR [--map Cities/Chengdu.map] [--replay PRIOR_RUN_DIR] [--shore-proof | --actor-proof ABS_EXACT41_57_INPUT_SAVE | --hemp-proof]";
+constexpr const char* usage="openemperor-advanced-food-logistics-acceptance --data ABS --output FRESH_.local/agri-mac17/SUBDIR [--map Cities/Chengdu.map] [--replay PRIOR_RUN_DIR] [--shore-proof | --actor-proof ABS_EXACT41_57_INPUT_SAVE | --hemp-proof | --bootstrap-proof]";
 struct Input {
     fs::path path;std::string bytes;fs::perms mode;fs::file_time_type modified;
     explicit Input(fs::path value):path(std::move(value)) {
@@ -26,12 +28,13 @@ struct Input {
     }
     void unchanged()const {l::check(l::q::f::read_text(path)==bytes&&fs::status(path).permissions()==mode&&fs::last_write_time(path)==modified,"Read-only source/replay input changed");}
 };
-struct Options {fs::path data,output,map="Cities/Chengdu.map",replay;bool shore_proof=false;fs::path actor_proof;bool hemp_proof=false;};
+struct Options {fs::path data,output,map="Cities/Chengdu.map",replay;bool shore_proof=false;fs::path actor_proof;bool hemp_proof=false,bootstrap_proof=false;};
 Options options(int argc,char** argv) {
-    std::map<std::string,std::string> values;bool shore=false,hemp=false;
+    std::map<std::string,std::string> values;bool shore=false,hemp=false,bootstrap=false;
     for(int n=1;n<argc;++n){const std::string key=argv[n];
         if(key=="--shore-proof"){l::check(!shore,"Duplicate shore-proof flag");shore=true;continue;}
         if(key=="--hemp-proof"){l::check(!hemp,"Duplicate hemp-proof flag");hemp=true;continue;}
+        if(key=="--bootstrap-proof"){l::check(!bootstrap,"Duplicate bootstrap-proof flag");bootstrap=true;continue;}
         l::check(n+1<argc&&(key=="--data"||key=="--output"||key=="--map"||key=="--replay"||key=="--actor-proof"),usage);
         l::check(values.emplace(key,argv[++n]).second,"Duplicate argument");}
     l::check(values.contains("--data")&&values.contains("--output"),usage);Options o;l::no_symlinks(values.at("--data"));o.data=fs::canonical(values.at("--data"));
@@ -44,7 +47,8 @@ Options options(int argc,char** argv) {
         l::check(!p::below(o.actor_proof,o.data)&&!p::below(o.data,o.actor_proof),"Actor proof input must be outside Original data");
     }
     l::check(!(hemp&&(shore||!o.actor_proof.empty())),"Hemp proof excludes shore/actor proof");
-    o.output=p::output_root(values.at("--output"),o.data,".local/agri-mac17");o.shore_proof=shore;o.hemp_proof=hemp;return o;
+    l::check(!(bootstrap&&(hemp||shore||!o.actor_proof.empty())),"Bootstrap proof excludes Hemp/shore/actor proof");
+    o.output=p::output_root(values.at("--output"),o.data,".local/agri-mac17");o.shore_proof=shore;o.hemp_proof=hemp;o.bootstrap_proof=bootstrap;return o;
 }
 struct Context {
     l::q::Context map;std::shared_ptr<const orig::OriginalRulesModel> model;
@@ -760,12 +764,223 @@ int hemp_proof(const Options& o) {
         throw;
     }
 }
+struct BootstrapScene {
+    std::vector<Id> homes,watches,core;Id well{},ancestor{},market{},farm{},wheat{};
+};
+Json bootstrap_criteria() {
+    return {{"format","openemperor-fire-bootstrap-criteria-v1"},{"rule",42},{"policy",3},{"schema",58},
+        {"difficulty","Normal"},{"maximum_ticks",12000},{"minimum_observation_after_first_deadlines",600},
+        {"core","four paid Houses, primary Well/Ancestor/Market/Farm, two paid Watches"},
+        {"first_core_arrival_by_unvisited_deadline",true},{"no_core_fire_through_first_deadlines",true},
+        {"every_first_core_visit_physically_returns",true},{"same_occupied_house_wheat_consumption",true},
+        {"minimum_funds",0},{"no_watch_must_warn_before_and_ignite_at",2000},
+        {"injection",false},{"universal_city_stability","NOT_ESTABLISHED"}};
+}
+BootstrapScene bootstrap_setup(sim::World& w,const std::string& variant,Json& commands,Json& starter) {
+    BootstrapScene s;const bool paid=variant=="paid",watches=variant!="no-watch";
+    l::check(w.ticks()==0&&w.command_sequence()==0&&w.buildings().empty()&&w.treasury()==12000,"Bootstrap requires an actual fresh empty42 World");
+    const auto act=[&](sim::Command c,const char* why){const auto r=w.validate(c);l::check(r.accepted&&r.changed,std::string(why)+
+        " command="+std::to_string(static_cast<unsigned>(c.type))+" at="+std::to_string(c.cell.x)+","+std::to_string(c.cell.y)+": "+r.reason);execute(w,c,commands,why);};
+    const auto buy=[&](C type,sim::Cell at){act({type,at},"predeclared-paid-bootstrap-construction");return *w.building_owner_at(at);};
+    if(paid) {
+        const auto before=w.treasury();const auto receipt=sim::place_original_economy_starter(w);
+        starter={{"function","simulation::place_original_economy_starter"},{"origin",{receipt.origin.x,receipt.origin.y}},
+            {"commands_executed",receipt.commands_executed},{"construction_spent",receipt.construction_spent},
+            {"funds_before",before},{"funds_after",w.treasury()},{"sequence_after",w.command_sequence()}};
+        l::check(receipt.origin==sim::Cell{98,92}&&receipt.commands_executed==87&&receipt.construction_spent==1404&&
+            w.buildings().size()==19&&w.treasury()==10596,"Actual supplied Normal paid starter differs from the predeclared candidate");
+        s.homes.assign(receipt.house_ids.begin(),receipt.house_ids.end());s.well=static_cast<Id>(5);s.ancestor=static_cast<Id>(6);
+        s.market=static_cast<Id>(7);s.farm=static_cast<Id>(8);
+        for(int y=97;y<=100;++y)buy(C::PlaceRoad,{101,y});
+        for(const auto at:std::array<sim::Cell,2>{{{100,97},{111,95}}})s.watches.push_back(buy(C::PlaceFireWatch,at));
+        for(unsigned id:{10U,11U,12U,13U,15U,16U,17U,18U,19U})act(sim::set_building_operation(static_cast<Id>(id),false),"pause-optional-installed-job-no-upkeep-or-fire-exemption");
+    }else {
+        starter={{"function","World::create_hemp_reconfiguration"},{"empty",true},{"initial_bodies",0},{"initial_population",0}};
+        for(int x=98;x<=108;++x)buy(C::PlaceRoad,{x,96});
+        for(int x=98;x<=101;++x)buy(C::PlaceRoad,{x,101});
+        for(int y=97;y<=100;++y)buy(C::PlaceRoad,{101,y});
+        for(int x:{98,101,104,107})s.homes.push_back(buy(C::PlaceHousehold,{x,94}));
+        s.well=buy(C::PlaceOriginalWaterWell,{102,97});s.ancestor=buy(C::PlaceOriginalAncestorShrine,{104,97});
+        s.market=buy(C::PlaceMarket,{107,97});s.farm=buy(C::PlaceOriginalFoodFarm,{98,102});
+        if(watches)for(const auto at:std::array<sim::Cell,2>{{{100,97},{108,97}}})s.watches.push_back(buy(C::PlaceFireWatch,at));
+    }
+    sim::Command wheat{C::PlaceOriginalWheatField,{101,103}};wheat.building_id=s.farm;act(wheat,"pay-actual-Wheat-Field-bound-to-primary-Farm");
+    s.wheat=*w.building_owner_at(wheat.cell);
+    for(const auto id:s.watches)act(sim::set_building_workforce_priority(id,sim::WorkforcePriority::High),"prioritize-real-Watch-jobs");
+    act(sim::set_building_workforce_priority(s.well,sim::WorkforcePriority::High),"prioritize-primary-real-Water-jobs");
+    s.core=s.homes;for(const auto id:{s.well,s.ancestor,s.market,s.farm})s.core.push_back(id);
+    s.core.insert(s.core.end(),s.watches.begin(),s.watches.end());
+    l::check(w.building(s.well).kind==sim::Object::OriginalWaterWell72&&w.building(s.ancestor).kind==sim::Object::OriginalAncestorShrine214&&
+        w.building(s.market).kind==sim::Object::Market&&w.building(s.farm).kind==sim::Object::OriginalFoodFarm&&
+        w.workforce_required()==(paid?99:watches?38:34)&&w.active_workforce_required()==(watches?38:34)&&
+        w.construction_spent_total()==static_cast<std::uint64_t>(paid?1577:watches?778:618),
+        "Actual model staffing/capital differs from the predeclared bootstrap candidate: installed="+std::to_string(w.workforce_required())+
+            " active="+std::to_string(w.active_workforce_required())+" capital="+std::to_string(w.construction_spent_total()));
+    l::check(w.ticks()==0&&!w.total_population()&&s.homes.size()==4&&s.core.size()==(watches?10U:8U),"Bootstrap setup changed time/people or its declared core");
+    return s;
+}
+Json bootstrap_variant(const Options& o,const HempContext& context,const std::string& variant,const Json* prior,std::vector<Input>& replay_inputs) {
+    namespace h=oe_hemp_reconfiguration_fixture;
+    const auto directory=o.output/variant;l::check(!fs::exists(directory),"Bootstrap variant output must be fresh");fs::create_directory(directory);
+    auto w=context.create();Json commands=Json::array(),starter,checkpoints=Json::array(),samples=Json::array(),fires=Json::array(),core_rows=Json::array();
+    const auto criteria=bootstrap_criteria();l::write(directory/"criteria-before-ticks.json",criteria);
+    std::optional<sim::World> paired;std::int64_t minimum_funds=w.treasury();BootstrapScene scene;
+    std::map<Id,Json> visits;std::set<std::pair<Id,std::uint64_t>> incidents;
+    Id house{};std::uint64_t source_return_tick=0,market_arrival_tick=0,house_arrival_tick=0,consumption_tick=0,full_staff_tick=0;
+    std::map<Id,std::uint64_t> consumed_before;
+    std::uint64_t horizon=0,first_return=0;bool inflight=false,food_capture=false,return_capture=false,warning=false,active_fire=false;
+    oe_checkpoint_recovery::Proof recovery(directory,context.map.data,sha256);
+    const auto sample=[&] {
+        const auto projection=w.maintenance_projection();Json watched=Json::array();
+        for(const auto id:scene.watches){const auto courier=t::channel(w,id,sim::CourierRole::FireInspector);const auto& c=w.courier(courier);
+            watched.push_back({{"id",static_cast<unsigned>(id)},{"assigned",w.workers_assigned(id)},{"required",w.workforce_required(id)},
+                {"operating",w.building(id).operating_enabled},{"burning",w.building_on_fire(id)},{"courier",static_cast<unsigned>(courier)},
+                {"phase",static_cast<unsigned>(c.phase)},{"target",static_cast<unsigned>(c.target)},{"route_pending",c.route_pending}});}
+        return Json{{"tick",w.ticks()},{"funds",w.treasury()},{"construction",w.construction_spent_total()},
+            {"taxes",w.taxes_collected_total()},{"maintenance",w.maintenance_spent_total()},
+            {"installed_rate",projection.installed_rate},{"upkeep_interval",w.original_worker_upkeep_interval()},
+            {"projection_horizon_ticks",projection.horizon_ticks},{"next_bill_tick",projection.next_bill_tick?Json(*projection.next_bill_tick):Json(nullptr)},
+            {"projected_interval_cost",projection.interval_cost?Json(*projection.interval_cost):Json(nullptr)},
+            {"population",w.total_population()},{"workers_supply",w.workforce_supply()},
+            {"workers_used",w.workforce_used()},{"workers_active",w.active_workforce_required()},{"workers_installed",w.workforce_required()},
+            {"protected",w.protected_buildings()},{"burning",w.burning_buildings()},{"watches",watched}};
+    };
+    const auto capture=[&](const std::string& label) {
+        h::valid(w);const auto manual=directory/(label+".save.json");l::save::write_save(manual,context.document(w),context.map.data,context.map.mask);
+        const auto doc=l::save::read_save(manual);auto restored=context.restore(doc);l::check(restored.snapshot()==w.snapshot(),"Bootstrap canonical58 restore changed authority");
+        const auto roundtrip=directory/(label+".roundtrip.json");l::save::write_save(roundtrip,context.document(restored),context.map.data,context.map.mask);
+        const auto bytes=l::q::f::read_text(manual);l::check(l::q::f::read_text(roundtrip)==bytes,"Bootstrap full canonical58 bytes differ");
+        recovery.capture(label,doc,context.map.mask,w,manual,[&](const auto& value){return context.restore(value);});
+        Json cp={{"label",label},{"file",variant+"/"+manual.filename().string()},{"tick",w.ticks()},{"sequence",w.command_sequence()},
+            {"sha256",sha256(bytes)},{"canonical_roundtrip_exact",true},{"recovery_exact",true},{"facts",sample()}};
+        if(prior) {
+            const auto old=std::find_if(replay_inputs.begin(),replay_inputs.end(),[&](const auto& r){return r.path==o.replay/variant/manual.filename();});
+            l::check(old!=replay_inputs.end()&&old->bytes==bytes&&prior->at("checkpoints").at(checkpoints.size())==cp,"Independent bootstrap process differs in full canonical58 bytes/facts");
+        }
+        checkpoints.push_back(std::move(cp));paired=std::move(restored);
+        std::cout<<"Bootstrap "<<variant<<" "<<label<<" tick="<<w.ticks()<<" funds="<<w.treasury()<<std::endl;
+    };
+    try {
+        scene=bootstrap_setup(w,variant,commands,starter);minimum_funds=std::min(minimum_funds,w.treasury());
+        for(const auto id:scene.core){const auto deadline=w.building(id).placed_tick+sim::Rules::fire_risk_step_ticks*sim::Rules::fire_risk_threshold;
+            core_rows.push_back({{"id",static_cast<unsigned>(id)},{"kind",static_cast<unsigned>(w.building(id).kind)},{"placed_tick",w.building(id).placed_tick},{"first_deadline",deadline}});
+            horizon=std::max(horizon,deadline+600);}
+        l::write(directory/"core-before-ticks.json",core_rows);l::write(directory/"commands.json",commands);samples.push_back(sample());capture("paid-zero");
+        for(const auto id:scene.homes)consumed_before.emplace(id,t::stock(w,id).consumed[0]);
+        while(w.ticks()<12000) {
+            w.tick();minimum_funds=std::min(minimum_funds,w.treasury());if(paired){paired->tick();l::check(paired->snapshot()==w.snapshot(),"Bootstrap restored ordinary continuation diverged");}
+            for(const auto& b:w.buildings())if(w.building_on_fire(b.id)&&incidents.emplace(b.id,b.fire_until_tick).second)
+                fires.push_back({{"id",static_cast<unsigned>(b.id)},{"tick",w.ticks()},{"until",b.fire_until_tick},
+                    {"core",std::find(scene.core.begin(),scene.core.end(),b.id)!=scene.core.end()},{"operating",b.operating_enabled}});
+            for(const auto& a:w.original_production_state()->fire_protection->arrivals)
+                if(std::find(scene.core.begin(),scene.core.end(),a.trip.target)!=scene.core.end()&&!visits.contains(a.trip.target))
+                    visits.emplace(a.trip.target,Json{{"id",static_cast<unsigned>(a.trip.target)},{"arrival_tick",a.tick},{"dispatch_tick",a.trip.dispatched_tick},
+                        {"courier",static_cast<unsigned>(a.trip.courier_id)},{"owner",static_cast<unsigned>(a.trip.owner)},{"extinguished",a.extinguished},{"return_tick",nullptr}});
+            for(auto& [id,row]:visits)if(row["return_tick"].is_null()) {
+                const auto& c=w.courier(static_cast<sim::CourierId>(row["courier"].get<unsigned>()));
+                if(c.phase==sim::CourierPhase::IdleAtWorkshop&&c.target==id&&w.ticks()>row["arrival_tick"].get<std::uint64_t>()) {
+                    row["return_tick"]=w.ticks();if(!first_return)first_return=w.ticks();
+                }
+            }
+            if(!inflight)for(const auto watch:scene.watches){const auto& c=w.courier(t::channel(w,watch,sim::CourierRole::FireInspector));
+                if(c.phase==sim::CourierPhase::ToWarehouse&&c.edge_progress){capture("inspector-inflight");inflight=true;break;}}
+            if(first_return&&!return_capture){capture("inspector-complete-return");return_capture=true;}
+            if(!full_staff_tick&&w.total_population()>0&&std::all_of(scene.core.begin(),scene.core.end(),[&](Id id){
+                return w.building(id).operating_enabled&&!w.building_on_fire(id)&&w.workers_assigned(id)==w.workforce_required(id);}))full_staff_tick=w.ticks();
+            if(!source_return_tick)for(const auto& field:w.physical_food_growers_state()->fields)if(field.field_id==scene.wheat&&field.returned)source_return_tick=w.ticks();
+            if(source_return_tick&&!market_arrival_tick&&t::stock(w,scene.market).received[0])market_arrival_tick=w.ticks();
+            if(market_arrival_tick&&house==Id{})for(const auto id:scene.homes)if(t::stock(w,id).received[0]){house=id;house_arrival_tick=w.ticks();break;}
+            if(house!=Id{}&&!consumption_tick&&t::stock(w,house).consumed[0]>consumed_before.at(house)&&w.ticks()>=house_arrival_tick&&
+                std::any_of(w.original_economy_state()->houses.begin(),w.original_economy_state()->houses.end(),[&](const auto& x){return x.building_id==house&&x.house.occupants>0;}))consumption_tick=w.ticks();
+            for(const auto id:scene.homes)consumed_before.at(id)=t::stock(w,id).consumed[0];
+            if(consumption_tick&&!food_capture){capture("same-house-wheat-consumed");food_capture=true;}
+            if(variant=="no-watch"&&w.ticks()==1900){const auto before=w.snapshot();const auto guide=sim::inspect_city_start(w);
+                warning=guide.original_bootstrap&&!guide.fire_warning.empty()&&guide.fire_watches.empty()&&w.snapshot()==before;capture("warning-before-fire");}
+            if(variant=="no-watch"&&w.ticks()==2000){active_fire=w.building_on_fire(scene.homes.front());capture("active-natural-fire");}
+            if(w.ticks()%51==0)samples.push_back(sample());
+            bool returned=visits.size()==scene.core.size();for(const auto& [id,row]:visits){(void)id;returned&=!row["return_tick"].is_null();}
+            if(w.ticks()>=horizon&&(variant=="no-watch"||(returned&&consumption_tick)))break;
+        }
+        capture("final-horizon");Json first_visits=Json::array();bool timely=visits.size()==scene.core.size(),returned=timely;
+        for(const auto& core:core_rows){const auto id=static_cast<Id>(core.at("id").get<unsigned>());const auto at=visits.find(id);
+            if(at==visits.end()){timely=false;returned=false;continue;}first_visits.push_back(at->second);
+            timely&=at->second.at("arrival_tick").get<std::uint64_t>()<=core.at("first_deadline").get<std::uint64_t>();returned&=!at->second.at("return_tick").is_null();}
+        bool first_core_fire=false;for(const auto& fire:fires)if(fire.at("core").get<bool>()) {
+            const auto id=fire.at("id");const auto at=std::find_if(core_rows.begin(),core_rows.end(),[&](const auto& c){return c.at("id")==id;});
+            if(at!=core_rows.end()&&fire.at("tick").get<std::uint64_t>()<=at->at("first_deadline").get<std::uint64_t>())first_core_fire=true;
+        }
+        const bool control=variant=="no-watch";
+        const bool passed=minimum_funds>=0&&w.ticks()>=horizon&&(control?
+            warning&&active_fire&&w.original_production_state()->fire_protection->arrivals.empty()&&!w.building_on_fire(scene.homes.front())&&!w.building_fire_protected(scene.homes.front()):
+            timely&&returned&&!first_core_fire&&inflight&&first_return&&full_staff_tick&&source_return_tick&&market_arrival_tick>source_return_tick&&
+                house_arrival_tick>market_arrival_tick&&consumption_tick>=house_arrival_tick);
+        Json result={{"variant",variant},{"status",passed?"PASS":"FAIL"},{"acceptance",control?"EXPECTED_UNPROTECTED_FIRE_CONTROL":"PROTECTED_CORE_BOOTSTRAP"},
+            {"criteria",criteria},{"starter",starter},{"commands",commands},
+            {"core_before_ticks",core_rows},{"first_core_visits",first_visits},{"first_core_visits_timely",timely},{"all_first_core_visits_returned",returned},
+            {"core_fire_through_first_deadlines",first_core_fire},{"fires",fires},{"minimum_funds",minimum_funds},{"final",sample()},
+            {"required_minimum_horizon",horizon},{"first_complete_return_tick",first_return},{"full_active_staffing_tick",full_staff_tick},{"final_tick",w.ticks()},
+            {"food",{{"field",static_cast<unsigned>(scene.wheat)},{"farm",static_cast<unsigned>(scene.farm)},{"market",static_cast<unsigned>(scene.market)},
+                {"house",static_cast<unsigned>(house)},{"source_return_tick",source_return_tick},{"market_arrival_tick",market_arrival_tick},
+                {"house_arrival_tick",house_arrival_tick},{"same_house_consumption_tick",consumption_tick}}},
+            {"no_watch_warning_before_fire",warning},{"actual_no_watch_ignition",active_fire},{"checkpoints",checkpoints},{"recovery",recovery.report()},
+            {"separate_process_exact",prior!=nullptr},{"snapshot_stock_funds_population_or_timer_injection",false}};
+        l::write(directory/"samples.json",samples);l::write(directory/"report.json",result);
+        if(prior)l::check(commands==prior->at("commands")&&core_rows==prior->at("core_before_ticks")&&fires==prior->at("fires")&&
+            first_visits==prior->at("first_core_visits")&&result.at("food")==prior->at("food")&&w.ticks()==prior->at("final_tick"),"Independent bootstrap command/core/fire/physical-sink chronology differs");
+        return result;
+    }catch(const std::exception& e){
+        if(!fs::exists(directory/"commands.json"))l::write(directory/"commands.json",commands);
+        if(!fs::exists(directory/"report.json")){l::write(directory/"report.json",{{"variant",variant},{"status","FAIL"},{"reason",e.what()},
+            {"tick",w.ticks()},{"funds",w.treasury()},{"actual",sample()},{"criteria",criteria},{"commands",commands},{"checkpoints",checkpoints},{"fires",fires}});}
+        throw;
+    }
+}
+int bootstrap_proof(const Options& o) {
+    Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map);HempContext context(o.data,o.map);
+    l::check(o.map=="Cities/Chengdu.map"&&context.terrain->source_map_sha256()=="cd80cd69f881fbc87782d121f9d79f926d6c42b8df56d2419364165448aa965e"&&
+        context.model->difficulty()==orig::Difficulty::Normal,"Bootstrap proof requires the predeclared actual Normal Chengdu source");
+    Json variants=Json::array(),prior;std::vector<Input> replay_inputs;std::vector<fs::path> replay_paths;
+    const auto inventory=[&] {std::vector<fs::path> paths;std::uintmax_t bytes=0;
+        for(const auto& item:fs::recursive_directory_iterator(o.replay)){l::no_symlinks(item.path());if(item.is_directory())continue;
+            l::check(item.is_regular_file()&&paths.size()<256,"Bootstrap replay tree must be bounded ordinary evidence");
+            bytes+=item.file_size();l::check(bytes<=256U*1024U*1024U,"Bootstrap replay tree exceeds256 MiB");paths.push_back(item.path());}
+        std::sort(paths.begin(),paths.end());return paths;};
+    if(!o.replay.empty()) {
+        l::check(fs::is_directory(o.replay)&&!p::below(o.output,o.replay)&&!p::below(o.replay,o.output)&&
+            !p::below(o.data,o.replay)&&!p::below(o.replay,o.data),"Bootstrap Creator/Replay/Original roots must be disjoint");
+        replay_paths=inventory();for(const auto& path:replay_paths)replay_inputs.emplace_back(path);
+        const auto report=std::find_if(replay_inputs.begin(),replay_inputs.end(),[&](const auto& r){return r.path==o.replay/"report.json";});
+        l::check(report!=replay_inputs.end(),"Bootstrap replay lacks Creator report");prior=Json::parse(report->bytes);
+        l::check(prior.at("format")=="openemperor-paid-fire-bootstrap-proof-v1"&&prior.at("status")=="PASS"&&
+            prior.at("criteria")==bootstrap_criteria()&&prior.at("map_sha256")==context.terrain->source_map_sha256()&&
+            prior.at("model_sha256")==context.model->provenance().sha256&&prior.at("variants").size()==3,"Bootstrap replay contract/input/finite inventory differs");
+    }
+    bool passed=true;try {
+        for(const auto name:{"paid","empty","no-watch"}) {
+            const Json* previous=nullptr;if(!prior.is_null())for(const auto& row:prior.at("variants"))if(row.at("variant")==name)previous=&row;
+            l::check(o.replay.empty()||previous,"Independent bootstrap lacks one declared variant");
+            auto row=bootstrap_variant(o,context,name,previous,replay_inputs);passed&=row.at("status")=="PASS";variants.push_back(std::move(row));
+        }
+        model.unchanged();source.unchanged();for(const auto& row:replay_inputs)row.unchanged();if(!o.replay.empty())l::check(inventory()==replay_paths,"Creator tree changed during bootstrap Replay");
+        l::write(o.output/"report.json",{{"format","openemperor-paid-fire-bootstrap-proof-v1"},{"status",passed?"PASS":"FAIL"},
+            {"rule",42},{"policy",3},{"schema",58},{"map",o.map.generic_string()},{"map_sha256",context.terrain->source_map_sha256()},
+            {"model_sha256",context.model->provenance().sha256},{"criteria",bootstrap_criteria()},{"variants",variants},
+            {"source_bytes_mode_mtime_unchanged",true},{"separate_process_exact",!o.replay.empty()},
+            {"native_metal","NOT_RUN"},{"human_acceptance","NOT_RUN"},{"economic_stability","NOT_ESTABLISHED"}});
+        l::check(passed,"Actual paid/empty bootstrap failed predeclared criteria; full measurements retained");return 0;
+    }catch(const std::exception& e) {
+        model.unchanged();source.unchanged();for(const auto& row:replay_inputs)row.unchanged();
+        if(!fs::exists(o.output/"report.json")){l::write(o.output/"report.json",{{"format","openemperor-paid-fire-bootstrap-proof-v1"},{"status","FAIL"},
+            {"reason",e.what()},{"criteria",bootstrap_criteria()},{"variants",variants},{"source_bytes_mode_mtime_unchanged",true}});}
+        throw;
+    }
+}
 } // namespace
 int main(int argc,char** argv) {
     fs::path output;
     try {
         if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
-        const auto o=options(argc,argv);output=o.output;if(o.hemp_proof)return hemp_proof(o);if(o.shore_proof)return shore_proof(o);if(!o.actor_proof.empty())return actor_proof(o);
+        const auto o=options(argc,argv);output=o.output;if(o.bootstrap_proof)return bootstrap_proof(o);if(o.hemp_proof)return hemp_proof(o);if(o.shore_proof)return shore_proof(o);if(!o.actor_proof.empty())return actor_proof(o);
         Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map);Context context(o.data,o.map);
         auto w=context.create();Scene city;std::optional<Input> prior;
         if(o.replay.empty()){city=plan(context,w);extend_plan(context,city);}else {prior.emplace(o.replay/"plan.json");city=decode_scene(Json::parse(prior->bytes));}

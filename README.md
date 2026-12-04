@@ -158,6 +158,18 @@ Hemp Farm and two lifetime Field purchases, eight reconfiguration rows and the
 82-body/58-channel bounds remain. See the
 [Hemp reconfiguration contract](docs/original-economy/agriculture.md#hemp-reconfiguration-rule42).
 
+Rule42 also shows the current fire warning above the map. **T** opens the
+contextual start plan and actual staffing, Funds and installed upkeep. Begin
+with four connected Houses, a staffed Well and Ancestor Shrine; buy and connect
+two Fire Watches early, then one Food Farm with Wheat and a Market. Wait for
+actual immigration and source staffing before adding optional jobs. **Ctrl-O**
+selects the Food Farm; **F** selects Fire Watch construction. A paused producer
+still faces fire risk and pays installed upkeep. The building/House/Watch
+Inspector separates actual protection from an incoming Inspector and offers
+**Inspect Watch / target / Inspector** links. An ETA describes an existing
+usable physical path in simulation ticks; it promises no protection or future
+visit. Two Watches are finite physical services, not universal fire coverage.
+
 In Rule41 the build toolbar has four groups and ten tools per page. **< tools /
 tools >** changes page. Group changes keep the map, Inspector and bottom
 **Select / Pause / Step / 1× / 2× / 4× / Save / Load** row in place; Help remains
