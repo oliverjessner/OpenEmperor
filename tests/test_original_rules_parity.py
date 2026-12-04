@@ -230,7 +230,7 @@ class HousingNamespaceControls(unittest.TestCase):
         reviewed = parity.validate_housing_world_api()
         self.assertEqual(reviewed, parity.REVIEWED_HOUSING_WORLD_API_GIT_BLOBS)
         self.assertEqual(set(reviewed), {
-            "World.h", "AgriculturePlacementGeometry.h", "OriginalTerrainFacts.h", "OriginalHousingDiagnosis.h",
+            "World.h", "AgriculturePlacementGeometry.h", "ShorePlacementDiagnostics.h", "OriginalTerrainFacts.h", "OriginalHousingDiagnosis.h",
             "OriginalSafeDemolitionState.h", "SourceCellRamp.h", "AuthoredLandTrade.h",
             "OriginalCultureState.h", "AgricultureState.h", "MultiFieldAgricultureState.h", "PhysicalFoodGrowersState.h", "SeasonalAgricultureState.h", "IrrigationProductivityState.h", "FoodProcessingState.h", "SaltSpicesMealsState.h", "AdvancedFoodLogisticsState.h", "FoodWarehousesState.h", "AgricultureReconfigurationState.h", "PlantationsState.h",
             "IrrigationState.h", "FishingState.h", "HuntingState.h", "AgricultureCalendar.h", "GrowerNavigationState.h",
@@ -238,6 +238,7 @@ class HousingNamespaceControls(unittest.TestCase):
         fingerprints = parity.current_source_hashes()
         for name in reviewed:
             self.assertIn("src/simulation/" + name, fingerprints)
+        self.assertIn("src/simulation/WorldFishing.cpp", fingerprints)
 
     def test_unreviewed_missing_or_symlinked_world_api_headers_are_rejected(self):
         for name in parity.REVIEWED_HOUSING_WORLD_API_GIT_BLOBS:

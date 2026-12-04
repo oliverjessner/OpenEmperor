@@ -176,6 +176,55 @@ mouse construction remains NOT_VERIFIED because of the recorded external input
 delivery mismatch; scripted paid clicks are separate. Native resize, unassisted
 human and distribution acceptance are NOT_RUN. Follow-up05–11 remain separate.
 
+## Agriculture shore placement
+
+Pump and Quay previews now consume the same bounded, read-only validation
+result as paid construction. Body, intake water, land, dock and Pump outlets
+have distinct symbols; failed and not-yet-evaluated checks remain distinct.
+Only actually reached predicates produce facts. Exterior Pump intake water
+does not become an exclusive claim, and Pump does not acquire Quay's separate
+flat-height condition. No gameplay generation, save authority or default changes.
+
+The focused arm64 Release run `checks-p05-03` passes17/17 in25.38 seconds,
+including all four positive/negative orientations, actual current/begun Grower
+claims, signed heights, exterior-water bridges, historical saves, irrigation
+productivity and scripted View geometry/gesture cancellation. Receipt SHA:
+`d034e70e9977cd8f2a6cd0fc702979dd476366feb4c2268e925a70d51bd8bd01`.
+Initial invalid synthetic permission combinations and an overlapping paid test
+Farm/Road layout were corrected without weakening World admission or assertions.
+A QA-only repeated fresh-file write was also corrected; its failed run is retained.
+The rebuilt CLI and strict core evidence contract pass2/2 in0.89 seconds.
+
+Fresh supplied Chengdu evidence is under private
+`.local/agri-mac17/ctest-shore-95f69a69b50648f2a48da59e35f4ebb9/`.
+All four orientations have actual legal sites: Pump counts24/4/31/9 and Quay
+counts18/4/26/9. The paid scene uses Pump(100,139), orientation3, Quay(107,134),
+orientation0, and32 connected ditches. Actual wet work earns irrigation bonus;
+seed cut/repair and Pump pause/resume retain dry boundaries until real refill.
+Boat1 earns and returns four Fish, unloads once, and actual carts deliver them
+through Market to House1's consumption. Real crop return completes at tick1737.
+Independent Creator/Replay processes match all19 complete canonical checkpoints,
+commands, observations and actual Recovery publications. Original inputs remain
+exact. Result SHA:
+`6c90b06338172b55979803022e6e630a2868b9899063f12005a1a76eda1e1fde`.
+
+A fresh matching-library comparison passes74/74; only the113 current source
+bindings differ from the previous public report. Numerical observations and
+classifications remain exact. Public SHA:
+`7ce684930e0dba715f3aa75465e4415c3d0e68f0cb6dfcc0524b403444ba0306`.
+
+Native Cocoa/Metal/SDL3.4.14 inspection shows Pump/Quay role symbols, rotations,
+specific refusals and stable UI at1×/2×/4×. The executable SHA is
+`52fd5e9a3b569e19de020b5bbe51e503b44886b1675d1725c43634fdce198cbc`.
+F5/F9 preserves the complete earned loaded-Boat checkpoint at tick352/sequence111,
+SHA `d1207fc845cd8bc665b6ede855fee5855a850bfa45a849208c67b16dd562b865`.
+All51 native records have zero overwrites; the own app is closed and all guards
+pass. Native receipt SHA:
+`e9f48ad1916f724a2798237d7e35ee0e7182483927d99cb8a07813724c0cc3c0`.
+Legal native mouse construction remains NOT_VERIFIED: requested(300,250) again
+arrives at SDL(606.9453125,354.0078125). No offset workaround is introduced.
+Native resize, human and distribution acceptance remain NOT_RUN;06–11 are separate.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

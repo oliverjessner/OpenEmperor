@@ -257,28 +257,138 @@ def audit(directory, replay):
     return report
 
 
+def audit_shore(directory, replay):
+    report, plan = read(directory / "report.json"), read(directory / "shore-plan.json")
+    check(report["format"] == "openemperor-paid-shore-proof-v1" and report["status"] == "PASS" and
+          (report["rule"], report["policy"], report["schema"]) == (41, 3, 57) and
+          report["source_bytes_mode_mtime_unchanged"] and not report["snapshot_stock_or_population_injection"] and
+          report["native_metal"] == report["human_acceptance"] == "NOT_RUN", "exact actual shore identity/scope")
+    check(plan["format"] == "openemperor-paid-shore-plan-v1" and 21 <= len(plan["network"]) <= 256,
+          "real bounded paid ditch network")
+    inventory = read(directory / "orientation-inventory.json")
+    check(inventory == report["orientation_inventory"] and len(inventory) == 8 and
+          {(r["type"], r["orientation"]) for r in inventory} == {(k, n) for k in ("Pump", "Quay") for n in range(4)},
+          "all four actual source orientations are inventoried independently for both tools")
+    for row in inventory:
+        check(row["tested"] == 228 * 228 and 0 <= row["accepted"] <= row["tested"] and
+              bool(row["accepted"]) == (row["first_accepted"] is not None) and row["first_refused"],
+              "readonly orientation inventory preserves legal counts and genuine refusals")
+    worlds = {r["label"]: checkpoint_world(directory, r, replay) for r in report["checkpoints"]}
+    check(len(worlds) == len(report["checkpoints"]), "shore checkpoint labels are unique")
+    required = {"paid-empty", "supplied-network", "actual-wet-crop-work", "network-cut-dry", "repaired-before-phase",
+                "refilled-network", "pump-paused-dry", "restarted-before-phase", "restarted-wet", "boat-outward",
+                "boat-working", "loaded-boat-return", "loaded-dock", "quay-unloaded", "loaded-fish-courier",
+                "fish-market-arrival", "fish-house-arrival", "fish-house-consumed", "shore-complete"}
+    check(set(worlds) == required, "complete paid water/work/boat/courier/consumption checkpoint inventory")
+    initial, final = worlds["paid-empty"], worlds["shore-complete"]
+    check(initial["ticks"] == 0 and not any(h["house"]["occupants"] for h in initial["original_economy"]["houses"]) and
+          len(initial["irrigation"]["ditches"]) >= 21 and not initial["fishing"]["boats"], "paid seed granted no people/boat/time")
+    check(report["model_sha256"] == initial["original_economy"]["model_source"]["sha256"], "exact supplied model identity")
+    initial_document = read(directory / "paid-empty.save.json")
+    check(initial_document["map"]["relative_path"] == report["map"] and
+          initial_document["map"]["sha256"] == report["map_sha256"], "canonical shore source map identity")
+    field, pump, quay = plan["field"], plan["pump"], plan["quay"]
+    bodies = {r["id"]: r for r in initial["buildings"]}
+    check(len({field, pump, quay}) == 3 and all(i in bodies for i in (field, pump, quay)), "distinct actual paid shore identities")
+    work = lambda w: next(r for r in w["irrigation_productivity"]["work"] if r["building_id"] == field)
+    growing = work(worlds["actual-wet-crop-work"])
+    check(growing["wet_work_ticks"] >= 4 and growing["bonus_work"] > 0 and
+          work(worlds["pump-paused-dry"])["wet_work_ticks"] == work(worlds["restarted-before-phase"])["wet_work_ticks"],
+          "actual wet quarter work and no supply grant during genuine pause")
+    check(next(r for r in final["physical_food_growers"]["fields"] if r["field_id"] == field)["returned"] > 0,
+          "irrigated crop work earned a real physical source receipt")
+    events = {r["event"]: r for r in report["events"]}
+    for label in ("supplied-network", "refilled-network", "restarted-wet"):
+        check(events[label]["wet_ditches"] >= 21, "actual phase supplied at least21 paid ditches")
+    for label in ("network-cut-dry", "pump-paused-dry", "restarted-before-phase"):
+        check(events[label]["wet_ditches"] == 0, "cut/pause/restart preserved actual dry boundary")
+    check(worlds["refilled-network"]["ticks"] > worlds["repaired-before-phase"]["ticks"] and
+          worlds["restarted-wet"]["ticks"] > worlds["restarted-before-phase"]["ticks"], "no repair/restart instant refill")
+    boat_id = report["selected_boat"]
+    for label, phase in (("boat-outward", 0), ("boat-working", 1), ("loaded-boat-return", 2), ("loaded-dock", 3)):
+        boat = next(r for r in worlds[label]["fishing"]["boats"] if r["id"] == boat_id)
+        check(boat["quay_id"] == quay and boat["phase"] == phase and (phase < 2 or boat["cargo"] > 0),
+              "same actual Boat identity passed physical outward/work/loaded return/dock phases")
+    check(next(r for r in worlds["quay-unloaded"]["fishing"]["quays"] if r["quay_id"] == quay)["unloaded"] == report["boat_unloaded"] > 0,
+          "first actual dock unload credited exactly the earned Boat cargo")
+    market, house = plan["market"], report["house"]
+    check(accounts(worlds["fish-market-arrival"])[market]["received"][5] > 0 and house in house_ids(final), "actual Fish reached Market and occupied House")
+    arrival = actual_trip(worlds["fish-house-arrival"], market)
+    end = accounts(worlds["fish-house-consumed"])[house]
+    check(arrival["target"] == house and arrival["delivered"][5] > 0 and
+          end["consumed"][5] > end["received"][5] - arrival["delivered"][5], "selected real Fish arrival reached same-House consumption")
+    ledger = read(directory / "checkpoint-recovery/publication-ledger.json")
+    recovery = report["recovery"]
+    check(ledger["contract"] == "qa-event-recovery-publication-ledger-v1" and
+          recovery["contract"] == "qa-event-checkpoint-recovery-v1" and recovery["history_count"] == 1 and
+          len(ledger["publications"]) == len(worlds) <= recovery["checkpoint_limit"] == 32 and
+          [r["event"] for r in ledger["publications"]] == recovery["verified_events"] and
+          {r["event"]["label"] for r in ledger["publications"]} == set(worlds),
+          "every actual shore Recovery publication retained with its exact event identity")
+    history_id = None
+    for sequence, row in enumerate(ledger["publications"], 1):
+        event, metadata = row["event"], row["history_metadata"]
+        label = event["label"]
+        check(row["canonical_payload_sha256"] == hashlib.sha256((directory / (label + ".save.json")).read_bytes()).hexdigest(),
+              "independent full shore Recovery payload digest")
+        if history_id is None:
+            history_id = metadata["history_id"]
+        entries = [r for r in metadata["checkpoints"] if r["sequence"] == event["sequence"]]
+        check(metadata["history_id"] == history_id and metadata["next_sequence"] == event["sequence"] + 1 and
+              event["sequence"] == sequence and event["schema"] == 57 and event["tick"] == worlds[label]["ticks"] and
+              event["canonical_payload_exact"] and event["fresh_restore_exact"] and len(entries) == 1 and
+              entries[0]["filename"] == event["filename"] and entries[0]["schema"] == 57 and
+              entries[0]["rule_version"] == 41 and entries[0]["tick"] == event["tick"],
+              "actual shore Recovery filename/history/sequence/schema/tick binds the complete published payload")
+    check(report["final_tick"] == final["ticks"], "actual bounded shore endpoint")
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--executable", type=Path, required=True)
     parser.add_argument("--data", type=Path, required=True)
+    parser.add_argument("--shore-proof", action="store_true")
     args = parser.parse_args()
     files = [args.data / "Model/EmperorBuildingModels.txt", args.data / "Cities/Chengdu.map"]
     if not all(path.is_file() for path in files):
         print("SKIP: supplied Original model/map unavailable")
         return 77
     repo = Path(__file__).resolve().parents[1]
-    root = repo / ".local/agri-mac17" / ("ctest-paid-city-" + uuid.uuid4().hex)
+    root = repo / ".local/agri-mac17" / (("ctest-shore-" if args.shore_proof else "ctest-paid-city-") + uuid.uuid4().hex)
     executable = args.executable.resolve(strict=True)
     guarded = [*files, executable]
     before = {path: source(path) for path in guarded}
     creator, replay = root / "creator", root / "replay"
+    creator_guard = None
     for output, extra in ((creator, []), (replay, ["--replay", str(creator)])):
         try:
-            result = subprocess.run([str(executable), "--data", str(args.data.resolve()), "--output", str(output), *extra],
-                                    cwd=repo, capture_output=True, text=True, timeout=840)
+            result = subprocess.run([str(executable), "--data", str(args.data.resolve()), "--output", str(output),
+                                     *( ["--shore-proof"] if args.shore_proof else []), *extra],
+                                    cwd=repo, capture_output=True, text=True, timeout=600 if args.shore_proof else 840)
         finally:
             check(before == {path: source(path) for path in guarded}, "Original/source/executable bytes/mode/mtime changed")
+            if creator_guard is not None:
+                check(creator_guard == {p: source(p) for p in creator.rglob("*") if p.is_file()} and
+                      not any(p.is_symlink() for p in creator.rglob("*")), "Creator shore evidence changed during Replay")
         check(result.returncode == 0, result.stdout + result.stderr)
+        if args.shore_proof and output == creator:
+            check(not any(p.is_symlink() for p in creator.rglob("*")), "Creator shore evidence contains a symlink")
+            creator_guard = {p: source(p) for p in creator.rglob("*") if p.is_file()}
+    if args.shore_proof:
+        first, second = audit_shore(creator, False), audit_shore(replay, True)
+        check(first["map_sha256"] == before[files[1]][0] and first["model_sha256"] == before[files[0]][0],
+              "shore proof identifies the independently guarded actual Original source bytes")
+        for name in ("shore-plan.json", "orientation-inventory.json", "commands.json", *(r["file"] for r in first["checkpoints"])):
+            check((creator / name).read_bytes() == (replay / name).read_bytes(), "independent shore process bytes differ: " + name)
+        check(all(first[k] == second[k] for k in ("orientation_inventory", "events", "pump", "quay", "field", "selected_boat",
+                  "boat_unloaded", "house", "final_tick", "map_sha256", "model_sha256")) and
+              before == {path: source(path) for path in guarded}, "actual shore observations/source replay differ")
+        (root / "result.json").write_text(json.dumps({"status": "PASS", "format": "openemperor-paid-shore-proof-v1",
+            "creator": str(creator), "replay": str(replay), "checkpoints_per_process": len(first["checkpoints"]),
+            "separate_process_exact": True, "source_unchanged": True, "native_metal": "NOT_RUN", "human_acceptance": "NOT_RUN"}, indent=2) + "\n")
+        print("PASS: actual paid41 shore chain and independent canonical/Recovery replay", root)
+        return 0
     first, second = audit(creator, False), audit(replay, True)
     for name in ("plan.json", "commands.json", *(row["file"] for row in first["checkpoints"])):
         check((creator / name).read_bytes() == (replay / name).read_bytes(), "independent whole-document replay differs: " + name)

@@ -1626,6 +1626,24 @@ std::pair<std::size_t,std::size_t> World::original_production_purchase_counts() 
             (fishing_?fishing_->quays.size():0)+(hunting_?hunting_->tents.size()+3*hunting_->habitats.size():0)};
 }
 
+ShorePlacementInspection World::inspect_shore_placement(Command command) const {
+    ShorePlacementInspection result;result.orientation=command.orientation;
+    const bool pump=command.type==CommandType::PlaceIrrigationPump;
+    const bool quay=command.type==CommandType::PlaceOriginalFishingQuay;
+    if(!pump&&!quay) {result.validation=validate(command);result.explanation=result.validation.reason;return result;}
+    result.supported=pump?(irrigation_enabled()&&irrigation_.has_value()):
+        (playable_fishing_enabled()&&fishing_.has_value()&&(fishing_food_||hunting_food_||processed_food_));
+    result.funds=treasury_;
+    if(result.supported) {
+        result.cost=construction_cost(command.type);
+        const auto counts=original_production_purchase_counts();result.lifetime_bodies=counts.first;result.lifetime_channels=counts.second;
+        result.body_limit=Rules::original_production_building_limit;result.channel_limit=Rules::original_production_courier_limit;
+    }
+    result.validation=pump?validate_irrigation_command(command,&result):validate_fishing_command(command,&result);
+    if(result.explanation.empty())result.explanation=result.validation.reason;
+    return result;
+}
+
 AgriculturePlacementInspection World::inspect_agriculture_placement(Command command) const {
     AgriculturePlacementInspection result;
     result.validation=validate(command);

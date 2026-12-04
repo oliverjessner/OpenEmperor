@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/ShorePlacementDiagnostics.h"
 #include "simulation/original/IrrigationRules.h"
 #include "simulation/original/OriginalRulesModel.h"
 
@@ -35,34 +36,58 @@ bool infrastructure(const World& world,Cell cell) {
         world.source_cell_ramp_claim(cell) || world.fixed_passage(cell);
 }
 bool pump_context(const World& world,const original::PumpGeometry& shape,
-                  std::optional<BuildingId> owner={},bool historical=false) {
+                  std::optional<BuildingId> owner={},bool historical=false,ShorePlacementInspection* inspection=nullptr) {
+    shore_placement_diagnostics::Collector diagnostic(inspection);
     const auto permissions=world.map_permissions();const auto terrain=world.original_terrain_facts();
     if(!permissions || !terrain || !terrain->irrigation_complete()) return false;
     const auto occupied=[&](Cell cell) {
         const auto body=world.building_owner_at(cell);
+        diagnostic.owner(cell,body);
         return body && (!owner || *body!=*owner);
     };
     for(const auto cell:shape.water) {
-        if(!world.in_bounds(cell) || !permissions->bridge_water(cell) || terrain->raw_terrain(cell)!=4U) return false;
+        if(!diagnostic.test(cell,ShoreCellCheck::InBounds,world.in_bounds(cell),"Intake cell is outside the map"))return false;
+        const bool water_allowed=permissions->bridge_water(cell);
+        const char* water_reason=inspection&&!water_allowed&&permissions->protected_original(cell)?
+            "Intake cell is protected Original terrain":"Intake requires source water";
+        if(!diagnostic.test(cell,ShoreCellCheck::WaterPermission,water_allowed,water_reason))return false;
+        const auto raw=terrain->raw_terrain(cell);diagnostic.raw(cell,raw);
+        if(!diagnostic.test(cell,ShoreCellCheck::RawTerrain,raw==4U,"Intake requires plain source water"))return false;
         // The six exterior intake cells are water context, not exclusive
         // claims. The observed exterior query tests water, not mutable bridge
         // or building occupancy. Exclusivity applies to the four body cells.
         const bool body=std::find(shape.footprint.begin(),shape.footprint.end(),cell)!=shape.footprint.end();
-        if(body && !historical && (infrastructure(world,cell) || occupied(cell) ||
-            (world.object_at(cell)!=Object::Empty && (!owner || world.building_owner_at(cell)!=owner)))) return false;
+        if(body&&!historical) {
+            if(!diagnostic.test(cell,ShoreCellCheck::NoInfrastructure,!infrastructure(world,cell),"Body overlaps a bridge, ramp or fixed passage"))return false;
+            if(!diagnostic.test(cell,ShoreCellCheck::NoOwner,!occupied(cell),"Body already belongs to another paid building"))return false;
+            if(!diagnostic.test(cell,ShoreCellCheck::Empty,!(world.object_at(cell)!=Object::Empty&&(!owner||world.building_owner_at(cell)!=owner)),"Body is already occupied"))return false;
+        }
     }
     for(const auto cell:shape.land) {
-        if(!world.in_bounds(cell) || !permissions->building_allowed(cell) || (!historical&&(infrastructure(world,cell) || occupied(cell))) ||
-            (terrain->raw_terrain(cell)&0x87375a6fU)!=0) return false;
-        if(!historical&&world.object_at(cell)!=Object::Empty && (!owner || world.building_owner_at(cell)!=owner)) return false;
+        if(!diagnostic.test(cell,ShoreCellCheck::InBounds,world.in_bounds(cell),"Land cell is outside the map"))return false;
+        const bool land_allowed=permissions->building_allowed(cell);
+        const char* land_reason=inspection&&!land_allowed&&permissions->protected_original(cell)?
+            "Land cell is protected Original terrain":"Body requires permitted source land";
+        if(!diagnostic.test(cell,ShoreCellCheck::LandPermission,land_allowed,land_reason))return false;
+        if(!historical) {
+            if(!diagnostic.test(cell,ShoreCellCheck::NoInfrastructure,!infrastructure(world,cell),"Body overlaps a bridge, ramp or fixed passage"))return false;
+            if(!diagnostic.test(cell,ShoreCellCheck::NoOwner,!occupied(cell),"Body already belongs to another paid building"))return false;
+        }
+        const auto raw=terrain->raw_terrain(cell);diagnostic.raw(cell,raw);
+        if(!diagnostic.test(cell,ShoreCellCheck::RawTerrain,(raw&0x87375a6fU)==0,"Body requires plain source land"))return false;
+        if(!historical&&!diagnostic.test(cell,ShoreCellCheck::Empty,!(world.object_at(cell)!=Object::Empty&&(!owner||world.building_owner_at(cell)!=owner)),"Body is already occupied"))return false;
     }
     for(const auto cell:shape.footprint) {
-        if(!world.in_bounds(cell)) return false;
+        if(!diagnostic.test(cell,ShoreCellCheck::InBounds,world.in_bounds(cell),"Body cell is outside the map"))return false;
         if(historical) continue; // A retired installation retains source facts, never current cell claims.
         if(owner) {
             if(world.building_owner_at(cell)!=owner || world.object_at(cell)!=Object::OriginalIrrigationPump) return false;
-        } else if(world.object_at(cell)!=Object::Empty || world.building_owner_at(cell)) return false;
-        if(world.irrigation_state() && has_ditch(*world.irrigation_state(),cell)) return false;
+        } else {
+            if(!diagnostic.test(cell,ShoreCellCheck::Empty,world.object_at(cell)==Object::Empty,"Body is already occupied"))return false;
+            const auto body=world.building_owner_at(cell);diagnostic.owner(cell,body);
+            if(!diagnostic.test(cell,ShoreCellCheck::NoOwner,!body,"Body already belongs to a paid building"))return false;
+        }
+        if(!diagnostic.test(cell,ShoreCellCheck::NoDitch,!(world.irrigation_state()&&has_ditch(*world.irrigation_state(),cell)),"Body overlaps an installed ditch"))return false;
     }
     return true;
 }
@@ -361,7 +386,8 @@ CommandResult World::execute_irrigation_batch(std::span<const Cell> cells) {
     candidate.rebuild_irrigation_cache();*this=std::move(candidate);
     return {true,true,"Paid irrigation ditch installed",command_sequence_,ticks_};
 }
-CommandResult World::validate_irrigation_command(Command command) const {
+CommandResult World::validate_irrigation_command(Command command,ShorePlacementInspection* inspection) const {
+    shore_placement_diagnostics::Collector diagnostic(inspection);
     CommandResult result{false,false,"Irrigation requires explicit Agriculture irrigation",command_sequence_,ticks_};
     if(!irrigation_enabled() || !irrigation_) return result;
     if(command.type==CommandType::PlaceIrrigationDitch) {
@@ -385,17 +411,22 @@ CommandResult World::validate_irrigation_command(Command command) const {
     try {shape=original::pump_geometry(command.cell,command.orientation);} catch(const std::exception&) {
         result.reason="Pump geometry exceeds coordinate bounds";return result;
     }
-    if(!pump_context(*this,shape)) {result.reason="Pump requires its complete empty shoreline body and eight intake-water cells";return result;}
-    for(const auto cell:shape.footprint) if((grower_navigation_cell_claimed(cell) || fishing_boat_cell_claimed(cell) || hunting_actor_cell_claimed(cell))) {
+    diagnostic.pump(shape);
+    if(!pump_context(*this,shape,{},false,inspection)) {result.reason="Pump requires its complete empty shoreline body and eight intake-water cells";return result;}
+    for(const auto cell:shape.footprint) if(!diagnostic.test(cell,ShoreCellCheck::NoActor,
+        !(grower_navigation_cell_claimed(cell)||fishing_boat_cell_claimed(cell)||hunting_actor_cell_claimed(cell)),"A physical actor occupies the body or its begun edge")) {
         result.reason="Pump overlaps navigation experiment or its begun edge";return result;
     }
     if(buildings_.size()>=Rules::original_production_building_limit || !next_building_id_ || next_building_id_==UINT32_MAX ||
         road_revision_==UINT64_MAX) {result.reason="Pump paid building capacity or revision exhausted";return result;}
-    for(const auto cell:shape.footprint) for(const auto& c:couriers_)
-        if((c.role==CourierRole::OriginalPlantationGrower || c.role==CourierRole::OriginalFoodGrower || c.role==CourierRole::OriginalSeasonalHempGrower) && c.phase!=CourierPhase::IdleAtWorkshop && !c.path.empty() &&
+    for(const auto cell:shape.footprint) {
+        for(const auto& c:couriers_)if((c.role==CourierRole::OriginalPlantationGrower || c.role==CourierRole::OriginalFoodGrower || c.role==CourierRole::OriginalSeasonalHempGrower) && c.phase!=CourierPhase::IdleAtWorkshop && !c.path.empty() &&
             (c.path.at(c.path_vertex)==cell || (c.edge_progress && c.path.at(c.path_vertex+1)==cell))) {
+            diagnostic.test(cell,ShoreCellCheck::NoWorker,false,"A real worker occupies the body or its begun edge");
             result.reason="Pump construction overlaps a real worker or its begun edge";return result;
         }
+        diagnostic.test(cell,ShoreCellCheck::NoWorker,true,"");
+    }
     const auto cost=construction_cost(CommandType::PlaceIrrigationPump);
     if(cost<=0 || static_cast<std::uint64_t>(cost)>UINT64_MAX-construction_spent_total_) {
         result.reason="Pump construction spending exhausted";return result;

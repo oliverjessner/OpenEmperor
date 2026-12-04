@@ -4,6 +4,8 @@
 #include "AdvancedFoodLogisticsFixture.h"
 #include "app/WalkerPose.h"
 #include "core/PerformanceDiagnostics.h"
+#include "simulation/original/IrrigationRules.h"
+#include "simulation/original/FishingRules.h"
 
 #include <cmath>
 #include <cctype>
@@ -789,6 +791,115 @@ void real_grower_claim_revalidates_held_placement(t::Fixture& source,SDL_Window*
         "Current-cell construction refusal moved or replaced the genuine Grower");
     t::valid(view->world());view->shutdown();
 }
+void shore_controls_and_real_pump_guidance(t::Fixture& graphics_source,SDL_Window* window,SDL_Renderer* renderer) {
+    t::Fixture source;constexpr sim::Cell pump_cell{85,92},quay_cell{100,103};
+    // Independent immutable source geography, before World creation. No saved
+    // actor, population, inventory, water cache or work is injected.
+    for(const auto origin:{pump_cell,quay_cell})for(const auto cell:oe::original::pump_geometry(origin,0).water)
+        source.raw.at(std::size_t(cell.y)*228U+std::size_t(cell.x))=4U;
+    source.rebind_source();fs::copy(graphics_source.root.data/"DATA",source.root.data/"DATA",fs::copy_options::recursive);
+    art::write(source.root.data/t::f::map_relative,oe_fishing_fixture::encoded_map(source.raw,source.fertility,true));
+    auto view=empty(source,window,renderer);const auto before=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+    for(const auto tool:{47,49}){
+        const auto origin=tool==47?pump_cell:quay_cell;
+        view->set_tool(tool);
+        for(std::uint8_t orientation=0;orientation<4;++orientation){
+            for(const double zoom:{1.,2.,4.}){
+                for(unsigned n=0;n<3&&view->camera().zoom!=zoom;++n)key(*view,SDLK_Z);
+                (void)placement_cell(*view,renderer,origin);
+                const auto* shown=view->shore_placement_inspection();
+                check(shown&&shown->supported&&shown->orientation==orientation,"Normal shore hover lost its actual orientation observation");
+                sim::Command c{tool==47?sim::CommandType::PlaceIrrigationPump:sim::CommandType::PlaceOriginalFishingQuay,origin};c.orientation=orientation;
+                const auto actual=view->world().validate(c);const auto expected=view->world().inspect_shore_placement(c);
+                check(shown->validation.accepted==actual.accepted&&shown->validation.reason==actual.reason&&
+                    shown->validation.diagnostic==actual.diagnostic&&shown->cell_count==expected.cell_count&&
+                    shown->first_failure_cell==expected.first_failure_cell&&shown->cost==view->world().construction_cost(c.type)&&shown->funds==before.treasury,
+                    "Prepared shore preview differs from complete ordinary World validation");
+                std::size_t bodies=0,water=0,land=0,dock=0,seeds=0,failed=0;
+                for(std::size_t n=0;n<shown->cell_count;++n){const auto& cell=shown->cells[n];const auto& reference=expected.cells[n];
+                    check(cell.cell==reference.cell&&cell.roles==reference.roles&&cell.required==reference.required&&
+                        cell.evaluated==reference.evaluated&&cell.passed==reference.passed&&cell.failed==reference.failed&&
+                        cell.raw==reference.raw&&cell.height==reference.height&&cell.owner==reference.owner,
+                        "Prepared shore cell roles/results came from another candidate or camera epoch");
+                    bodies+=cell.has_role(sim::ShoreCellRole::Body);water+=cell.has_role(sim::ShoreCellRole::Water);
+                    land+=cell.has_role(sim::ShoreCellRole::Land);dock+=cell.has_role(sim::ShoreCellRole::Dock);seeds+=cell.has_role(sim::ShoreCellRole::Seed);failed+=cell.failed!=0;
+                    check(!(cell.failed&~cell.evaluated)&&!(cell.passed&cell.failed),"Unknown shore predicate was displayed as a failed or successful evaluation");
+                    if(cell.roles==static_cast<std::uint16_t>(sim::ShoreCellRole::Seed))check(!cell.required&&!cell.failed,"Outflow-only cell acquired fake construction requirements");
+                }
+                check(bodies==4&&water==8&&land==2&&(tool==47?seeds==4&&dock==0:dock==1),"Complete shore role geometry was omitted from the current preview");
+                check(orientation?(!actual.accepted&&failed&&shown->first_failure_cell):actual.accepted,
+                    "Independent north-water shoreline did not distinguish its legal and invalid rotations");
+                std::string context;for(const auto& row:view->tool_context_lines())context+=row+" ";
+                check(context.find("Orientation: "+std::to_string(orientation)+"/3")!=std::string::npos,
+                    "Normal shore controls do not explain their current orientation");
+                oe::performance::reset();oe::performance::set_enabled(true);
+                for(unsigned n=0;n<3;++n)check(view->shore_placement_inspection()==shown,"Unchanged shore getter replaced its prepared observation");
+                oe::performance::set_enabled(false);
+                for(unsigned n=0;n<static_cast<unsigned>(oe::performance::Counter::Count);++n)
+                    check(!oe::performance::counter(static_cast<oe::performance::Counter>(n)),"Shore getter performed World, route or resource work");
+            }
+            key(*view,SDLK_R);
+        }
+    }
+    check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes,"Shore rotation/zoom/pan changed paid World or routes");
+    view->set_tool(47);const auto old=placement_cell(*view,renderer,pump_cell);
+    placement_pointer(*view,renderer,old,SDL_EVENT_MOUSE_BUTTON_DOWN);key(*view,SDLK_R);
+    placement_pointer(*view,renderer,old,SDL_EVENT_MOUSE_BUTTON_UP);view->update(0);
+    check(view->world().snapshot()==before&&!view->input_diagnostic_state().map_pressed,"Shore orientation change executed an old armed placement");
+    for(unsigned n=0;n<3;++n)key(*view,SDLK_R);
+    for(const auto tool:{47,49}){
+        view->set_tool(tool);const auto candidate=placement_cell(*view,renderer,tool==47?pump_cell:quay_cell);
+        placement_pointer(*view,renderer,candidate,SDL_EVENT_MOUSE_BUTTON_DOWN);
+        float old_x=0,old_y=0;int width=0,height=0;
+        check(view->input_diagnostic_state().map_pressed&&
+            SDL_RenderCoordinatesToWindow(renderer,float(candidate.x),float(candidate.y),&old_x,&old_y)&&
+            SDL_GetWindowSize(window,&width,&height),"Capture actual armed shore pointer before resize");
+        const auto old_map=view->layout().map;
+        check(SDL_SetWindowSize(window,width==1440?1360:1440,height==1000?940:1000),"Resize actual shore placement window");
+        // No synthetic resize event: normal render discovers the changed size.
+        check(view->render()&&(view->layout().map.w!=old_map.w||view->layout().map.h!=old_map.h)&&
+            !view->input_diagnostic_state().map_pressed,"Render-discovered shore resize retained its armed gesture");
+        SDL_Event release{};release.type=SDL_EVENT_MOUSE_BUTTON_UP;release.button.button=SDL_BUTTON_LEFT;
+        release.button.x=old_x;release.button.y=old_y;event(*view,release);view->update(0);
+        check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes&&view->paused()&&
+            !view->input_diagnostic_state().map_pressed,"Old shore pointer release after resize changed paid authority/routes/clock");
+    }
+    view->set_tool(47);
+    const auto legal=placement_cell(*view,renderer,pump_cell);const auto cost=view->world().construction_cost(sim::CommandType::PlaceIrrigationPump);
+    click(*view,renderer,legal);const auto pump=view->world().building_owner_at(pump_cell);
+    check(pump&&view->world().treasury()==before.treasury-cost&&view->world().buildings().size()==before.buildings.size()+1,
+        "Actual valid shore preview did not publish exactly one paid complete Pump");
+    const auto after_pump=view->world().snapshot();view->set_tool(49);
+    const auto legal_quay=placement_cell(*view,renderer,quay_cell);const auto quay_cost=view->world().construction_cost(sim::CommandType::PlaceOriginalFishingQuay);
+    check(view->shore_placement_inspection()&&view->shore_placement_inspection()->validation.accepted,
+        "Independent actual Quay source geometry was refused after the separate paid Pump");
+    click(*view,renderer,legal_quay);const auto quay=view->world().building_owner_at(quay_cell);
+    check(quay&&quay!=pump&&view->world().treasury()==after_pump.treasury-quay_cost&&
+        view->world().buildings().size()==after_pump.buildings.size()+1&&view->world().fishing_state()->quays.size()==1,
+        "Actual valid shore preview did not publish exactly one paid complete Quay");
+    view->shutdown();
+
+    view=empty(source,window,renderer);auto earned=view->world();(void)t::build(earned);
+    t::until(earned,[&]{return earned.unemployed_workers()>=10;},"Pump guidance needs genuinely earned spare shared workers");
+    for(int y=93;y<=109;++y)if(!earned.road_cell({87,y}))t::f::buy(earned,{sim::CommandType::PlaceRoad,{87,y}});
+    if(!earned.road_cell({88,109}))t::f::buy(earned,{sim::CommandType::PlaceRoad,{88,109}});
+    const auto staffed=t::purchase(earned,sim::CommandType::PlaceIrrigationPump,pump_cell);
+    check(earned.workers_assigned(staffed)>0,"Paid Pump guidance case has no actual positive staffing");
+    restore_earned(view,source,window,renderer,earned);select(*view,renderer,staffed);
+    auto text=lower(document(*view));
+    check(text.find("build paid ditches")!=std::string::npos&&text.find("finished output")==std::string::npos,
+        "Staffed Pump without outflow ditches gave stock/output guidance");
+    std::vector<sim::Cell> network;for(int x=85;x<=106;++x)network.push_back({x,94});
+    check(earned.execute_irrigation_batch(network).accepted,"Actual paid guidance ditch batch was refused");
+    restore_earned(view,source,window,renderer,earned);select(*view,renderer,staffed);text=lower(document(*view));
+    check(text.find("next water update")!=std::string::npos&&text.find("finished output")==std::string::npos,
+        "New paid Pump/ditches falsely promised instant water or finished inventory");
+    t::until(earned,[&]{return earned.irrigation_ditch_wet(network.front());},"Actual staffed Pump never reached its real supply phase");
+    restore_earned(view,source,window,renderer,earned);select(*view,renderer,staffed);text=lower(document(*view));
+    check(text.find("keep the pump operating")!=std::string::npos&&text.find("finished output")==std::string::npos,
+        "Supplying Pump did not explain its real connected-water operation");
+    view->shutdown();
+}
 } // namespace
 int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     check(SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy")&&SDL_Init(SDL_INIT_VIDEO),"Initialize ordinary dummy SDL");
@@ -802,6 +913,7 @@ int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     explicit_and_unbound_paid_field_context(source,window,renderer);
     placement_families_and_gesture_boundaries(source,window,renderer);
     real_grower_claim_revalidates_held_placement(source,window,renderer);
+    shore_controls_and_real_pump_guidance(source,window,renderer);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
     std::cout<<"Rule41 menu57, paid routing controls, full-width inspectors, pure frames and exact saves passed\n";return 0;
 }catch(const std::exception& e){oe::performance::set_enabled(false);std::cerr<<e.what()<<'\n';

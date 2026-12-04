@@ -109,6 +109,40 @@ Food still skips full Farms only in unbound mode and retains canonical distance
 ties. Explicit full Farm8/8 and global32 lifetime purchases remain distinct;
 Rice fertility100 is independent of Pump presence or current supplied water.
 
+### Shore placement inspection (Rule41 UI)
+
+`World::inspect_shore_placement` supports only the existing Pump and Quay
+construction commands in their enabled lineages. Its bounded32-cell observation
+uses the existing context and complete-command validators with an optional
+collector. The ordinary no-collector path retains its predicate order, first
+refusal and acceptance. No terrain interpreter, navigation engine, mutable
+World field, saved state, rule/schema or source-admission exception is added.
+
+Cells carry overlapping Body/Water/Land/Dock/Seed roles and separate required,
+evaluated, passed and failed check masks. An unevaluated requirement remains
+**UNKNOWN**, including dependent checks after an earlier bounds/source failure.
+The first failed cell and actual cause precede the detailed facts. Rule41 draws
+these copied observations using B/W/L/D/S plus !/?/+ and distinct role colors;
+input/update/publication/load prepare them, never rendering. The complete paid
+command is checked again on release; preview does not reserve a footprint.
+Pan, zoom, rotation, focus and layout boundaries cancel an armed placement.
+
+The two context rules deliberately differ. Pump bodies claim four cells; the
+six exterior water cells remain nonexclusive intake context. Its four outflow
+seeds are neutral geometry, not additional admission checks or water grants.
+The existing Pump rule permits legal signed source heights. Quay construction
+claims four body cells plus its exterior dock and retains its zero-height,
+unprotected source-water/land predicates. A protected fishing marker remains
+geography, never qualified passable water. Neither role coloring nor a nearby
+Pump changes these rules, current/begun actor claims, price or82/58 budgets.
+
+The existing Advanced Food logistics acceptance executable has a separate
+`--shore-proof` mode for a fresh paid Rule41 city, all four source-orientation
+inventories, real Pump/Ditch/crop controls and Boat/unload/Market/House flow.
+Its explicit mode and replay produce their own evidence; default A–E logistics
+behavior remains separate. Earlier Rule33 irrigation or Rule28 fishing records
+are historical evidence, not a new Rule41 or native-pointer acceptance.
+
 The original accepted blend is unchanged. Arrival alone assigns its existing
 quality witness; the sole ordinary House event consumes one portion, meals first,
 with the existing per-kind consumed history. New Market meal first receipts bind

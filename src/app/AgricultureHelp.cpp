@@ -126,6 +126,19 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
         result[8].lines.push_back("Salt Mine stays protected; gateways wait for bound Mill closure.");
     }
     if(advanced_food_logistics) {
+        result[3].lines.insert(result[3].lines.begin(),{
+            "Pump tool: Shift-P; R cycles the actual orientation0..3.",
+            "B body / W water / L land / S outflow; ! failed, ? not checked, + local rules passed.",
+            "Read the exact failed cell in tool details; F1 adds source facts.",
+            "Outflow seeds are neutral positions: build paid Ditches from a seed to crops.",
+            "External intake water is context, not six extra occupied body cells.",
+            "An eligible Pump waits for the water update; pause/cuts dry the affected network."});
+        result[4].lines.insert(result[4].lines.begin(),{
+            "Quay tool: Shift-F; R cycles the actual orientation0..3.",
+            "D marks the exterior Dock: it is the fifth occupied cell, not scenery.",
+            "Water, land, protection and height use the actual supplied map facts.",
+            "Local + marks do not replace the complete paid-command check.",
+            "Wait for staffed departure, catch, return and real dock unload before Fish is stock."});
         result[1].lines.insert(result[1].lines.begin(),{
             "Select a paid Farm/source or its real child to bind that family explicitly.",
             "Explicit parents survive repeated placements, refusals, Escape and camera changes.",

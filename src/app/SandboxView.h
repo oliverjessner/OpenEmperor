@@ -280,6 +280,7 @@ public:
     // Prepared observations only. Reading these never validates, reserves or
     // constructs a Field, and Inspector selection alone is not this context.
     const simulation::AgriculturePlacementInspection* agriculture_placement_inspection() const;
+    const simulation::ShorePlacementInspection* shore_placement_inspection() const;
     std::optional<simulation::BuildingId> active_placement_parent() const;
     sandbox_ui::Rect placement_parent_cycle_rect() const;
     sandbox_ui::Rect placement_parent_clear_rect() const;
@@ -733,6 +734,7 @@ private:
     void clear_placement_parent();
     bool prepared_tool_context_current() const;
     simulation::CommandResult displayed_placement_preview(simulation::Cell) const;
+    bool draw_shore_placement();
     std::string tool_action_detail(sandbox_ui::Action action) const;
     void select_supplement_building(simulation::Object kind);
     void cycle_food_route(bool backwards=false);
@@ -967,6 +969,7 @@ private:
     const simulation::World* tool_context_world_=nullptr;
     std::optional<simulation::CommandResult> prepared_tool_preview_;
     std::optional<simulation::AgriculturePlacementInspection> agriculture_placement_;
+    std::optional<simulation::ShorePlacementInspection> shore_placement_;
     // Food, Hemp and each of the three material species have independent,
     // transient explicit bindings. An absent ID is the historical unbound mode.
     std::array<std::optional<simulation::BuildingId>,6> placement_parents_{};
@@ -974,6 +977,7 @@ private:
         simulation::Cell cell;
         int tool;
         std::optional<simulation::BuildingId> parent;
+        std::uint8_t orientation=0;
     };
     std::optional<PressedAgriculturePlacement> pressed_agriculture_placement_;
     enum class PlacementParentAction { Cycle, Clear };

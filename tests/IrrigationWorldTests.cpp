@@ -1,4 +1,6 @@
 #include "IrrigationFixture.h"
+#include "PhysicalFoodGrowersFixture.h"
+#include "core/PerformanceDiagnostics.h"
 
 #include <algorithm>
 #include <array>
@@ -11,10 +13,43 @@ namespace f=oe_influence_fixture;
 namespace sim=openemperor::simulation;
 namespace orig=openemperor::original;
 using q::check;
+sim::ShorePlacementInspection inspect_shore(const sim::World& world,sim::Command command) {
+    namespace perf=openemperor::performance;
+    const auto before=world.snapshot();const auto routes=world.route_refresh_count();const auto expected=world.validate(command);
+    const auto enabled=perf::enabled();perf::set_enabled(true);perf::reset();sim::ShorePlacementInspection result;
+    for(unsigned sample=0;sample<16;++sample) {
+        result=world.inspect_shore_placement(command);const auto& actual=result.validation;
+        check(actual.accepted==expected.accepted&&actual.changed==expected.changed&&actual.reason==expected.reason&&
+            actual.sequence==expected.sequence&&actual.tick==expected.tick&&actual.diagnostic==expected.diagnostic,
+            "Shore inspection changed complete ordinary Pump validation");
+    }
+    for(std::size_t n=0;n<static_cast<std::size_t>(perf::Counter::Count);++n)
+        check(!perf::counter(static_cast<perf::Counter>(n)),"Shore inspection performed forbidden World/route/resource work");
+    perf::set_enabled(enabled);check(world.snapshot()==before&&world.route_refresh_count()==routes,
+        "Repeated shore inspection changed paid authority or physical routes");
+    check(result.cell_count<=result.cells.size(),"Shore inspection exceeded bounded cell output");return result;
+}
+const sim::ShorePlacementCell& shore_cell(const sim::ShorePlacementInspection& result,sim::Cell cell) {
+    for(std::size_t n=0;n<result.cell_count;++n)if(result.cells[n].cell==cell)return result.cells[n];
+    throw std::runtime_error("Shore inspection omitted an actual source-context cell");
+}
 
 void paid_complete_bodies_and_intake() {
     for(std::uint8_t direction=0;direction<4;++direction) {
         q::Fixture fixture(direction);auto world=fixture.world();
+        sim::Command command{sim::CommandType::PlaceIrrigationPump,fixture.origin};command.orientation=direction;
+        const auto preview=inspect_shore(world,command);std::array<std::size_t,4> roles{};
+        for(std::size_t n=0;n<preview.cell_count;++n) {
+            const auto& cell=preview.cells[n];roles[0]+=cell.has_role(sim::ShoreCellRole::Body);roles[1]+=cell.has_role(sim::ShoreCellRole::Water);
+            roles[2]+=cell.has_role(sim::ShoreCellRole::Land);roles[3]+=cell.has_role(sim::ShoreCellRole::Seed);
+            check(!cell.failed&&!cell.unknown_checks()&&!cell.check_evaluated(sim::ShoreCellCheck::ZeroHeight)&&
+                !cell.check_evaluated(sim::ShoreCellCheck::Unprotected),"Pump inspection invented a Quay height/protection gate or left a positive required check unknown");
+            if(cell.has_role(sim::ShoreCellRole::Seed)&&!cell.has_role(sim::ShoreCellRole::Body)&&!cell.has_role(sim::ShoreCellRole::Water)&&!cell.has_role(sim::ShoreCellRole::Land))
+                check(!cell.required&&!cell.evaluated,"Pump outflow seed became construction or water authority");
+        }
+        check(preview.supported&&preview.validation.accepted&&!preview.first_failure_cell&&preview.orientation==direction&&
+            roles==std::array<std::size_t,4>{4,8,2,4}&&preview.cost==17&&preview.funds==world.treasury(),
+            "Oriented Pump inspection lost exact roles, price, Funds or ordinary acceptance");
         const auto funds=world.treasury();const auto spent=world.construction_spent_total();
         const auto courier_count=world.couriers().size();
         const auto id=q::pump(world,fixture.origin,direction);
@@ -31,16 +66,73 @@ void paid_complete_bodies_and_intake() {
         const auto status=world.irrigation_pump_status(id);
         check(status.supported && status.intake_valid && status.orientation==direction && !status.staffed && !status.supplying,
             "An unstaffed Pump supplied water or lost its actual physical orientation");
+        const auto duplicate=inspect_shore(world,command);check(!duplicate.validation.accepted&&duplicate.first_failure_cell&&
+            shore_cell(duplicate,*duplicate.first_failure_cell).check_failed(sim::ShoreCellCheck::NoOwner)&&
+            shore_cell(duplicate,*duplicate.first_failure_cell).owner==id,"Pump duplicate lost the actual occupied body cell/owner");
         q::denied(world,sim::demolish_building(id));
         q::denied(world,{sim::CommandType::PlaceIrrigationDitch,shape.land[0]});
-        sim::Command wrong{sim::CommandType::PlaceIrrigationPump,fixture.origin};wrong.orientation=4;q::denied(world,wrong);
-        wrong.orientation=0;wrong.cell={std::numeric_limits<int>::max(),std::numeric_limits<int>::min()};q::denied(world,wrong);
+        sim::Command wrong{sim::CommandType::PlaceIrrigationPump,fixture.origin};wrong.orientation=4;
+        check(!inspect_shore(world,wrong).cell_count,"Invalid Pump orientation invented geometry");q::denied(world,wrong);
+        wrong.orientation=0;wrong.cell={std::numeric_limits<int>::max(),std::numeric_limits<int>::min()};
+        check(!inspect_shore(world,wrong).cell_count,"Overflowing Pump coordinates fabricated source cells");q::denied(world,wrong);
         q::valid(world);
     }
-    q::Fixture broken;
-    const auto external=orig::pump_geometry(broken.origin,0).water[0];
-    broken.raw[std::size_t(external.y)*228U+std::size_t(external.x)]=0x80;broken.rebind();
-    auto world=broken.world();q::denied(world,{sim::CommandType::PlaceIrrigationPump,broken.origin});
+    for(std::uint8_t direction=0;direction<4;++direction) {
+        q::Fixture broken(direction);const auto shape=orig::pump_geometry(broken.origin,direction);const auto external=shape.water.front();
+        broken.raw[std::size_t(external.y)*228U+std::size_t(external.x)]=0x80;broken.rebind();
+        auto world=broken.world();sim::Command command{sim::CommandType::PlaceIrrigationPump,broken.origin};command.orientation=direction;
+        const auto preview=inspect_shore(world,command);const auto& failure=shore_cell(preview,external);
+        check(!preview.validation.accepted&&preview.first_failure_cell==external&&failure.check_failed(sim::ShoreCellCheck::WaterPermission)&&
+            !failure.check_evaluated(sim::ShoreCellCheck::RawTerrain)&&!failure.raw&&
+            shore_cell(preview,shape.land.front()).unknown_checks(),"Bad intake cell was hidden or unexecuted checks became green");
+        q::denied(world,command);
+
+        q::Fixture protected_fixture(direction);
+        auto protected_permissions=protected_fixture.policy->cells();
+        auto& protected_permission=protected_permissions[std::size_t(external.y)*228U+std::size_t(external.x)];
+        protected_permission.protected_original=true;protected_permission.bridge_water=false;
+        protected_fixture.policy=std::make_shared<const sim::MapPermissions>(228,228,3,std::move(protected_permissions),std::vector<sim::FixedGatePassage>{});
+        auto protected_world=protected_fixture.world();
+        const auto protected_preview=inspect_shore(protected_world,command);const auto& protected_failure=shore_cell(protected_preview,external);
+        check(!protected_preview.validation.accepted&&protected_preview.first_failure_cell==external&&
+            protected_preview.explanation.find("Intake cell is protected Original terrain")==0&&
+            protected_failure.required==failure.required&&protected_failure.evaluated==failure.evaluated&&
+            protected_failure.passed==failure.passed&&protected_failure.failed==failure.failed&&
+            protected_failure.unknown_checks()==failure.unknown_checks()&&!protected_failure.raw&&!protected_failure.height&&
+            !protected_failure.check_evaluated(sim::ShoreCellCheck::Unprotected),
+            "Protected Pump intake lost its precise existing permission cause or evaluated a later source predicate");
+        q::denied(protected_world,command);
+
+        q::Fixture protected_land_fixture(direction);const auto land_cell=shape.land.front();
+        auto land_permissions=protected_land_fixture.policy->cells();
+        auto& land_permission=land_permissions[std::size_t(land_cell.y)*228U+std::size_t(land_cell.x)];
+        land_permission.protected_original=true;land_permission.building_allowed=false;land_permission.road_allowed=false;
+        land_permission.building_blocker=land_permission.road_blocker=sim::BuildBlocker::OriginalStructure;
+        protected_land_fixture.policy=std::make_shared<const sim::MapPermissions>(228,228,3,std::move(land_permissions),std::vector<sim::FixedGatePassage>{});
+        auto protected_land_world=protected_land_fixture.world();
+        const auto land_preview=inspect_shore(protected_land_world,command);const auto& land_failure=shore_cell(land_preview,land_cell);
+        const auto bounds=static_cast<std::uint32_t>(sim::ShoreCellCheck::InBounds);
+        const auto land=static_cast<std::uint32_t>(sim::ShoreCellCheck::LandPermission);
+        check(!land_preview.validation.accepted&&land_preview.first_failure_cell==land_cell&&
+            land_preview.explanation.find("Land cell is protected Original terrain")==0&&
+            land_failure.evaluated==(bounds|land)&&land_failure.passed==bounds&&land_failure.failed==land&&
+            !land_failure.check_evaluated(sim::ShoreCellCheck::RawTerrain)&&!land_failure.raw&&!land_failure.height&&
+            !land_failure.check_evaluated(sim::ShoreCellCheck::Unprotected),
+            "Protected Pump land lost its precise existing permission cause or evaluated a later source predicate");
+        q::denied(protected_land_world,command);
+    }
+    q::Fixture raw_failure;const auto target=orig::pump_geometry(raw_failure.origin,0).water.front();
+    const auto water_permission=*raw_failure.policy->cell_permission(target);
+    raw_failure.raw[std::size_t(target.y)*228U+std::size_t(target.x)]=0x80;raw_failure.rebind();
+    // Keep an internally valid source-water permission row while the distinct
+    // immutable terrain input proves the independently checked raw mismatch.
+    auto permissions=raw_failure.policy->cells();permissions[std::size_t(target.y)*228U+std::size_t(target.x)]=water_permission;
+    raw_failure.policy=std::make_shared<const sim::MapPermissions>(228,228,3,std::move(permissions),std::vector<sim::FixedGatePassage>{});
+    auto world=raw_failure.world();const auto preview=inspect_shore(world,{sim::CommandType::PlaceIrrigationPump,raw_failure.origin});
+    check(!preview.validation.accepted&&preview.first_failure_cell==target&&shore_cell(preview,target).raw==0x80U&&
+        shore_cell(preview,target).check_passed(sim::ShoreCellCheck::WaterPermission)&&shore_cell(preview,target).check_failed(sim::ShoreCellCheck::RawTerrain),
+        "Pump intake permission was substituted for its separately evaluated actual raw-terrain predicate");
+    q::denied(world,{sim::CommandType::PlaceIrrigationPump,raw_failure.origin});
 }
 
 void atomic_ditch_payment_boundaries_and_crossings() {
@@ -149,6 +241,9 @@ void no_source_no_free_crop_effect_and_historical_boundary() {
     check(!dry.irrigation_ditch_wet(water_adjacent.front()) && !dry.irrigation_field_status({115,101}).water_available,
         "Water proximity supplied a ditch without an installed staffed Pump");
     auto legacy=sim::World::create_original_plantations(fixture.policy,fixture.model,fixture.terrain);
+    const auto unsupported=inspect_shore(legacy,{sim::CommandType::PlaceIrrigationPump,fixture.origin});
+    check(!unsupported.supported&&!unsupported.cell_count&&!unsupported.body_limit&&!unsupported.channel_limit,
+        "Historical Rule25 acquired Pump geometry, admission or successor budget facts");
     q::denied(legacy,{sim::CommandType::PlaceIrrigationDitch,{114,100}});
     q::denied(legacy,{sim::CommandType::PlaceIrrigationPump,fixture.origin});
     check(!legacy.irrigation_state() && !legacy.irrigation_field_status({114,100}).supported,
@@ -199,7 +294,12 @@ void exterior_intake_bridge_remains_saveable() {
     q::denied(world,sim::place_bridge({112,98},{117,98}));
     auto before=fixture.world();
     f::buy(before,{sim::CommandType::PlaceRoad,{112,97}});f::buy(before,{sim::CommandType::PlaceRoad,{117,97}});
-    f::buy(before,sim::place_bridge({112,97},{117,97}));(void)q::pump(before);
+    f::buy(before,sim::place_bridge({112,97},{117,97}));
+    const auto preview=inspect_shore(before,{sim::CommandType::PlaceIrrigationPump,fixture.origin});const auto& exterior=shore_cell(preview,{114,97});
+    check(preview.validation.accepted&&exterior.has_role(sim::ShoreCellRole::Water)&&!exterior.has_role(sim::ShoreCellRole::Body)&&
+        !exterior.check_evaluated(sim::ShoreCellCheck::NoInfrastructure)&&!exterior.check_evaluated(sim::ShoreCellCheck::NoOwner),
+        "Existing exterior-water bridge became an exclusive Pump claim or a false failed diagnostic");
+    (void)q::pump(before);
     check(fixture.restore(before.snapshot()).snapshot()==before.snapshot(),
         "Buying a Pump beside an already paid exterior-water bridge changed its exact restore contract");
     q::valid(world);q::valid(before);
@@ -216,7 +316,10 @@ void signed_heights_preserve_source_irrigation_and_save() {
     for(std::size_t i=0;i<chain.size();++i)
         permissions[std::size_t(chain[i].y)*228U+std::size_t(chain[i].x)].height=static_cast<std::int8_t>(-8+2*static_cast<int>(i));
     fixture.policy=std::make_shared<const sim::MapPermissions>(228,228,3,std::move(permissions),std::vector<sim::FixedGatePassage>{});
-    auto world=fixture.world();const auto scene=q::build(world);
+    auto world=fixture.world();const auto preview=inspect_shore(world,{sim::CommandType::PlaceIrrigationPump,fixture.origin});
+    check(preview.validation.accepted&&!shore_cell(preview,shape.land[0]).check_evaluated(sim::ShoreCellCheck::ZeroHeight),
+        "Signed-height Pump inspection gained the Quay-only zero-height prerequisite");
+    const auto scene=q::build(world);
     check(world.execute_irrigation_batch(chain).accepted,"Permitted signed-height ditch cells acquired an unproved flat-height veto");
     q::until(world,[&]{return world.irrigation_ditch_wet(chain.back());},"Valid signed-height Pump/ditch geometry could not supply its cardinal network");
     check(world.irrigation_pump_status(scene.pump).intake_valid && world.map_permissions()->cell_height(shape.land[0])==-3 &&
@@ -232,6 +335,38 @@ void signed_heights_preserve_source_irrigation_and_save() {
     check(loaded.snapshot()==snapshot && loaded.irrigation_ditch_wet(chain.back()) &&
         loaded.map_permissions()->cell_height(shape.land[0])==-3,
         "Schema42 save/load lost signed-height permissions or derived irrigation state");
+}
+
+void real_worker_current_and_begun_shore_claims_remain_atomic() {
+    namespace g=oe_physical_food_growers_fixture;
+    g::Fixture fixture(true);auto world=fixture.world();
+    // The Farm occupies y31..33; its paid road must border that body.
+    for(int x=110;x<=129;++x)f::buy(world,{sim::CommandType::PlaceRoad,{x,34}});
+    for(const int x:{110,113,123,126})(void)g::purchase(world,sim::CommandType::PlaceHousehold,{x,35});
+    const auto farm=g::purchase(world,sim::CommandType::PlaceOriginalFoodFarm,{120,31});
+    (void)g::crop(world,farm,0,{117,31});(void)g::purchase(world,sim::CommandType::PlaceOriginalWaterWell,{117,35});
+    const auto channel=g::farm(world,farm).courier_id;const sim::Cell claimed{119,31};
+    g::until(world,[&]{const auto& actor=world.courier(channel);return g::active(world,farm)&&
+        g::worker(world,farm).phase==sim::PhysicalFoodGrowerPhase::Outward&&actor.edge_progress&&
+        actor.path_vertex+1<actor.path.size()&&actor.path[actor.path_vertex+1]==claimed;},
+        "Paid shore control lacks a genuine Grower begun edge into empty shoreline land");
+    const auto check_claim=[&] {
+        for(const auto type:{sim::CommandType::PlaceIrrigationPump,sim::CommandType::PlaceOriginalFishingQuay}) {
+            sim::Command command{type,{118,30}};const auto preview=inspect_shore(world,command);const auto& cell=shore_cell(preview,claimed);
+            check(!preview.validation.accepted&&preview.first_failure_cell==claimed&&cell.has_role(sim::ShoreCellRole::Body)&&
+                cell.has_role(sim::ShoreCellRole::Land)&&cell.check_passed(sim::ShoreCellCheck::Empty)&&
+                cell.check_failed(sim::ShoreCellCheck::NoWorker),"Shore inspection lost an actual current/begun worker behind a partial geometry result");
+            const auto before=world.snapshot();const auto refused=world.execute(command);
+            check(!refused.accepted&&!refused.changed&&world.snapshot()==before,
+                "A refused actual worker shore claim changed funds, actor, identity or work");
+        }
+    };
+    check_claim();
+    g::until(world,[&]{const auto& actor=world.courier(channel);return g::active(world,farm)&&
+        g::worker(world,farm).phase==sim::PhysicalFoodGrowerPhase::Outward&&!actor.edge_progress&&
+        !actor.path.empty()&&actor.path[actor.path_vertex]==claimed;},"Paid shore control lacks the actual current worker cell after its begun edge");
+    check_claim();check(fixture.restore(world.snapshot()).snapshot()==world.snapshot(),
+        "Inspected current/begun shore worker lost its exact source-bound restore");g::valid(world);
 }
 void inherited_rule25_food_and_material_production() {
     q::Fixture fixture;auto text=q::authored_model();
@@ -290,7 +425,8 @@ int main() {
         paid_complete_bodies_and_intake();atomic_ditch_payment_boundaries_and_crossings();
         active_pump_phase_network_cut_and_pause();no_source_no_free_crop_effect_and_historical_boundary();
         hostile_pump_payload_and_identity_restore();exterior_intake_bridge_remains_saveable();
-        signed_heights_preserve_source_irrigation_and_save();inherited_rule25_food_and_material_production();
+        signed_heights_preserve_source_irrigation_and_save();real_worker_current_and_begun_shore_claims_remain_atomic();
+        inherited_rule25_food_and_material_production();
         std::cout<<"Paid irrigation: complete Pump bodies/intakes, atomic ditch accounting, phase27 supply, crossings, cuts, pause and historical isolation PASS\n";
         return 0;
     } catch(const std::exception& error) {
