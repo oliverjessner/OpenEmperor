@@ -88,7 +88,7 @@ void version_contract() {
         sim::rule_version_supported(sim::RulesProfile::CityV16,25)&&sim::rule_version_supported(sim::RulesProfile::CityV16,26)&&
         sim::rule_version_supported(sim::RulesProfile::CityV16,27)&&sim::rule_version_supported(sim::RulesProfile::CityV16,28)&&sim::rule_version_supported(sim::RulesProfile::CityV16,29)&&
         sim::rule_version_supported(sim::RulesProfile::CityV16,30)&&sim::rule_version_supported(sim::RulesProfile::CityV16,31)&&sim::rule_version_supported(sim::RulesProfile::CityV16,32)&&sim::rule_version_supported(sim::RulesProfile::CityV16,33)&&sim::rule_version_supported(sim::RulesProfile::CityV16,34)&&sim::rule_version_supported(sim::RulesProfile::CityV16,35)&&sim::rule_version_supported(sim::RulesProfile::CityV16,36)&&sim::rule_version_supported(sim::RulesProfile::CityV16,37)&&
-        sim::rule_version_supported(sim::RulesProfile::CityV16,38)&&sim::rule_version_supported(sim::RulesProfile::CityV16,39)&&sim::rule_version_supported(sim::RulesProfile::CityV16,40)&&sim::rule_version_supported(sim::RulesProfile::CityV16,41)&&!sim::rule_version_supported(sim::RulesProfile::CityV16,42)&&
+        sim::rule_version_supported(sim::RulesProfile::CityV16,38)&&sim::rule_version_supported(sim::RulesProfile::CityV16,39)&&sim::rule_version_supported(sim::RulesProfile::CityV16,40)&&sim::rule_version_supported(sim::RulesProfile::CityV16,41)&&sim::rule_version_supported(sim::RulesProfile::CityV16,42)&&!sim::rule_version_supported(sim::RulesProfile::CityV16,43)&&
         !sim::rule_version_supported(sim::RulesProfile::CityV16,999),
           "Unknown City-v16 rule accepted");
     for (const auto version:{37U,38U,39U,40U})

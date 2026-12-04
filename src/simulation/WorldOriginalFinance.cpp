@@ -365,6 +365,7 @@ bool World::original_finance_history_valid() const {
                     switch(body.kind){
                     case Object::Warehouse:workers=Rules::warehouse_workers;break;
                     case Object::OriginalFoodFarm:model=original::ModelBuilding::Farmhouse;break;
+                    case Object::OriginalHempFarm:if(hemp_reconfiguration_enabled())model=original::ModelBuilding::HempFarm;else continue;break;
                     case Object::OriginalTeaCuringShed237:
                     case Object::OriginalLacquerRefinery238:
                     case Object::OriginalSilkwormShed239:model=original_industry_model(body.kind);break;

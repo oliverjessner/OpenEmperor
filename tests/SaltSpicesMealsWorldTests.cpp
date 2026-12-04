@@ -20,7 +20,7 @@ const sim::ProcessedFoodTrip& food_trip(const sim::World& w,sim::CourierId id) {
 }
 void explicit_paid_model_and_historical_boundary() {
     t::Fixture f;auto w=f.world();const auto original=w.snapshot();
-    check(w.rule_version()==40&&sim::rule_version_supported(w.profile(),40)&&sim::rule_version_supported(w.profile(),41)&&!sim::rule_version_supported(w.profile(),42),
+    check(w.rule_version()==40&&sim::rule_version_supported(w.profile(),40)&&sim::rule_version_supported(w.profile(),41)&&sim::rule_version_supported(w.profile(),42)&&!sim::rule_version_supported(w.profile(),43),
         "Salt/Spices lost its separately selected generation boundary");
     check(w.construction_cost(sim::CommandType::PlaceOriginalSaltMine)==73,
         "Salt Mine ignored independent prepared source cost");

@@ -122,6 +122,10 @@ void World::advance_seasonal_agriculture(){
     }
     for(auto& f:seasonal_agriculture_->hemp_farms){
         auto& b=mutable_building(f.farm_id);
+        if(hemp_reconfiguration_enabled()) {
+            const auto& owned=*std::find_if(original_production_->hemp_farms.begin(),original_production_->hemp_farms.end(),[&](const auto& base){return base.farm_id==f.farm_id;});
+            if(!b.placed||!owned.field_id||!building(*owned.field_id).placed)continue;
+        }
         if(f.ready_tick&&!seasonal_harvest_allowed(original::ModelBuilding::HempField,ticks_,*f.ready_tick)){
             add(f.wasted_work,static_cast<std::uint64_t>(b.progress));add(f.expired_ready,1);b.progress=0;f.ready_tick.reset();
         }else if(b.progress>0&&b.progress<80&&!seasonal_growing(original::ModelBuilding::HempField,ticks_)){

@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/HempReconfigurationContext.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -34,8 +35,16 @@ struct WorkContext {BuildingId source{};std::uint64_t base=0;std::uint32_t progr
 template<class Buildings,class Food>
 WorkContext context(BuildingId id,const Buildings& bodies,const Food& food,
     const MultiFieldAgricultureState& multi,const SeasonalAgricultureState& season,
-    const PlantationsState& plants,const OriginalProductionState& production,const IrrigationProductivityState& water){
+    const PlantationsState& plants,const OriginalProductionState& production,const IrrigationProductivityState& water,
+    const HempReconfigurationState* hemp=nullptr,const AgricultureReconfigurationState* retirement=nullptr,std::uint64_t tick=0,std::uint64_t sequence=0){
     const auto& b=find(bodies,id,body_key);
+    if(b.kind==Object::OriginalHempField&&hemp){
+        const auto* epoch=hemp_field_epoch(hemp,id);if(!epoch)invalid("Irrigation Hemp work lacks its paid Field epoch");
+        const auto& base=find(production.hemp_farms,epoch->farm_id,farm_key);const auto& cycle=find(season.hemp_farms,epoch->farm_id,farm_key);
+        const auto view=resolve_hemp_field_epoch(*hemp,epoch->farm_id,id,hemp_epoch_totals(cycle,base.harvested),retirement,tick,sequence);
+        return {epoch->farm_id,view.counters.productive_ticks,view.closed?0:static_cast<std::uint32_t>(find(bodies,epoch->farm_id,body_key).progress),
+            view.closed?std::optional<std::uint64_t>{}:cycle.ready_tick,view.counters.wasted_work};
+    }
     if(b.kind==Object::OriginalHempField){
         const auto at=std::find_if(production.hemp_farms.begin(),production.hemp_farms.end(),[&](const auto& f){return f.field_id==id;});
         if(at==production.hemp_farms.end())invalid("Irrigation Hemp work lacks its paid Farm");
@@ -59,7 +68,7 @@ template<class Buildings,class Food>
 void validate_work(const IrrigationProductivityState& water,const Buildings& bodies,const Food& food,
     const MultiFieldAgricultureState& multi,const SeasonalAgricultureState& season,
     const PlantationsState& plants,const OriginalProductionState& production,const PhysicalFoodGrowersState& physical,
-    const IrrigationState& irrigation,std::uint64_t tick,bool inspect_retained_ditch_epochs,const AgricultureReconfigurationState* reconfiguration=nullptr){
+    const IrrigationState& irrigation,std::uint64_t tick,bool inspect_retained_ditch_epochs,const AgricultureReconfigurationState* reconfiguration=nullptr,const HempReconfigurationState* hemp=nullptr,std::uint64_t sequence=0){
     const auto expected=std::count_if(bodies.begin(),bodies.end(),[&](const auto& b){return (b.placed||reconfiguration)&&crop_model(b.kind).has_value();});
     if(water.work.size()>66||static_cast<std::ptrdiff_t>(water.work.size())!=expected)
         invalid("Irrigation work must bind every paid eligible crop exactly once");
@@ -133,7 +142,7 @@ void validate_work(const IrrigationProductivityState& water,const Buildings& bod
         if(through>tick||through<b.placed_tick||(!b.placed&&(!retired||!retired->removed_tick)))invalid("Irrigation crop lacks closed retirement chronology");
         if((i&&!(water.work[i-1].building_id<w.building_id))||(!b.placed&&!reconfiguration)||!crop_model(b.kind)||b.placed_tick>through)
             invalid("Irrigation work lost its sorted complete paid crop identity");
-        const auto c=context(w.building_id,bodies,food,multi,season,plants,production,water);
+        const auto c=context(w.building_id,bodies,food,multi,season,plants,production,water,hemp,reconfiguration,tick,sequence);
         if(!b.placed&&(c.progress||c.ready_tick))invalid("Retired irrigation crop owns unfinished work");
         if(w.wet_work_ticks>c.base||w.bonus_work>w.wet_work_ticks/4||w.clipped_bonus!=w.wet_work_ticks/4-w.bonus_work||
            c.base>seasonal_work_opportunities(*crop_model(b.kind),b.placed_tick,through))
@@ -151,7 +160,7 @@ void validate_work(const IrrigationProductivityState& water,const Buildings& bod
     const auto witness=[&](const std::optional<IrrigationWorkWitness>& value,BuildingId id,std::uint64_t ready,std::uint64_t ordinal){
         if(!value)invalid("Material trip/receipt lacks its immutable irrigation readiness work");
         const auto& v=*value;const auto& w=find(water.work,id,work_key);const auto& b=find(bodies,id,body_key);
-        const auto c=context(id,bodies,food,multi,season,plants,production,water);
+        const auto c=context(id,bodies,food,multi,season,plants,production,water,hemp,reconfiguration,tick,sequence);
         const auto through=agriculture_retirement_tick(reconfiguration,id,tick);
         if(!ordinal||ready<=b.placed_tick||ready>through||v.base_work>c.base||v.wet_work_ticks>w.wet_work_ticks||
            v.bonus_work>w.bonus_work||v.clipped_bonus>w.clipped_bonus||v.wasted_work>c.wasted_work||
@@ -184,9 +193,11 @@ void validate_work(const IrrigationProductivityState& water,const Buildings& bod
         const auto& base=find(production.hemp_farms,f.farm_id,farm_key);
         if(f.latest_trip){const auto& t=*f.latest_trip;
             if(!t.picked_tick&&f.picked==UINT64_MAX)invalid("Hemp crop ordinal exhausted");
-            witness(t.irrigation_ready_work,t.field_id,t.ready_tick,f.picked+static_cast<unsigned>(!t.picked_tick));}
+            const auto picked=hemp?resolve_hemp_field_epoch(*hemp,f.farm_id,t.field_id,hemp_epoch_totals(f,base.harvested),reconfiguration,tick,sequence).counters.picked:f.picked;
+            witness(t.irrigation_ready_work,t.field_id,t.ready_tick,picked+static_cast<unsigned>(!t.picked_tick));}
         if(f.last_receipt){const auto& r=*f.last_receipt;
-            witness(r.irrigation_ready_work,r.field_id,r.ready_tick,base.harvested);
+            const auto returned=hemp?resolve_hemp_field_epoch(*hemp,f.farm_id,r.field_id,hemp_epoch_totals(f,base.harvested),reconfiguration,tick,sequence).counters.returned:base.harvested;
+            witness(r.irrigation_ready_work,r.field_id,r.ready_tick,returned);
             if(f.latest_trip&&f.latest_trip->grower_id==r.grower_id&&f.latest_trip->irrigation_ready_work!=r.irrigation_ready_work)
                 invalid("Hemp receipt contradicts its actual trip readiness work");}
     }
@@ -228,7 +239,7 @@ World World::restore_irrigation_productivity(const WorldSnapshot& s,std::shared_
 IrrigationWorkWitness World::irrigation_ready_work(BuildingId id)const{
     if(!irrigation_productivity_enabled())invalid("Irrigation readiness work requires Rule33");
     const auto& w=find(irrigation_productivity_->work,id,work_key);
-    const auto c=with_agriculture_food([&](const auto& food){return context(id,buildings_,food,*multi_field_agriculture_,*seasonal_agriculture_,*plantations_,*original_production_,*irrigation_productivity_);});
+    const auto c=with_agriculture_food([&](const auto& food){return context(id,buildings_,food,*multi_field_agriculture_,*seasonal_agriculture_,*plantations_,*original_production_,*irrigation_productivity_,hemp_reconfiguration_?&*hemp_reconfiguration_:nullptr,agriculture_reconfiguration_?&*agriculture_reconfiguration_:nullptr,ticks_,command_sequence_);});
     if(c.progress!=80||!c.ready_tick)invalid("Irrigation readiness work cannot be captured before actual crop readiness");
     return {c.base,w.wet_work_ticks,w.bonus_work,w.clipped_bonus,c.wasted_work};
 }
@@ -270,12 +281,12 @@ void World::validate_irrigation_productivity_snapshot(const WorldSnapshot& s){
        !s.plantations||!s.original_production||!s.physical_food_growers)
         invalid("Irrigation productivity lacks its exact inherited physical authorities");
     const auto validate=[&](const auto& food){validate_work(*s.irrigation_productivity,s.buildings,food,*s.multi_field_agriculture,*s.seasonal_agriculture,
-        *s.plantations,*s.original_production,*s.physical_food_growers,*s.irrigation,s.ticks,true,simulation::agriculture_reconfiguration_enabled(s.profile,s.rule_version)&&s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr);};
+        *s.plantations,*s.original_production,*s.physical_food_growers,*s.irrigation,s.ticks,true,simulation::agriculture_reconfiguration_enabled(s.profile,s.rule_version)&&s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr,s.hemp_reconfiguration?&*s.hemp_reconfiguration:nullptr,s.command_sequence);};
     if(s.processed_food)validate(*s.processed_food);else validate(*s.hunting_food);
 }
 void World::validate_irrigation_productivity_state()const{
     if(irrigation_productivity_enabled())with_agriculture_food([&](const auto& food){validate_work(*irrigation_productivity_,buildings_,food,*multi_field_agriculture_,
-        *seasonal_agriculture_,*plantations_,*original_production_,*physical_food_growers_,*irrigation_,ticks_,false,agriculture_reconfiguration_enabled()?&*agriculture_reconfiguration_:nullptr);});
+        *seasonal_agriculture_,*plantations_,*original_production_,*physical_food_growers_,*irrigation_,ticks_,false,agriculture_reconfiguration_enabled()?&*agriculture_reconfiguration_:nullptr,hemp_reconfiguration_?&*hemp_reconfiguration_:nullptr,command_sequence_);});
 }
 IrrigationProductivityStatus World::irrigation_productivity_status(BuildingId id)const{
     IrrigationProductivityStatus r;r.building_id=id;
@@ -284,7 +295,7 @@ IrrigationProductivityStatus World::irrigation_productivity_status(BuildingId id
         [](const auto& w,BuildingId key){return w.building_id<key;});
     if(it==irrigation_productivity_->work.end()||it->building_id!=id){r.reason="This paid body is not a crop work recipient";return r;}
     const auto& b=building(id);const auto model=*crop_model(b.kind);
-    const auto c=with_agriculture_food([&](const auto& food){return context(id,buildings_,food,*multi_field_agriculture_,*seasonal_agriculture_,*plantations_,*original_production_,*irrigation_productivity_);});
+    const auto c=with_agriculture_food([&](const auto& food){return context(id,buildings_,food,*multi_field_agriculture_,*seasonal_agriculture_,*plantations_,*original_production_,*irrigation_productivity_,hemp_reconfiguration_?&*hemp_reconfiguration_:nullptr,agriculture_reconfiguration_?&*agriculture_reconfiguration_:nullptr,ticks_,command_sequence_);});
     const auto& source=building(c.source);const auto water=irrigation_field_status(b.cell);
     r.supported=true;r.water_available=water.water_available;r.wet_ditch=water.wet_ditch;r.supplying_pump=water.supplying_pump;
     r.base_work_ticks=c.base;r.wet_work_ticks=it->wet_work_ticks;r.bonus_work=it->bonus_work;r.clipped_bonus=it->clipped_bonus;

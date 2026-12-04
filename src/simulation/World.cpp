@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/HempReconfigurationContext.h"
 #include "simulation/AgriculturePlacementGeometry.h"
 #include "simulation/FoodShopPlacementGeometry.h"
 #include "simulation/original/FishingRules.h"
@@ -586,6 +587,8 @@ const ProfileRules& profile_rules(RulesProfile profile,std::uint32_t version) {
     static constexpr ProfileRules city_v16_v26{26,32,64,32,5,800};
     static constexpr ProfileRules city_v16_v27{27,32,64,32,5,800};
     static constexpr ProfileRules city_v16_v28{28,32,64,32,5,800};
+    static constexpr ProfileRules city_v16_v42{42,32,64,32,5,800};
+    if(hemp_reconfiguration_enabled(profile,version))return city_v16_v42;
     static constexpr ProfileRules city_v16_v41{41,32,64,32,5,800};
     if(advanced_food_logistics_enabled(profile,version))return city_v16_v41;
     static constexpr ProfileRules city_v16_v40{40,32,64,32,5,800};
@@ -701,6 +704,7 @@ World::World(int width,int height,std::vector<std::uint8_t> buildable,RulesProfi
     }
     if(food_warehouses_enabled()) food_warehouses_.emplace();
     if(advanced_food_logistics_enabled())advanced_food_logistics_.emplace();
+    if(hemp_reconfiguration_enabled())hemp_reconfiguration_.emplace();
     if(agriculture_reconfiguration_enabled()) agriculture_reconfiguration_.emplace();
     if(multi_field_agriculture_enabled()) multi_field_agriculture_.emplace();
     if(physical_food_growers_enabled()) physical_food_growers_.emplace();
@@ -1738,10 +1742,12 @@ AgriculturePlacementInspection World::inspect_agriculture_placement(Command comm
     } else if(hemp) {
         result.global_children_limit=2;
         for(const auto& farm:original_production_->hemp_farms) {
-            const auto lifetime=static_cast<std::size_t>(farm.field_id.has_value());
+            const auto lifetime=hemp_reconfiguration_enabled()?static_cast<std::size_t>(std::count_if(hemp_reconfiguration_->epochs.begin(),hemp_reconfiguration_->epochs.end(),[&](const auto& e){return e.farm_id==farm.farm_id;})):
+                static_cast<std::size_t>(farm.field_id.has_value());
             const auto active=static_cast<std::size_t>(farm.field_id&&building(*farm.field_id).placed);
             result.lifetime_children+=lifetime;
-            add(farm.farm_id,active,lifetime,1,!farm.field_id);
+            const auto all_fields=static_cast<std::size_t>(std::count_if(buildings_.begin(),buildings_.end(),[](const auto& b){return b.kind==Object::OriginalHempField;}));
+            add(farm.farm_id,active,lifetime,1,hemp_reconfiguration_enabled()?active==0&&all_fields<2:!farm.field_id);
             if(result.requested_parent==farm.farm_id)result.chosen_parent=farm.farm_id;
         }
     } else {
@@ -2662,6 +2668,7 @@ CommandResult World::execute_impl(Command command,bool refresh_after,bool influe
         const auto farm=std::find_if(original_production_->hemp_farms.begin(),original_production_->hemp_farms.end(),
             [&](const auto& row){return row.farm_id==command.building_id;});
         farm->field_id=field.id;
+        append_hemp_epoch(farm->farm_id,field.id);
         if(irrigation_productivity_enabled())irrigation_productivity_->work.push_back({field.id});
         break;
     }
@@ -3244,7 +3251,8 @@ void World::refresh_routes() {
                 courier.cached_route.reset();courier.cached_revision=road_revision_;continue;
             }
             if(courier.role==CourierRole::OriginalSeasonalHempGrower) {
-                for(const auto& source:original_production_->hemp_farms) if(source.farm_id==courier.owner && source.field_id)
+                for(const auto& source:original_production_->hemp_farms) if(source.farm_id==courier.owner && source.field_id &&
+                    (!hemp_reconfiguration_enabled()||(building(source.farm_id).placed&&building(*source.field_id).placed)))
                     courier.dynamic_target_routes.emplace_back(*source.field_id,
                         seasonal_hemp_route({-1,-1},courier.owner,*source.field_id,false));
                 courier.cached_route.reset();courier.cached_revision=road_revision_;continue;
@@ -5484,6 +5492,15 @@ std::string World::canonical_state() const {
             out<<','<<bool(house.first_consumption);if(house.first_consumption)out<<','<<house.first_consumption->tick<<','<<unsigned(house.first_consumption->grade);if(salt_spices_meals_enabled()){arrival(house.first_grade5);out<<','<<bool(house.first_grade5_consumption);if(house.first_grade5_consumption){const auto& g=*house.first_grade5_consumption;out<<','<<g.tick;for(auto n:g.received_before)out<<','<<n;for(auto n:g.consumed_before)out<<','<<n;quality(g.arrival);}}}
 
     }
+    if(hemp_reconfiguration_enabled()) {
+        out<<'|'<<hemp_reconfiguration_contract<<':'<<hemp_reconfiguration_revision;
+        if(!hemp_reconfiguration_)out<<",missing";
+        else for(const auto& e:hemp_reconfiguration_->epochs) {
+            out<<";he:"<<static_cast<unsigned>(e.field_id)<<','<<static_cast<unsigned>(e.farm_id)<<','<<e.binding_sequence;
+            for(const auto value:hemp_counter_values(e.start))out<<','<<value;
+            out<<','<<e.end.has_value();if(e.end)for(const auto value:hemp_counter_values(*e.end))out<<','<<value;
+        }
+    }
     if(advanced_food_logistics_) {
         const auto& a=*advanced_food_logistics_;out<<'|'<<advanced_food_logistics_contract<<':'<<advanced_food_logistics_revision;
         for(const auto& r:a.warehouses)out<<"|food-route:"<<static_cast<std::uint32_t>(r.warehouse_id)<<','<<unsigned(r.route)<<','<<static_cast<std::uint32_t>(r.relay_target)<<','<<r.configured_tick<<','<<r.command_sequence;
@@ -5765,7 +5782,7 @@ WorldSnapshot World::snapshot() const {
     s.original_goods=original_goods_;
     s.original_production=original_production_;
     s.agriculture=agriculture_;
-    s.hunting_food=hunting_food_;s.hunting=hunting_;s.processed_food=processed_food_;s.food_processing=food_processing_;s.salt_spices_meals=salt_spices_meals_;s.advanced_food_logistics=advanced_food_logistics_;s.food_warehouses=food_warehouses_;s.agriculture_reconfiguration=agriculture_reconfiguration_;
+    s.hunting_food=hunting_food_;s.hunting=hunting_;s.processed_food=processed_food_;s.food_processing=food_processing_;s.salt_spices_meals=salt_spices_meals_;s.advanced_food_logistics=advanced_food_logistics_;s.hemp_reconfiguration=hemp_reconfiguration_;s.food_warehouses=food_warehouses_;s.agriculture_reconfiguration=agriculture_reconfiguration_;
     s.multi_field_agriculture=multi_field_agriculture_;
     s.physical_food_growers=physical_food_growers_;
     s.seasonal_agriculture=seasonal_agriculture_;
@@ -5818,6 +5835,7 @@ World World::restore_impl(const WorldSnapshot& s,std::vector<std::uint8_t> mask,
     if(s.navigation_session_present)
         throw std::invalid_argument("Transient grower navigation cannot be restored as historical saved authority");
     performance::increment(performance::Counter::WorldRestores);
+    validate_hemp_reconfiguration_snapshot(s);
     validate_salt_spices_meals_snapshot(s);
     validate_advanced_food_logistics_snapshot(s);
     validate_agriculture_reconfiguration_snapshot(s);
@@ -5852,7 +5870,7 @@ World World::restore_impl(const WorldSnapshot& s,std::vector<std::uint8_t> mask,
     w.original_goods_=s.original_goods;
     w.original_production_=s.original_production;
     w.agriculture_=s.agriculture;
-    w.hunting_food_=s.hunting_food;w.hunting_=s.hunting;w.processed_food_=s.processed_food;w.food_processing_=s.food_processing;w.salt_spices_meals_=s.salt_spices_meals;w.advanced_food_logistics_=s.advanced_food_logistics;w.food_warehouses_=s.food_warehouses;w.agriculture_reconfiguration_=s.agriculture_reconfiguration;
+    w.hunting_food_=s.hunting_food;w.hunting_=s.hunting;w.processed_food_=s.processed_food;w.food_processing_=s.food_processing;w.salt_spices_meals_=s.salt_spices_meals;w.advanced_food_logistics_=s.advanced_food_logistics;w.hemp_reconfiguration_=s.hemp_reconfiguration;w.food_warehouses_=s.food_warehouses;w.agriculture_reconfiguration_=s.agriculture_reconfiguration;
     w.multi_field_agriculture_=s.multi_field_agriculture;
     w.physical_food_growers_=s.physical_food_growers;
     w.seasonal_agriculture_=s.seasonal_agriculture;

@@ -495,6 +495,24 @@
   and defaults remain exact; Human acceptance stays separate. See
   [advanced Food logistics](docs/original-economy/agriculture.md#advanced-food-logistics-agri-mac17).
 
+- Hemp reconfiguration is explicit Rule42/policy3/schema58, marker
+  `authored-hemp-reconfiguration-v1`, revision1, regular6 /
+  `--hemp-reconfiguration`. Inherit the complete41 lineage; keep9=39,7=41,
+  general defaults and Rules1–41/schemas1–57 exact. Existing paid Drain/Demolish
+  closes Hemp Fields and then their settled Farm. Earned growth/ready pickup,
+  real loaded returns, Goods evacuation, service visits and current/begun claims
+  remain obligations; zero cargo does not imply a settled Inspector return.
+  Preserve idle historical target/cursor references. At most two Field epochs
+  retain actual binding sequence and immutable eight-counter start/end vectors;
+  use the referenced Field's local work/water/ordinal and existing journal horizon.
+  No extra stock, work clock, counter increment, cargo grant or retirement horizon.
+  Closed identities/channels stay within82/58, two lifetime Hemp Farms/two Fields
+  and eight journal rows; new purchases pay full model prices/new monotone IDs.
+  Exact58 writer/restore/Recovery rejects foreign authority and cross-schema
+  overwrite without migration. Derived type support and live obligation links
+  never become saved authority or frame navigation. See
+  [Hemp reconfiguration](docs/original-economy/agriculture.md#hemp-reconfiguration-rule42).
+
 - Saves are OpenEmperor JSON, never original Emperor savegames. Validate complete
   identities, versions, source hashes, geometry, accounting, goods, paths and limits
   before atomic publication. Derived indexes/caches do not become saved authority.

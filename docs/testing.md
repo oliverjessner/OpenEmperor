@@ -414,6 +414,80 @@ are separate from native mouse acceptance. Human and distribution acceptance
 remain NOT_RUN. Private receipts and images remain under ignored `.local/`;
 no Original pixels or private saves enter Git or bundles.
 
+## Hemp reconfiguration (Rule42)
+
+Explicit Rule42/policy3/schema58, marker `authored-hemp-reconfiguration-v1`,
+revision1, is selected by menu **6** / `--hemp-reconfiguration`. It retains
+Rule41's economy and adds at most two Field-binding epochs, safe Hemp Field /
+Farm Drain and retirement. Closed work, physical returns and earlier receipts
+remain authoritative; replacement purchases pay full price and never release
+the two lifetime Field / Farm quotas. Historical generations do not migrate.
+
+The final arm64 Release run `checks-p09-07` passes48/48 in104.53 seconds:
+nine Hemp World cases, four Save cases, View/CLI, actual supplied-source Hemp
+Creator/Replay and the selected historical/regression checks. Receipt SHA:
+`1b70665236af3f2da426f12139c2cd4352e54eb32448e63efb7575c18702c00a`.
+Paid cases cover unused/partial/ready Drain, loaded return after pause, road cut,
+staff loss and natural fire, full recipient backpressure and real evacuation,
+both empty Inspector legs and retained idle history, local irrigated epochs,
+old receipt/new binding, hostile JSON/Recovery and the narrow same-tick Shop
+boundary. The real Chengdu proof earns14 complete canonical/Recovery checkpoints
+per process, both Field and Farm closures, full-price repurchases, atomic
+Field3 refusal and256 exact continuation ticks without injected state.
+
+The unchanged Rule41 A–E proof separately passes23 checkpoints and two20400-tick
+continuations. All23 canonical saves remain literal-equal to Prompt06; audit SHA:
+`b8fb99bc0e7fb6c838515045a1600ac94d8ace5e8364d51cb26b8e5c566f4203`.
+Its−6270 Funds are debt, not economic stability or the later mixed-city proof.
+Fresh core parity passes74/74 with117 current bindings and literal historical
+numerical results; the evidence contract passes1/1. Published report SHA:
+`fcf86da0161413308a706237dc1602afd9f04707baa614007f1724cea92a2fb8`.
+Matching historical binaries/libraries preserve62 canonical profile1–10 cases
+and246 Rules24–35 artifacts, including137 paid artifacts; all guards pass.
+
+Earlier failed runs remain retained:01's private-API test compile error;
+02's synthetic source-policy/terrain, Farm-pause and RuleGate expectations;
+03's missing wheel coordinates; and04/05's impossible preview expectation for
+the correctly disabled lifetime2/2 tool. Test corrections preserve strict
+source admission, World capacity/refusal and state neutrality. The corrected
+single-View06 pass and final complete07 pass are separate receipts.
+
+Two actual Cocoa/Metal/system-SDL3.4.14 probes use executable SHA
+`a057220c3fb902b5d8293b9459ddbc97782d8931e9f15ba50f3fc44ee79c66d6`.
+Farm21 shows closed Field22 (work80/picked1/returned1) separately from new
+Field23 (work81/picked1/returned0, cargo1 at2621). Ordinary steps earn its source
+return at2625; F9 restores paused2622 with loaded Field23 and old Receipt22.
+Full F5/F9 bytes match SHA
+`05b602e09e6b84f591117075aa5dba01f1c3d41c6bcd53b29d8f78c0db166d27`.
+Normal1×/2×/4×, F1, Help and the lifetime2/2 reason are visible. A separate
+menu6 / Normal / Chengdu / Empty start has tick0,12000 Funds, zero residents,
+bodies and origins; F5 / step1 / F9 restores that exact empty state. Both own
+apps are closed;83/67 retained events have zero overwrites and all helper /
+source / Original / save / bundle guards pass. No09 native mouse test was
+attempted: it remains NOT_VERIFIED after08's reproducible input-bridge failure.
+Human and distribution acceptance remain NOT_RUN; these results establish no
+universal Original parity or later mixed-city acceptance.
+
+Evidence remains private under `.local/agri-human-20261203/run-01/` and
+`.local/agri-mac17/`. With an existing configured build in `BUILD_DIR`, its
+`OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT` pointing to your licensed installation,
+and the same absolute installation path in `DATA_ROOT`, reproduce the registered
+Hemp checks or the separate paid proof below. Choose new output paths for every
+run. The source case skips77 only when its required model/map is missing;
+the recorded run has zero skips.
+
+```sh
+ctest --test-dir "$BUILD_DIR" --output-on-failure \
+  -R '^hemp-reconfiguration-(world-|save-|view$|cli$|paid-city-real$)'
+"$BUILD_DIR/openemperor-advanced-food-logistics-acceptance" \
+  --data "$DATA_ROOT" --map Cities/Chengdu.map --hemp-proof \
+  --output "$PWD/.local/agri-mac17/hemp-creator-fresh"
+"$BUILD_DIR/openemperor-advanced-food-logistics-acceptance" \
+  --data "$DATA_ROOT" --map Cities/Chengdu.map --hemp-proof \
+  --output "$PWD/.local/agri-mac17/hemp-replay-fresh" \
+  --replay "$PWD/.local/agri-mac17/hemp-creator-fresh"
+```
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

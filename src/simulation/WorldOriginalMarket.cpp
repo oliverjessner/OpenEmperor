@@ -202,13 +202,13 @@ int World::original_market_headroom(BuildingId owner,original::Goods good) const
 }
 void World::validate_original_market_snapshot(const WorldSnapshot& s) {
     for (const auto& r:s.original_goods->reservations)
-        if (r.transfer.sequence>s.ticks) invalid("typed courier history exceeds elapsed dispatch opportunities");
+        if (r.transfer.sequence>(simulation::hemp_reconfiguration_enabled(s.profile,s.rule_version)?agriculture_retirement_tick(s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr,r.source,s.ticks):s.ticks)) invalid("typed courier history exceeds elapsed dispatch opportunities");
     validate_market_bindings(s.buildings,s.couriers,*s.original_goods,s.original_economy->houses,
         s.original_production->house_consumption);
 }
 void World::validate_original_market_state() const {
     for (const auto& r:original_goods_->reservations)
-        if (r.transfer.sequence>ticks_) invalid("typed courier history exceeds elapsed dispatch opportunities");
+        if (r.transfer.sequence>(hemp_reconfiguration_enabled()?agriculture_retirement_tick(agriculture_reconfiguration_?&*agriculture_reconfiguration_:nullptr,r.source,ticks_):ticks_)) invalid("typed courier history exceeds elapsed dispatch opportunities");
     validate_market_bindings(buildings_,couriers_,*original_goods_,original_economy_->houses,
         original_production_->house_consumption);
 }

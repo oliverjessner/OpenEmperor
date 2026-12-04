@@ -268,6 +268,7 @@ add_library(openemperor-simulation STATIC
     src/simulation/WorldSourceCellRamp.cpp
     src/simulation/WorldSaltSpicesMeals.cpp
     src/simulation/WorldAdvancedFoodLogistics.cpp
+    src/simulation/WorldHempReconfiguration.cpp
     src/simulation/WorldLandTrade.cpp
     src/simulation/WorldRamp.cpp
     src/simulation/WorldFire.cpp
@@ -846,6 +847,13 @@ if(BUILD_TESTING)
     openemperor_enable_warnings(openemperor-advanced-food-logistics-view-tests)
     add_test(NAME advanced-food-logistics-view COMMAND openemperor-advanced-food-logistics-view-tests)
     set_tests_properties(advanced-food-logistics-view PROPERTIES TIMEOUT 600)
+    add_executable(openemperor-hemp-reconfiguration-view-tests
+        tests/HempReconfigurationViewTests.cpp ${original_menu_test_sources})
+    target_link_libraries(openemperor-hemp-reconfiguration-view-tests PRIVATE
+        openemperor-recovery SDL3::SDL3 openemperor-version Threads::Threads ZLIB::ZLIB OpenSSL::Crypto)
+    openemperor_enable_warnings(openemperor-hemp-reconfiguration-view-tests)
+    add_test(NAME hemp-reconfiguration-view COMMAND openemperor-hemp-reconfiguration-view-tests)
+    set_tests_properties(hemp-reconfiguration-view PROPERTIES TIMEOUT 600)
     add_executable(openemperor-food-warehouses-presentation-tests
         tests/FoodProcessingPresentationTests.cpp ${original_menu_test_sources})
     target_compile_definitions(openemperor-food-warehouses-presentation-tests PRIVATE OPENEMPEROR_FOOD_WAREHOUSES_ACCEPTANCE=1)
@@ -1555,6 +1563,24 @@ if(BUILD_TESTING)
             set_tests_properties(advanced-food-logistics-${advanced_food_layer}-${advanced_food_case} PROPERTIES TIMEOUT 600)
         endforeach()
     endforeach()
+    add_executable(openemperor-hemp-reconfiguration-world-tests tests/HempReconfigurationWorldTests.cpp)
+    target_link_libraries(openemperor-hemp-reconfiguration-world-tests PRIVATE openemperor-recovery ZLIB::ZLIB)
+    openemperor_enable_warnings(openemperor-hemp-reconfiguration-world-tests)
+    foreach(hemp_world_case empty-and-lifetime partial-and-ready-drain loaded-grower-return
+            goods-and-source-settlement inspector-obligations earned-rebinding-history
+            irrigated-local-epochs shop-same-tick-boundary historical-boundaries)
+        add_test(NAME hemp-reconfiguration-world-${hemp_world_case}
+            COMMAND openemperor-hemp-reconfiguration-world-tests --case ${hemp_world_case})
+        set_tests_properties(hemp-reconfiguration-world-${hemp_world_case} PROPERTIES TIMEOUT 600)
+    endforeach()
+    add_executable(openemperor-hemp-reconfiguration-save-tests tests/HempReconfigurationSaveTests.cpp)
+    target_link_libraries(openemperor-hemp-reconfiguration-save-tests PRIVATE openemperor-recovery ZLIB::ZLIB)
+    openemperor_enable_warnings(openemperor-hemp-reconfiguration-save-tests)
+    foreach(hemp_save_case epochs hostile historical recovery)
+        add_test(NAME hemp-reconfiguration-save-${hemp_save_case}
+            COMMAND openemperor-hemp-reconfiguration-save-tests --case ${hemp_save_case})
+        set_tests_properties(hemp-reconfiguration-save-${hemp_save_case} PROPERTIES TIMEOUT 600)
+    endforeach()
     foreach(reconfiguration_layer world edge save)
         if(reconfiguration_layer STREQUAL "world")
             set(reconfiguration_test tests/AgricultureReconfigurationWorldTests.cpp)
@@ -1829,6 +1855,9 @@ if(BUILD_TESTING)
         add_test(NAME advanced-food-logistics-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_advanced_food_logistics_cli.py --executable $<TARGET_FILE:openemperor>)
         set_tests_properties(advanced-food-logistics-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME hemp-reconfiguration-cli COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_hemp_reconfiguration_cli.py --executable $<TARGET_FILE:openemperor>)
+        set_tests_properties(hemp-reconfiguration-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-reconfiguration-cli COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/AgricultureReconfigurationCliTests.py $<TARGET_FILE:openemperor>)
         set_tests_properties(agriculture-reconfiguration-cli PROPERTIES TIMEOUT 120 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
@@ -2768,6 +2797,12 @@ if(BUILD_TESTING)
             --executable $<TARGET_FILE:openemperor-advanced-food-logistics-acceptance>
             --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
         set_tests_properties(advanced-food-logistics-paid-city-real PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME hemp-reconfiguration-paid-city-real COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_hemp_reconfiguration_paid_replay.py
+            --executable $<TARGET_FILE:openemperor-advanced-food-logistics-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
+        set_tests_properties(hemp-reconfiguration-paid-city-real PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
             SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-paid-complete-reconfiguration-city-real COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_paid_complete_city.py
