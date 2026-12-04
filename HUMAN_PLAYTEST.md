@@ -1,4 +1,341 @@
-# Agriculture human playtest
+# Agriculture — Human Retest für Rule42
+
+Alle **30 neuen menschlichen Ergebnisse sind NOT_RUN**. Nur Oliver trägt nach
+der tatsächlichen Handlung **PASS / FAIL / BLOCKED / NOT_RUN** mit Beleg ein.
+Automatisierte World-/SDL-Prüfungen und native Beobachtungen haben eigene
+Ergebnisse in [testing](docs/testing.md); sie füllen keine Human-Zeile aus.
+Die Originaltitel und Reihenfolge der gelieferten Liste bleiben unverändert.
+Die alten Videos (3 beobachtet,11 teilweise,7 blockiert,9 nicht gezeigt) sind
+historische Beobachtungen, keine Ergebnisse dieses Builds.
+
+## Aktueller Einstieg und Build-Bindung
+
+Aktuelle Auswahl: **6 Hemp reconfiguration (42)**, **Rule42 / policy3 / schema58**,
+Marker `authored-hemp-reconfiguration-v1`, revision1. **7** bleibt41/57 und
+**9** bleibt39/55. Ein geladener älterer Save behält seine Generation.
+Die technischen [Prompt11-Ergebnisse](docs/testing.md#agriculture-final-integration-and-human-retest-prompt11)
+sind getrennt dokumentiert. Root baut und prüft die aufbewahrte Main-Datei nach
+dem Merge dieses Handoffs und bindet sie im externen lokalen Beleg
+`.local/agri-human-20261203/run-01/final-main-handoff.json`. Vor dem menschlichen
+Start muss dieser Beleg existieren, seine Schutzprüfungen bestehen und genau
+die unten genannte Datei identifizieren. Eine alte Datei oder bloße
+Versionsanzeige ersetzt das nicht. Der finale Prompt11-Native-Lauf ist bei
+diesem Dokumentationsstand noch **NOT_RUN**; der spätere Beleg erfordert keine
+weitere Dokumentations-Commitrunde und vergibt keinen Human-PASS.
+
+| Identität des tatsächlich gestarteten Builds | Wert |
+| --- | --- |
+| Integrierter Main, Branch und tatsächlicher Status | Vollständiger lokaler/Remote-Main und Porcelain im externen Beleg; getrackter Source sauber, vier unveränderte gelieferte untracked Markdown-Dateien getrennt. Diese können BuildInfo `dirty=true` verursachen. |
+| Aufbewahrte ausführbare Datei | `/Users/oli/github/OpenEmperor/.local/agri-human-20261203/run-01/native-p11-final-main/OpenEmperor-AgriHuman-p11-native-p11-final-main.app/Contents/MacOS/openemperor` |
+| SHA256, Bytes, Modus und mtime | Tatsächlich gemessene Identität im externen Beleg, gleich der ausgewählten `build-final-main-11/openemperor`-Datei. |
+| Build-Konfiguration, SDL/Renderer und Source-Bindung | Tatsächliches Release/arm64, `--version`, BuildInfo, Compiler-/CMake-Bindung und technische Source-Gleichheit zum geprüften Stand im externen Beleg; keine erfundene Clean-Anzeige. |
+| Daten / Compatibility-Metadaten | Eigener lizenzierter Datenpfad extern/read-only; tatsächliche Map-/Modellbindung und17 offizielle JSON-Metadaten im eigenen Bundle laut Beleg. |
+| Technische Ergebnisse / nativer Start und Save | Exakte Alpha-, Provenance-, Core-, Historical- und Artefakt-Receipts sowie nach dem Merge gemessene finale Native-/F5/F9-/Quit-Guards im externen Beleg. Ältere08/09/10-Native-Läufe bleiben historisch. |
+| Vertrag / Karte / Schwierigkeit für diesen Retest | Rule42 / policy3 / schema58 · Cities/Chengdu.map · Normal |
+| Menschliche Abnahme | NOT_RUN — kein „Agriculture Feature Complete“ vorweggenommen |
+
+Die vollständigen installierten/extrahierten Emperor-Daten bleiben extern und
+read-only. Den folgenden festen Pfad erst nach der beschriebenen Verifikation
+starten. Die ausführbare Datei direkt verwenden: Der `.app`-Launcher enthält
+bereits benutzte QA-Argumente. Für den menschlichen Menüstart ein frisches
+privates Verzeichnis anlegen, nicht das QA-`app-root` wiederverwenden:
+
+```sh
+cd /Users/oli/github/OpenEmperor
+APP="/Users/oli/github/OpenEmperor/.local/agri-human-20261203/run-01/native-p11-final-main/OpenEmperor-AgriHuman-p11-native-p11-final-main.app/Contents/MacOS/openemperor"
+EMPEROR_DATA="/absolute/path/to/your/Emperor-data"
+mkdir -p "$PWD/.local/agri-human-retest"
+SESSION=$(mktemp -d "$PWD/.local/agri-human-retest/session-XXXXXXXX")
+"$APP" --data "$EMPEROR_DATA" --app-root "$SESSION"
+```
+
+Im normalen Menü **6**, **Normal**, **Cities/Chengdu.map** wählen. Mit **P**
+ausdrücklich auf **Empty city** schalten, sichtbare Auswahl prüfen, dann **Enter**.
+Erwartet: pausiert, Tick0, Funds12000, keine gekauften Stadtgebäude, Einwohner,
+Warenursprünge oder Warenbestände. Kartenszenerie/Wildlife ist keine gekaufte
+Stadt. Das tatsächliche F5-Ziel liegt unter
+`$SESSION/saves/sandbox-<clock>-<random>.json`; den vollständigen Dateinamen
+notieren. F9 lädt dieselbe Datei. Keine andere Session oder alte Datei als
+schema58-Beleg verwenden.
+Der **Paid four-house starter** ist eine andere, getrennt protokollierte
+Kontrolle:19 bezahlte Gebäude und1404 Bauausgaben im bisherigen Chengdu-Layout,
+keine Gratisbewohner/-waren. Direktes `--sandbox ... --hemp-reconfiguration`
+wählt den bezahlten Starter; es gibt keinen `--empty`-Schalter.
+`--app-root` gehört ausschließlich zum Menüweg, nicht zu Sandbox-/Load-CLI.
+
+## Kurze Bedienhilfe und Voraussetzungen
+
+- **T**: aktuelle Start-/Brandführung, echte Arbeitskräfte, Funds und installierter
+  Unterhalt. Vier verbundene Häuser, Well/Ancestor, früh zwei besetzte Watches,
+  danach Food Farm+Wheat+Market. Einwanderung, Besuche und Staffing tatsächlich
+  abwarten. Pausierte Betriebe kosten weiter Unterhalt und bleiben brandgefährdet.
+- Vier Werkzeuggruppen und Seiten über **< tools / tools >**; **H** öffnet Help,
+  **PageUp/PageDown** blättert dort, **F1** trennt technische Details vom Normalbild.
+  Zahlen1–9 sind Bau-/Auswahlkürzel, keine Geschwindigkeitsstufen. **Space** pausiert,
+  **.** macht einen echten Step; sichtbare1×/2×/4× steuern die Zeit, **Z** den Kartenzoom.
+- **Ctrl-O/N/M/W/K/J** wählt vorhandene Food Farm/Hemp Farm/Mill/Warehouse/Shop/Mine.
+  Food Farm **O**, Wheat/Millet **W/L**, Rice/Cabbage/Soy **Shift-R/C/S**; Hemp **N/M**.
+  Parent **Cycle / Auto-clear** bzw. **Ctrl-Backspace** beachten; Auswahl und
+  gebundener Elternbetrieb müssen im Normalbild zusammenpassen.
+- **Shift-P/F** baut Pump/Quay; **R** dreht nur das gerade aktive Uferwerkzeug.
+  **Shift-D/X/V** baut/entfernt Graben bzw. zeigt Wasser; **Shift-H** baut Tent.
+  **Shift-M/K/J** baut Mill/Shop/Salt Mine. Mill-Grade1–5 über sichtbare Aktionen;
+  **Shift-G** ist der bestehende Rezeptwechsel.
+- **Shift-B**: ausgewählte Mill, danach gültiges Warehouse/Gateway; **Shift-I**:
+  echten Spices-Auftrag bezahlen. **Shift-L / Ctrl-Shift-L** ändern zukünftige
+  Food-Routen des gewählten Warehouses/Shops. Eine geladene Fahrt bleibt ihre
+  tatsächliche Verpflichtung. Normaler Inspector zeigt Stock, Incoming und Return.
+- **Pause work**, **Drain**, bestätigtes **Demolish** sind verschiedene Schritte.
+  **Inspect blocker / Watch / target / Inspector** fokussiert reale Objekte und
+  gespeicherte Wege, gibt aber keine Ware, Arbeit oder Schutz. Inflight ist kein
+  Schutz; nur echte Inspector-Ankunft zählt, natürlicher Brandablauf ist getrennt.
+
+Die Vorführung bleibt Punkt1–30. Aufbau/Warten für einen späteren Punkt ist
+als Voraussetzung mit Session, Tick und IDs zu markieren. Keine Fast-Forward-
+Injection, bearbeiteten Saves, Gratiswaren oder künstlichen Bewohner verwenden.
+Ein beobachteter Stop bekommt seinen realen Personal-/Saison-/Feuer-/Wege-/Platzgrund.
+
+## Sitzungen und endliche Typmatrix
+
+**A** ist die ausdrücklich leere Hauptstadt für Aufbau, Produktionsketten,
+Versorgung und gemischten Langlauf. Die restlichen Sitzungen beginnen ebenfalls
+regulär leer; sie trennen zerstörerische Kontrollen von der laufenden Hauptstadt.
+Die Tabelle verteilt nur Abnahmefälle, sie ist kein bereits bestandener Bauplan.
+
+| Session | Vorbereiteter Umfang für Punkt26 | Maximal geplante Journal-Schließungen |
+| --- | --- | --- |
+| B — Hemp leer | Field1 entfernen, Field2 neu kaufen/entfernen, Farm1 entfernen, Farm2 neu kaufen/entfernen; unbenutzte Fälle |4; zwei lifetime Farms und zwei lifetime Fields ausgeschöpft |
+| C — Hemp Arbeit/Cargo | Field1 verdienen/drainen/setteln/entfernen; Field2 mit altem Receipt neu verdienen/drainen/entfernen; Source stock physisch abgeben, Farm entfernen |3; beide Field-Epochen und tatsächliche Rollen belegen |
+| D — Food | Fünf Food-Feldtypen und deren Farm nach wirklicher Abwicklung entfernen; normale Neubauten/Restquoten notieren |6 |
+| E — Plantations | Tea/Lacquer/Mulberry-Blatt und jeweils zugehöriger Shed nach Pickup/Rückkehr/Stockabgabe entfernen |6 |
+| F — Ufer/Verarbeitung/Lager | Pump, Quay, Tent, Mill, Shop und ein zulässiges Warehouse nach echten Verpflichtungen entfernen |6; Import-Mill vor ihrem gebundenen Gateway entfernen |
+
+In Rule42 sind die genannten Food/Hemp-Blätter und Quellen, Plantation-Blätter
+und deren Quellen, Pump, Quay, Tent, Mill, Shop und Warehouse grundsätzlich
+unter ihrem tatsächlichen Vertrag entfernbar. Laufende Arbeit, Kinder, Stock,
+Cargo/Reservations, Servicebesuche, Feuer und Current/Begun-Claims bleiben echte
+Sperren. Eine Import-Mill muss Salt/Spices verbrauchen und Aufträge setteln;
+ihr Gateway-Warehouse wartet auf abgeschlossene Aufträge und die geschlossene
+Mill. Es ist nicht mit der permanenten Warehouse-Bindung der separaten Rule21
+zu verwechseln. **Salt Mine, Houses, Watches, Service-/Wasser-/Religionsquellen
+und nicht unterstützte Industrien** sind keine frei entfernbaren Agriculture-
+Owner. Alte Road/Ditch-/neutrale Influence-Wege behalten ihre eigenen Regeln.
+Die fünf Food-Feldtypen können separat pausiert werden. Hemp- und Plantage-
+Blätter pausieren über ihre tatsächliche Farm/ihren Shed; ihr eigener Drain-
+Schritt bleibt für die sichere Abwicklung verfügbar.
+
+Acht Journalzeilen,82 lifetime Körper,58 lifetime Bewegungskanäle sowie die
+jeweiligen Kaufquoten bleiben endlich. Geschlossene IDs/Kanäle werden nicht
+frei, es gibt weder Refund noch Wiederverwendung. Food: bis fünf Farms,
+32 lifetime Fields und acht aktive Fields/Farm. Hemp: zwei lifetime Farms und
+zwei lifetime Fields insgesamt, ein aktives Field je Farm. Salt: zwei lifetime
+Mines mit je16 Portionen; stadtweit acht Spices-Bestellungen à2, Lizenz40 und
+Auftrag12 Funds. Diese Reserven vor Grade5 und Abriss einplanen; erschöpfte
+Vorräte sind keine unerklärlichen Stops. Bei weiterer nötiger Typ-/Cargo-Kontrolle
+neue benannte Session anlegen und die unveränderten Grenzen dokumentieren.
+
+## Die 30 Punkte — Originaltitel und Reihenfolge
+
+| Nr. | Originalpunkt | Voraussetzung / Session | Erwartetes sichtbares Ergebnis | Erforderlicher Beleg | Neues menschliches Ergebnis | Tatsächlicher Beleg / Notiz |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Neue Stadt starten, Straßen und Wohnhäuser bauen. | A · frischer Menüstart | Menü6, Normal, Chengdu und ausdrücklich Empty zeigen; Straße und Häuser regulär kaufen. | Tick0/Funds12000/0 gekaufte Gebäude, Einwohner und Waren; danach Kosten, neue IDs und Straße. | NOT_RUN | ____ |
+| 2 | Einwohner ziehen ein und Arbeitskräfte werden zugeteilt. | A · verbundene Häuser, T-Startführung | Echte Einwanderung und zugewiesen/benötigt an mindestens zwei Betrieben zeigen; anfänglich fehlendes Personal bleibt erklärt. | Bewohner/Arbeitskräfte vor und nach mehreren Ticks, Betriebs-IDs, globale Nachfrage. | NOT_RUN | ____ |
+| 3 | Farm mit mehreren Feldern bauen. | A · Food Farm O; echte Auswahl | Mehrere Food-Felder im sichtbaren Arbeitsbereich kaufen; explizite Elternfarm, Auto/clear und genaue kostenlose Ablehnung prüfen. | Farm-/Feld-IDs, aktive/lifetime Plätze, Position und Funds/IDs vor/nach gültigem und ungültigem Versuch. | NOT_RUN | ____ |
+| 4 | Weizen und Hirse anbauen und ernten. | A · volle Farmbesetzung, gültige Wege und Saison | Wheat und Millet jeweils wirklich bearbeiten, ernten und zur Farm zurückbringen. | Je Sorte Feld/Grower-ID, Saison, Arbeit, Ernte, geladene Rückkehr und einmaliger Quellbestand. | NOT_RUN | ____ |
+| 5 | Reis, Kohl und Soja anbauen und ernten. | A · freie Plätze; Rice-Fertilität100 | Rice, Cabbage und Soy getrennt bis zur gebuchten Rückkehr verfolgen; trockener legaler Reis bleibt vom nassen Bonus unterscheidbar. | Je Kultur Elternfarm, Personal/Saison, Fertilität/Wet-State, Harvest/Cargo/Quellzugang mit Ticks. | NOT_RUN | ____ |
+| 6 | Feldarbeiter laufen tatsächlich zu den Feldern und mit Ernte zurück. | A · eine tatsächlich laufende Grower-Fahrt | Denselben Arbeiter mit der Maus auswählen und Feldweg, Arbeit sowie beladene Rückkehr verfolgen. | Gleiche Actor-/Lifetime-ID, Position, Ladung und Quellbestand vor/nach einmaliger Ankunft. | NOT_RUN | ____ |
+| 7 | Jahreszeiten beeinflussen das Wachstum. | A · vorher/nachher derselben Saison-Grenze | Bei gleicher Besetzung und intaktem Weg echte Saisonöffnung/-schließung und Arbeitsänderung beobachten. | Zeit, nächstes Fenster, tatsächliche Arbeit; Feuer-, Personal- und Wegeblocker ausschließen. | NOT_RUN | ____ |
+| 8 | Bewässerung mit Pumpen und Gräben funktioniert. | A · legaler Pumpenstandort; Shift-P/R, Shift-D/V | Pumpe regulär kaufen/besetzen und Gräben bis zum Feld versorgen; Dry/Wet an tatsächlicher Arbeit vergleichen. | Orientierung/Zellrollen, Pumpen-ID, Grabenverbindung, echtes Wet und Wachstum; keine Vorschaufarbe als Versorgung zählen. | NOT_RUN | ____ |
+| 9 | Pumpenbrand unterbricht die Bewässerung; danach funktioniert sie wieder. | A oder getrennte Feuerkontrolle · zuvor versorgende Pumpe | An genau dieser Pumpe natürliches Feuer, Versorgungsausfall und spätere wirkliche Wiederbefüllung zeigen. | Pumpen-ID, Versorgung vor Feuer, Feuerbeginn, Ausfall, Ablauf/echte Inspector-Ankunft und spätere Refill-Phase. Ohne Ereignis BLOCKED/NOT_RUN. | NOT_RUN | ____ |
+| 10 | Fischerhafen bauen: Boot fährt aus, fängt Fisch und kehrt zurück. | A · legaler Hafen, Personal und Wasserweg; Shift-F/R | Ein identifiziertes Boot bis Fang, geladener Rückkehr und einmaliger Entladung verfolgen. | Quay-/Boat-ID, Ausrichtung, tatsächlicher Fang/Cargo, Dock und Fish-Bestand vor/nach Entladung. | NOT_RUN | ____ |
+| 11 | Jagdzelt bauen: Jäger verfolgt Tiere und bringt Fleisch zurück. | A · Jagdzelt Shift-H; Personal und lebende Beute | Einen Jäger bei Verfolgung, echtem Fang und geladener Rückkehr bis zur Entladung beobachten. | Tent-/Hunter-/Prey-ID, Ziel/Position, Meat-Cargo und einmaliger Quellzugang. | NOT_RUN | ____ |
+| 12 | Tee, Lack, Maulbeeren und Hanf produzieren. | A · Materials; N/M für Hemp, Ctrl-N zur Auswahl | Tea, Lacquer, Mulberry/Raw Silk und Hemp regulär produzieren; tatsächlichen Pickup/Quellrücklauf und verständlichen Status zeigen. | Vier Quellen/Blätter, Personal/Saison, tatsächliche Rückkehr, gebuchter Goods-/Materialbestand; kein erfundener Tending-Loop. | NOT_RUN | ____ |
+| 13 | Seide und Lackwaren herstellen. | A · Mulberry/Silkworm, Weaver, Lacquer/Logging/Maker | Zurückgelieferte Raw Silk zu Silk und Wood+Lacquer zu Lacquerware verarbeiten. | Input-Ankünfte und Debits, Verarbeiter-ID, abgeschlossene Arbeit und tatsächlicher Output getrennt. | NOT_RUN | ____ |
+| 14 | Alle sieben Lebensmittel gelangen zum Haushalt und werden konsumiert. | A · EINEN bewohnten Haushalt vorab festlegen | Alle sieben Raw-Food-Typen zu demselben Haus liefern und dort später verbrauchen; sie müssen nicht gleichzeitig lagern. | Raw7-Arbeitsblatt: Ursprung, Zielhaus-ID, angenommene Menge/Ankunftstick und später dessen eigener Verbrauch je Sorte. | NOT_RUN | ____ |
+| 15 | Mühle bauen und Mahlzeiten der Stufen 1–4 herstellen. | A · Mill Shift-M, Shop Shift-K, freier Elternmarkt | Rezepte1–4 über sichtbare Grade-Aktionen einstellen und aus realen verschiedenen Zutaten fertigstellen. | Je Grad Input-Debit, echte Arbeit/Completion, gebuchte Mahlzeiten; Rezeptwahl allein genügt nicht. | NOT_RUN | ____ |
+| 16 | Salzmine bauen und Salz zur Mühle liefern. | A · Salt Mine Shift-J, laufende Mill; Mine-Quote beachten | Endliches Salt wirklich fördern und physisch an die Mill liefern; Ablehnungsgrund der dritten Mine prüfen. | Mine-ID/Rest16, Arbeit, Salt-Transport, angenommener Mill-Zugang; Quote/Geld/Kanalgrenze getrennt. | NOT_RUN | ____ |
+| 17 | Gewürze importieren und physisch zur Mühle transportieren. | A · Mill Ctrl-M, gültiges Boundary-Warehouse und freie Angebote | Gateway für gewählte Mill binden, Auftrag regulär bezahlen und Caravan bis zur wirklichen Mill-Ankunft verfolgen. | Lizenz40, Auftrag12 für2 Spices, citywide Restbudget, leere Ausfahrt → Boundary-Cargo → akzeptierter Mill-Bestand. | NOT_RUN | ____ |
+| 18 | Mahlzeiten der Stufe 5 herstellen, liefern und konsumieren. | A · verdiente Raw-Zutaten sowie Salt/Spices | Grade5 committen, herstellen und über die reale Kette bis zum späteren Verbrauch eines konkreten Hauses verfolgen. | Supplement-Ankunft vor Debit, Rezept/Completion, Grad5-Ladung, Hausannahme und dessen späterer Grade5-Verbrauch. | NOT_RUN | ____ |
+| 19 | Lagerhaus erhält Nahrung und liefert sie an ein anderes Lagerhaus. | A · zwei Warehouses, verdiente Nahrung; Ctrl-W/Shift-L | Zulässige Relay-Route A→B wählen; physisch angenommene Ware und unveränderte laufende Ladung beim Zukunftsroutenwechsel zeigen. | Beide Warehouse-IDs, Transfer/Ladung, Abfahrt/Ankunft, alte Fahrt versus neue Einstellung; keine automatische Spiegelung. | NOT_RUN | ____ |
+| 20 | Lagerhaus liefert Nahrung direkt an Haushalte. | A · Warehouse mit echter Nahrung und berechtigtes Haus | Houses-Route wählen und Warehouse→House-Ladung bis zur angenommenen Lieferung und späterem Verbrauch verfolgen. | Tatsächlicher Warehouse-Owner, Zielhaus, Ware/Grad, Ankunft und eigener Verbrauch; keine Market-Fahrt umbenennen. | NOT_RUN | ____ |
+| 21 | FoodShop liefert Mahlzeiten über einen Markt zum Haushalt. | A · gebundener Shop/Markt, fertige Mahlzeiten; Ctrl-K/Shift-L | Mill→Shop→Parent Market→House physisch verfolgen; den direkten Shop→House-Pfad getrennt kontrollieren. | Permanenter Elternmarkt, gleiche Ware/Grad/Mengen je Teilfahrt, konkretes Haus und späterer Verbrauch. | NOT_RUN | ____ |
+| 22 | Tee, Seide und Lackwaren werden in höheren Hausstufen tatsächlich verbraucht. | A · tatsächlich berechtigte höhere Häuser und Versorgung | Tea, Silk und Lacquerware real anliefern und jeweils vom tatsächlich benötigenden Haus verbrauchen lassen. | Aktuelle Hausstufe/Bedarf, Quelle, Lieferung und eigener Verbrauch: z.B. Tea Common10, Silk Elite14, Lacquerware Elite15; Grafik allein genügt nicht. | NOT_RUN | ____ |
+| 23 | Gebäude und Felder pausieren: Produktion stoppt korrekt. | A; destructive Schritte in B–F getrennt vorbereiten | Betrieb und Food-Feld separat pausieren; Hemp-/Plantage-Blätter über die tatsächliche Farm/den Shed pausieren, eigener Blatt-Drain bleibt verfügbar. Neue Arbeit stoppt, zulässige laufende Rückkehr darf enden; danach fortsetzen. | Owner/Field, Pausezeit, Arbeit/Cargo/Bestand vorher/nachher; Pause ist weder Drain noch kostenlose Stilllegung. | NOT_RUN | ____ |
+| 24 | Straße unterbrechen und reparieren: Transporte laufen wieder. | A · identifizierter beladener Transport | Freies zukünftiges benötigtes Straßensegment entfernen, erhaltene Ladung beobachten, reparieren und dieselbe Fahrt abschließen. | Transfer, Road-Zelle, Blocker/Cargo/Reservierung; belegte oder begonnene Kante muss atomar und kostenlos verweigert werden. | NOT_RUN | ____ |
+| 25 | Volle Lager verhindern weitere Einlagerung ohne Warenverlust. | A oder frische Kapazitätskontrolle · echter voller Empfänger | Reale Kapazität samt Incoming/Return-Reservierung erreichen; Waren bleiben erhalten und nach normalem Freimachen abwickelbar. | Bestand+Cargo+Reservations vor/voll/nach Freigabe, vollständige Mengenbilanz; kein Save-Edit. | NOT_RUN | ____ |
+| 26 | Betriebe und Felder sicher abreißen und neu bauen. | B–F · frische dokumentierte Sitzungen und Typmatrix unten | Je unterstützter Kategorie leeren und wirklichen Work/Cargo-Fall Drain→Settlement→Demolish→Neukauf zeigen, besonders Hemp. | Neue IDs, echte Kosten, geschlossene Historie, Nullrefund; genaue Rolle bei Blockade und geschützte Typen/Restquoten ausdrücklich zeigen. | NOT_RUN | ____ |
+| 27 | Gebäude, Arbeiter, Boote und Tiere mit der Maus auswählen. | A/B–F · normale Auswahl, keine Tastatur-Ersatzwertung | Gebäude, Grower, beladenen Kurier, Boot, Jäger und Tier sichtbar mit der Maus anklicken; Überlappung und transparente Ränder prüfen. | Zeiger+Klick+passender Inspector/ID bei1×/2×/4×. Externe CUA-Mausautomation ist NOT_VERIFIED, nicht Human-PASS. | NOT_RUN | ____ |
+| 28 | Grafik, Animationen, Zoom und Kamerabewegung funktionieren. | A · aktuelle Art/Bewegung und normales Fenster | Mill, Salt Mine, Tent, Shop und tatsächliche Actor-/Cargo-Phasen bei Zoom/Pan/Resize/Fokuswechsel prüfen. | Lesbare Bilder und Bewegungssequenz, echte Tiefe/Überdeckung, UI-Lesbarkeit; eigene Art ist keine Original-Parität. | NOT_RUN | ____ |
+| 29 | Während eines beladenen Transports speichern und laden (F5/F9). | A und benannte Cargo-Kontrollen · echter geladener Zustand | Pausiert F5 speichern, sichtbar weiterlaufen/Step, F9 laden und einmalige korrekte Weiterankunft beobachten. | Voller gespeicherter Tick, Quelle/Ziel/Actor/Lifetime, Position, Phase, Cargo, Reservierung und eigener F5-Pfad; Recovery gesondert. | NOT_RUN | ____ |
+| 30 | Stadt längere Zeit laufen lassen: keine Abstürze, verschwundenen Waren oder unerklärlichen Produktionsstopps. | A · gemeinsame gemessene Reife vorher deklarieren | Mindestens20400 zusätzliche normale Ticks der gemischten Stadt beobachten; Fehler und endliche Supplements vollständig protokollieren. | Start/Reife/Ende und Zwischenstände je Haus: Ankünfte/Verbrauch/Mängel/Abwanderung/Stufe; Personal/Feuer/Funds/Steuer/Unterhalt/Bestand+Cargo getrennt. | NOT_RUN | ____ |
+
+## Kurze Belegblätter
+
+Pro Eintrag Session, Video/Zeitstelle sowie Quelle, Ziel und tatsächlich
+relevante IDs nennen. **Ankunft und späterer Verbrauch sind zwei Belege.**
+Alle Mess-/Ergebnisfelder sind bis zur wirklichen Beobachtung leer.
+
+### Raw7 — Punkt14, derselbe gewählte Haushalt
+
+Gewählte bewohnte House-ID: ____ · Session: ____ · Aufnahme: ____
+
+| Sorte | Quelle / Transfer | Angenommen: Tick / Menge | Später eigener Hausverbrauch: Tick / Zähler vorher→nachher | Beleg |
+| --- | --- | --- | --- | --- |
+| Wheat | ____ | ____ | ____ | ____ |
+| Millet | ____ | ____ | ____ | ____ |
+| Rice | ____ | ____ | ____ | ____ |
+| Cabbage | ____ | ____ | ____ | ____ |
+| Bean Curd aus Soy | ____ | ____ | ____ | ____ |
+| Fish | ____ | ____ | ____ | ____ |
+| Meat | ____ | ____ | ____ | ____ |
+
+### Mahlzeiten — Punkte15/18/21
+
+| Grade | Zutaten-/Supplement-Ankünfte und echter Debit | Arbeit / fertig: Tick | Mill→Shop→(Markt oder direkt)→konkretes Haus, angenommene Menge/Tick | Später dessen eigener Grade-Verbrauch / Beleg |
+| --- | --- | --- | --- | --- |
+| Grade1 | ____ | ____ | ____ | ____ |
+| Grade2 | ____ | ____ | ____ | ____ |
+| Grade3 | ____ | ____ | ____ | ____ |
+| Grade4 | ____ | ____ | ____ | ____ |
+| Grade5 | ____ Salt/Spices vor Debit | ____ | ____ | ____ |
+
+Jede Zeile benötigt einen konkreten Empfänger und seinen späteren Verbrauch;
+es ist kein zusätzlicher Vertrag, dass alle fünf Grade dasselbe Haus beliefern
+müssen. Den Shop→ParentMarket→House-Pfad und weiterhin direkten Shop→House-Pfad
+mit ihrer tatsächlichen Route unterscheiden. Rezeptauswahl oder Stadtgesamt-
+verbrauch ersetzt keinen dieser Belege.
+
+### Luxus — Punkt22
+
+| Ware | Tatsächlich benötigendes Haus / aktuelle Stufe | Reale Lieferung: Quelle, Menge, Tick | Eigener Verbrauch vorher→nachher / Tick / Beleg |
+| --- | --- | --- | --- |
+| Tea | ____ (z.B. Common10) | ____ | ____ |
+| Silk | ____ (z.B. Elite14) | ____ | ____ |
+| Lacquerware | ____ (z.B. Elite15) | ____ | ____ |
+
+Reale natürliche Entwicklung und aktuelle Hausbedürfnisse zählen; kein pauschales
+Elite17- oder ununterbrochenes Top-Level-Ziel hinzufügen.
+
+### Geladenes F5/F9 und Recovery — Punkt29
+
+```text
+Session / Aufnahme / Zeitstelle:
+Build / Rule42 / policy3 / schema58:
+Quelle / tatsächliches Ziel / Actor- und Lifetime-ID:
+Tick / Position / Phase / Cargo / Reservierung vor F5:
+Eigener manueller F5-Pfad / SHA falls gemessen:
+Nach F5 tatsächlich weiter bis Tick:
+Nach F9 gespeicherter Tick / Position / Phase / Cargo / Ziel gleich?:
+Einmalige spätere Ankunft / Stock vorher→nachher / Tick:
+Recovery: ausgewählter echter Eintrag, eigenes Ziel und tatsächliche Fortsetzung:
+Menschliches Ergebnis: NOT_RUN
+```
+
+Pausieren, wenn die normale F5/F9-Schaltfläche dies verlangt; eine dann bewusst
+gesperrte Running-Aktion nicht ungeprüft als Fehler melden. Für jede betroffene
+Food-/Goods-/Grower-/Boat-/Hunter-/Salt-/Spices-Situation einen wirklich verdienten
+Zustand verwenden. Ein technischer zweiter Prozess und Recovery-Ergebnisse
+bleiben neben dem menschlichen Eintrag getrennt dokumentiert.
+
+Ein vorverdienter Regression-Save ersetzt den leeren Start nicht. Nur eine
+explizit benannte eigene Checkpoint-Datei verwenden, in ein neues Verzeichnis
+kopieren und das Original unverändert lassen. Dieser vorhandene Ladeweg wählt
+58 automatisch; weder `--hemp-reconfiguration` noch `--app-root` hinzufügen:
+
+```sh
+EARNED_SAVE="/absolute/path/to/earned-rule42-schema58.save.json"
+COPY_DIR=$(mktemp -d "$PWD/.local/agri-human-retest/loaded-XXXXXXXX")
+cp -p "$EARNED_SAVE" "$COPY_DIR/manual.save.json"
+"$APP" --data "$EMPEROR_DATA" --load-sandbox "$COPY_DIR/manual.save.json"
+```
+
+F5 schreibt hier auf `manual.save.json` in der Kopie. Nur ein tatsächlich
+schema58-gebundener Checkpoint prüft42; eine41-Datei wird beim Laden nicht zu42.
+
+### Gemischter Langlauf — Punkt30
+
+Gemeinsame Reife vorab definieren und tatsächlich beobachten: die geplanten
+Pflanzen-/Food-/Materialketten haben echte Arbeit/Rückläufe und die relevanten
+Ankünfte/Verbräuche erreicht. Bloßes Bauen oder eine beliebige alte Seed-Zeit
+ist keine gemeinsame Reife. Punkt14 sowie alle Grade/Luxusfälle bleiben ihre
+eigenen Belege; sie werden nicht aus einem positiven Endbetrag abgeleitet.
+
+Session: ____ · Reifekriterien: ____ · tatsächlicher Reifetick: ____
+Endtick mindestens Reifetick+20400: ____
+
+| Messung | Reife | Zwischenstand / Tick | Ende / Tick |
+| --- | --- | --- | --- |
+| Bewohnte House-IDs; eigene Ankünfte/Verbräuche je Typ | ____ | ____ | ____ |
+| Fehlbedarf, Bewohner/Abwanderung, Hausstufe/Devolution je Haus | ____ | ____ | ____ |
+| Zugewiesene/benötigte/gesamte Arbeitskräfte | ____ | ____ | ____ |
+| Feuer, tatsächliche Schutzankünfte, natürliche Abläufe | ____ | ____ | ____ |
+| Gehaltene Ware / Cargo / Reservierungen; endliches Salt/Spices | ____ | ____ | ____ |
+| Funds | ____ | ____ | ____ |
+| Kumulative Bauausgaben | ____ | ____ | ____ |
+| Kumulative tatsächliche Steuern | ____ | ____ | ____ |
+| Kumulativer installierter Unterhalt | ____ | ____ | ____ |
+| Sonstige reguläre Zahlungen, z.B. Spices | ____ | ____ | ____ |
+
+Betriebsbilanz im Fenster = tatsächliche Steuerzunahme minus Unterhaltszunahme;
+Bauausgaben und sonstige Zahlungen zusätzlich getrennt abgleichen. Ein positiver
+Funds-Endstand aus dem Startpolster beweist keine positive laufende Bilanz.
+Schulden, Verluste, Crash oder unerklärte Stops mit genauer Ursache festhalten;
+ein endlicher Erfolg beweist keine universelle Fairness.
+
+## 17 Befunde → Korrektur und Nachtest
+
+| ID | Aktuelle Korrektur / offene Grenze | Nachtest |
+| --- | --- | --- |
+| F01 | Sichtbare Rule42/Empty-/Paid-Auswahl; Start und echte Baukosten getrennt |1,29|
+| F02 | Vier Toolgruppen, Seiten, feste Spielkontrollen und lesbares Help |3,12–21,27–28|
+| F03 | Normaler Status/Stock/Blocker zuerst; technische Details in F1; echte Feldlinks |2–7,12,23,26|
+| F04 | Tatsächliche Betriebs-/globale Besetzung und nächster Handlungsschritt |2,4–8,12,23|
+| F05 | Saison, nächstes Fenster und verbleibende Simulationsticks statt falscher Sofortarbeit |4–7,12|
+| F06 | Gemeinsame Geometrie, expliziter Parent/Auto-clear und unverwechselbare Elternwahl |3,5|
+| F07 | Food8 aktiv/Farm, globale Lifetime- und Körper-/Kanalgrenzen; Hemp hat eigene Limits |3,26|
+| F08 | Pump-Zellrollen, Orientierung und genaue World-Verweigerung; echte Versorgung separat |8–9,24,29|
+| F09 | Quay-/Dock-/Wasserprüfung aus gemeinsamer Autorität; echte Bootsfahrt |10,24,27–29|
+| F10 | Salt-Mine-Quote2, endlicher Deposit16, Funds/Körper/Kanäle getrennt erklärt |16–18|
+| F11 | Acht geometrische Shop-Ursprünge am echten1×1-Markt; tatsächliche Parent-Bindung |15,18,21|
+| F12 | Eigene erkennbare Tent-/Mine-/Mill-/Shop-Geometrie; keine neue Original-Art-Qualifikation |11,15–16,21,27–28|
+| F13 | Tatsächliche Rolle, Lifetime, Phase und Ladung inkl. Salt/Spices; Originalanimationen weiter begrenzt |6,10–11,17,27–29|
+| F14 | Rule42-Hemp-Drain, lokale Field-Epochen, echte Rückkehr/Stockabgabe und Neukauf |12,23,26,29–30|
+| F15 | Permanente Typunterstützung zuerst; leere Inspector-Hin-/Rückreise als echte Servicepflicht |23,26,29|
+| F16 | Hemp4/Pottery/leer/gemischte Ladung korrekt benannt; keine Änderung der tatsächlichen Ware |12,19–20,27|
+| F17 | T-Startführung, Warnung vor Risiko, echte Protection versus Inflight-ETA und gespeicherter Weg |1–2,8–9,23,30|
+
+## Ergebnisregeln und Übergabe
+
+Für jeden Punkt die vollständige Handlung samt Beleg ausführen: **PASS**;
+ein reproduzierter Widerspruch ist **FAIL**; eine konkrete fehlende Voraussetzung
+ist **BLOCKED**; nicht ausgeführt ist **NOT_RUN**. Fehlende Aufnahme ist kein
+automatisches FAIL. Ansage: „PunktN: Ich mache … Erwartet ist … Tatsächlich sehe
+ich …“; relevante Ansicht einige Sekunden lesbar stehen lassen. Bei Problemen
+Position/Orientierung, Werkzeug, Parent, konkrete Meldung und unveränderte
+Budgets/IDs erfassen; private Saves/Logs benennen statt Inhalte zu verändern.
+
+Die externe CUA-Mausbrücke ist **NOT_VERIFIED**; keine Koordinaten-Offsets oder
+Tastaturwahl als Maus-PASS ausgeben. Technische native Resize-Beobachtungen
+betreffen08 und10, nicht09; sie schließen keinen menschlichen Punkt. Native
+Automation, technische Nachweise und dieser unassistierte Human-Lauf bleiben
+getrennt. Ein allgemeiner Stadtbrand ersetzt insbesondere keinen Pumpenbrand.
+Wenn die tatsächlich versorgende Pumpe nicht rechtzeitig natürlich brennt,
+bleibt dieser menschliche Unterfall BLOCKED/NOT_RUN; kein erzwungenes Feuer als
+unassistierten Ablauf ausgeben.
+
+Noch offene FAIL/BLOCKED/NOT_RUN-Zeilen mit Videozeit, tatsächlichem Zustand und
+Folgeauftrag sammeln. Erst echte menschliche Beobachtung füllt das Ergebnisfeld;
+kein automatischer Gesamtbericht und kein Formular gewährt vorab „Agriculture
+Feature Complete“ oder Original-Parität.
+
+## Historische Checklisten und technische Identitäten
+
+Die folgenden früheren Rule41/38-Anleitungen und Ergebnisse sind ausschließlich
+historisch. Ihre953-Datei-Freeze, älteren Binärdateien und gespeicherten Zustände
+identifizieren **nicht** den aktuellen Rule42-Retest. Ihre Human-Ergebnisse
+bleiben ebenfalls NOT_RUN. Für den neuen Lauf gilt nur der aktuelle Block oben.
+
+### Historische Agriculture-Human-Checklisten
 
 All human checks below are **NOT_RUN**. Mark each **PASS / FAIL / NOT_RUN**
 only after you perform it. Automated World tests, scripted SDL and native Metal

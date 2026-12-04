@@ -2833,6 +2833,18 @@ if(BUILD_TESTING)
             --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
         set_tests_properties(fire-bootstrap-paid-replay PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE
             SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME agriculture42-mixed-replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_agriculture42_mixed_replay.py
+            --executable $<TARGET_FILE:openemperor-advanced-food-logistics-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}")
+        set_tests_properties(agriculture42-mixed-replay PROPERTIES TIMEOUT 4200 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+        add_test(NAME agriculture42-lifecycle-replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/tests/test_complete_agriculture_reconfiguration_replay.py
+            --executable $<TARGET_FILE:openemperor-complete-agriculture-reconfiguration-acceptance>
+            --data "${OPENEMPEROR_ORIGINAL_MODEL_TEST_ROOT}" --latest42)
+        set_tests_properties(agriculture42-lifecycle-replay PROPERTIES TIMEOUT 4200 RUN_SERIAL TRUE
+            SKIP_RETURN_CODE 77 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
         add_test(NAME agriculture-paid-complete-reconfiguration-city-real COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_SOURCE_DIR}/tests/test_paid_complete_city.py
             --creator-executable $<TARGET_FILE:openemperor-paid-complete-city-creator>
