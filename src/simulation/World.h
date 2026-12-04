@@ -617,6 +617,39 @@ struct AgriculturePlacementInspection {
     std::int64_t cost=0,funds=0;
     std::optional<int> source_fertility;
 };
+enum class ShoreCellRole : std::uint16_t { Body=1,Water=2,Land=4,Dock=8,Seed=16 };
+enum class ShoreCellCheck : std::uint32_t {
+    InBounds=1U<<0,Boundary=1U<<1,WaterPermission=1U<<2,LandPermission=1U<<3,
+    Unprotected=1U<<4,ZeroHeight=1U<<5,RawTerrain=1U<<6,NoInfrastructure=1U<<7,
+    NoOwner=1U<<8,Empty=1U<<9,NoDitch=1U<<10,NoActor=1U<<11,NoWorker=1U<<12,
+    NoFixedPassage=1U<<13
+};
+struct ShorePlacementCell {
+    Cell cell{};
+    std::uint16_t roles=0;
+    std::uint32_t required=0,evaluated=0,passed=0,failed=0;
+    std::optional<std::uint32_t> raw;
+    std::optional<std::int8_t> height;
+    std::optional<BuildingId> owner;
+    bool has_role(ShoreCellRole role) const noexcept {return (roles&static_cast<std::uint16_t>(role))!=0;}
+    bool check_evaluated(ShoreCellCheck check) const noexcept {return (evaluated&static_cast<std::uint32_t>(check))!=0;}
+    bool check_passed(ShoreCellCheck check) const noexcept {return (passed&static_cast<std::uint32_t>(check))!=0;}
+    bool check_failed(ShoreCellCheck check) const noexcept {return (failed&static_cast<std::uint32_t>(check))!=0;}
+    std::uint32_t unknown_checks() const noexcept {return required&~evaluated;}
+};
+// Diagnostic sink for the existing shore validators. Unevaluated checks remain
+// unknown after an ordinary early return. Seed-only cells grant no admission.
+struct ShorePlacementInspection {
+    bool supported=false;
+    CommandResult validation{};
+    std::uint8_t orientation=0;
+    std::array<ShorePlacementCell,32> cells{};
+    std::size_t cell_count=0;
+    std::optional<Cell> first_failure_cell;
+    std::string explanation;
+    std::size_t lifetime_bodies=0,body_limit=0,lifetime_channels=0,channel_limit=0;
+    std::int64_t cost=0,funds=0;
+};
 struct RoadBatchValidation {
     bool accepted=false;
     std::string reason;
@@ -1340,6 +1373,9 @@ public:
     // Field/plant UI callers must gate their command domain. Unsupported
     // commands still receive their unchanged ordinary validate() result.
     AgriculturePlacementInspection inspect_agriculture_placement(Command command) const;
+    // Pump/Quay only; unsupported commands retain ordinary validation without
+    // publishing shore facts. No inspected cell becomes saved authority.
+    ShorePlacementInspection inspect_shore_placement(Command command) const;
     CommandResult execute(Command command);
     RoadBatchValidation validate_road_batch(std::span<const Cell> cells) const;
     CommandResult execute_road_batch(std::span<const Cell> cells);
@@ -1656,14 +1692,14 @@ private:
     void initialize_fishing_sites();
     void advance_fishing();
     void validate_fishing_context() const;
-    CommandResult validate_fishing_command(Command) const;
+    CommandResult validate_fishing_command(Command,ShorePlacementInspection* inspection=nullptr) const;
     CommandResult execute_fishing_command(Command);
     bool fishing_boat_cell_allowed(Cell,BuildingId) const;
     bool fishing_boat_edge_allowed(Cell,Cell,BuildingId) const;
     bool fishing_boat_cell_claimed(Cell) const;
 
     void credit_fishing_return(BuildingId,int);
-    CommandResult validate_irrigation_command(Command) const;
+    CommandResult validate_irrigation_command(Command,ShorePlacementInspection* inspection=nullptr) const;
     CommandResult execute_irrigation_command(Command);
     void validate_irrigation_model() const;
     void refresh_irrigation();

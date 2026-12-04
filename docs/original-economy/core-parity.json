@@ -3689,17 +3689,19 @@
       "src/simulation/SaltSpicesMealsState.h": "0bed33ae2de00d9fda69f4eed93dfe1a3fc7346e68afa510edd9acc48d952049",
       "src/simulation/SeasonalAgricultureRules.cpp": "d50a6b38bb01c435c836c173bef061af8757809dbe439ed20c10ee704406be2d",
       "src/simulation/SeasonalAgricultureState.h": "318350c5c596b5e62f5b190cc2dce691b6d15011833de485e2446ff22ddb8fb9",
+      "src/simulation/ShorePlacementDiagnostics.h": "ac135f868015e1e51f75f4cb4dd332152e045207441bfb41a2f97687761d536a",
       "src/simulation/SourceCellRamp.h": "f3e394396925b3830957e3b7b674a06c3a956464d161c4e2a93008e79b1ec4d1",
-      "src/simulation/World.cpp": "a79c9c28832b4f53a9f0d51a5752219e033394f4e740d16826dadb82c39eaf59",
-      "src/simulation/World.h": "4e72cb0d23698886465860b98adab464be76468a35e2e06e203b167336cc8dc9",
+      "src/simulation/World.cpp": "c6d455ab0a90058a9e29c06cd9cd412e643c20275c16d8ab87c25cccb49127c6",
+      "src/simulation/World.h": "315b154a4678beedf3b1b051629de8c3bda410975c3426fd3c4911098db09a8e",
       "src/simulation/WorldAdvancedFoodLogistics.cpp": "588ce5984fb460401451b2a9043cdc4a43237b3892fa0b1b5bc305b88370becd",
       "src/simulation/WorldAgricultureReconfiguration.cpp": "4edaa8b913942f3ea8faf4a02ccbdb79c8e42846cf51716e7766cfd78ba1dd8d",
       "src/simulation/WorldFire.cpp": "95e12a2f9bce2e230440723c935e1c3aef8044a17de18fb31d17264e2cde93ef",
+      "src/simulation/WorldFishing.cpp": "66e1f7edbfab689e3482c32efdd6f3845939273c96260bf9e17500a3ef423d93",
       "src/simulation/WorldFoodProcessing.cpp": "6abccd7299f64faa229181fbae5cdb8f25d981560df11bac9036f61a44614e28",
       "src/simulation/WorldFoodWarehouses.cpp": "ec5e7b923ba62f9a933bb944c513152dbf4f66f6ec630b3626c407e09d125b61",
       "src/simulation/WorldGrowerLifecycle.cpp": "4bf355afa1ad4b3ec0a7d48a34959fd09b85756b8bbe2201b5071dd39e495909",
       "src/simulation/WorldGrowerNavigation.cpp": "185d794666fa82f2825ed4600e385b39c35ecf143dd564676ef5e278bc41997e",
-      "src/simulation/WorldIrrigation.cpp": "588558384559500f53114bd3034497256ebd11eca7d693ffc1575267db8faf3f",
+      "src/simulation/WorldIrrigation.cpp": "cb7feb3ef86eb4710c098ef402a5a0471a585b76fd6d8ed70f755c6f340f75da",
       "src/simulation/WorldIrrigationProductivity.cpp": "4750f0c49be094a14447b714d0e97078f461060120c4048728cdfe4dbbe00f31",
       "src/simulation/WorldLandTrade.cpp": "ec018cd88fe17ea8b47a4c3ace535b8ef4400d4238e1314323607e9c092625e1",
       "src/simulation/WorldOriginalDemolition.cpp": "4553168ad448995484a2d158a64b91e8901dd8deb388cd16b39e43c77d9d4d9b",
@@ -3757,7 +3759,7 @@
       "src/simulation/original/ServiceRules.h": "4152e969bb95d5ba28f2400beef4032f8a3026ca225aed364deb0f7da805d944",
       "tools/original-rules-parity/HousingViewProbe.cpp": "d3efec7c21c7b361f96aa245c0a4929e48f3bebd0b51e02bed6be838ddc69d80",
       "tools/original-rules-parity/RuleProbe.cpp": "70f8e715f7be03d6c2ae4ec04afc5b69f13e90b05ba82174066ac208e8c8caa2",
-      "tools/original_rules_parity.py": "421803c9bc1ffbcae5f418c684cb4637e17ae736c06ea0e615a000211d7dad4b"
+      "tools/original_rules_parity.py": "67ca2c404d1984e1f47a515848ad0309750049a82c765ba6ffbf86751b5c44c9"
     }
   },
   "fork": {

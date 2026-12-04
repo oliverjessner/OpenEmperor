@@ -142,10 +142,16 @@ HOUSING_SIMULATION_DEPENDENCIES = ("original-rules-model", "original-desirabilit
 # work-area predicates. Review pins both the additive API and that helper;
 # numerical vectors and historical probe calls remain exact. A fresh comparison
 # against the matching current archives is required before publishing evidence.
+# Shore inspection adds another nonserialized observation and optional sinks
+# inside the existing Pump/Quay predicates. Their no-sink short-circuit order,
+# terrain/claims and saved layouts remain unchanged. Review binds the collector
+# and affected Fishing runtime source as well; this establishes no Original
+# shoreline, ecology or navigation parity.
 REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalCultureState.h": "c577ef5b6111833508a718b967be649597dce55e",
-    "World.h": "3673aa58aec6f75adc715c98e063ce1fcbe64bbe",
+    "World.h": "2e33d0fad8f3081229e395c64bf6876ea8d22bc4",
     "AgriculturePlacementGeometry.h": "6c7f8eb356ed7d605ef459694844dc839d6fc16c",
+    "ShorePlacementDiagnostics.h": "e00ecc435b5457fdcc140406c52314cdbb003e70",
     "GrowerNavigationState.h": "b08f36ade9f77e064936bbe247070d4ed52302ec",
     "GrowerLifecycleState.h": "ebd1494add1e99f72948a36df5d5eea5c45a4401",
     "GrowerSourceFacts.h": "c4bbdd4ab08d1eb41bfeb87fc20c576cf8df01d1",
@@ -580,7 +586,7 @@ def current_source_hashes() -> dict[str,str]:
     sources += list((ROOT / "tools/original-rules-parity").glob("*.cpp")) + [Path(__file__).resolve(), ROOT / "src/simulation/OriginalEconomyState.h", ROOT / "src/simulation/OriginalInfluenceState.h", ROOT / "src/simulation/OriginalGoodsState.h", ROOT / "src/simulation/OriginalProductionState.h", ROOT / "src/simulation/OriginalFoodState.h", ROOT / "src/simulation/OriginalServicesState.h", ROOT / "src/simulation/OriginalWaterState.h", ROOT / "src/simulation/OriginalHousingState.h", ROOT / "src/simulation/OriginalIndustryState.h", ROOT / "src/simulation/OriginalFinanceState.h"]
     sources.append(ROOT / "src/simulation/OriginalFireProtectionState.h")
     sources += [ROOT / "src/simulation" / name for name in (
-        "World.cpp", "WorldGrowerNavigation.cpp", "WorldGrowerLifecycle.cpp", "WorldOriginalProduction.cpp", "WorldOriginalInfluence.cpp", "WorldIrrigation.cpp",
+        "World.cpp", "WorldGrowerNavigation.cpp", "WorldGrowerLifecycle.cpp", "WorldOriginalProduction.cpp", "WorldOriginalInfluence.cpp", "WorldIrrigation.cpp", "WorldFishing.cpp",
         "WorldOriginalFood.cpp", "WorldOriginalMarket.cpp", "WorldPhysicalFoodGrowers.cpp", "WorldSeasonalAgriculture.cpp",
         "WorldSeasonalHemp.cpp", "SeasonalAgricultureRules.cpp", "WorldPlantations.cpp",
         "WorldOriginalHemp.cpp", "WorldIrrigationProductivity.cpp", "WorldFoodProcessing.cpp",

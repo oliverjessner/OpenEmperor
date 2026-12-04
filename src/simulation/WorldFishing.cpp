@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/ShorePlacementDiagnostics.h"
 #include "simulation/original/FishingRules.h"
 #include "simulation/original/OriginalRulesModel.h"
 #include "simulation/original/OriginalScheduler.h"
@@ -17,13 +18,23 @@ bool cell_less(Cell a,Cell b) { return a.y!=b.y ? a.y<b.y:a.x<b.x; }
 template<class Rows> auto quay_at(Rows& rows,BuildingId id) {
     return std::lower_bound(rows.begin(),rows.end(),id,[](const auto& row,BuildingId key){return row.quay_id<key;});
 }
-bool source_water(const World& world,Cell cell) {
+bool source_water(const World& world,Cell cell,ShorePlacementInspection* inspection=nullptr) {
+    shore_placement_diagnostics::Collector diagnostic(inspection);
     const auto permissions=world.map_permissions();const auto terrain=world.original_terrain_facts();
-    if(!permissions || !terrain || !terrain->irrigation_complete() || !world.in_bounds(cell) ||
-        !terrain->irrigation_boundary_allowed(cell)) return false;
+    if(!permissions || !terrain || !terrain->irrigation_complete())return false;
+    if(!diagnostic.test(cell,ShoreCellCheck::InBounds,world.in_bounds(cell),"Water cell is outside the map"))return false;
+    if(!diagnostic.test(cell,ShoreCellCheck::Boundary,terrain->irrigation_boundary_allowed(cell),"Water cell is outside the supported source region"))return false;
     const auto* permission=permissions->cell_permission(cell);
-    return permission && permission->bridge_water && !permission->protected_original && permission->height==0 &&
-        terrain->raw_terrain(cell)==4U && !permissions->fixed_passage(cell);
+    const bool water_allowed=permission&&permission->bridge_water;
+    const char* water_reason=inspection&&!water_allowed&&permission&&permission->protected_original?
+        "Intake/dock cell is protected Original terrain":"Intake or dock requires source water";
+    if(!diagnostic.test(cell,ShoreCellCheck::WaterPermission,water_allowed,water_reason))return false;
+    if(!diagnostic.test(cell,ShoreCellCheck::Unprotected,!permission->protected_original,"Water cell contains protected Original data"))return false;
+    diagnostic.height(cell,permission->height);
+    if(!diagnostic.test(cell,ShoreCellCheck::ZeroHeight,permission->height==0,"Fishing water requires source height zero"))return false;
+    const auto raw=terrain->raw_terrain(cell);diagnostic.raw(cell,raw);
+    if(!diagnostic.test(cell,ShoreCellCheck::RawTerrain,raw==4U,"Intake or dock requires plain source water"))return false;
+    return diagnostic.test(cell,ShoreCellCheck::NoFixedPassage,!permissions->fixed_passage(cell),"Water cell is a fixed gate passage");
 }
 bool site_water(const World& world,Cell cell) {
     for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)
@@ -68,22 +79,36 @@ bool infrastructure(const World& world,Cell cell) {
         world.source_cell_ramp_claim(cell) || world.fixed_passage(cell);
 }
 bool quay_context(const World& world,const original::FishingQuayGeometry& shape,
-                  std::optional<BuildingId> owner={},bool historical=false) {
+                  std::optional<BuildingId> owner={},bool historical=false,ShorePlacementInspection* inspection=nullptr) {
+    shore_placement_diagnostics::Collector diagnostic(inspection);
     const auto permissions=world.map_permissions();const auto terrain=world.original_terrain_facts();
     if(!permissions || !terrain || !terrain->irrigation_complete()) return false;
-    for(const auto cell:shape.water) if(!source_water(world,cell)) return false;
+    for(const auto cell:shape.water) if(!source_water(world,cell,inspection)) return false;
     for(const auto cell:shape.land) {
-        if(!world.in_bounds(cell) || !permissions->building_allowed(cell) || permissions->protected_original(cell) ||
-            permissions->cell_height(cell)!=0 || (terrain->raw_terrain(cell)&0x87375a6fU)!=0) return false;
+        if(!diagnostic.test(cell,ShoreCellCheck::InBounds,world.in_bounds(cell),"Land cell is outside the map"))return false;
+        const bool land_allowed=permissions->building_allowed(cell);
+        const char* land_reason=inspection&&!land_allowed&&permissions->protected_original(cell)?
+            "Land cell is protected Original terrain":"Body requires permitted source land";
+        if(!diagnostic.test(cell,ShoreCellCheck::LandPermission,land_allowed,land_reason))return false;
+        if(!diagnostic.test(cell,ShoreCellCheck::Unprotected,!permissions->protected_original(cell),"Land cell contains protected Original data"))return false;
+        const auto height=permissions->cell_height(cell);diagnostic.height(cell,height);
+        if(!diagnostic.test(cell,ShoreCellCheck::ZeroHeight,height==0,"Fishing land requires source height zero"))return false;
+        const auto raw=terrain->raw_terrain(cell);diagnostic.raw(cell,raw);
+        if(!diagnostic.test(cell,ShoreCellCheck::RawTerrain,(raw&0x87375a6fU)==0,"Body requires plain source land"))return false;
     }
     for(const auto cell:shape.occupied) {
         if(historical){if(!world.in_bounds(cell))return false;continue;}
-        if(!world.in_bounds(cell) || infrastructure(world,cell)) return false;
+        if(!diagnostic.test(cell,ShoreCellCheck::InBounds,world.in_bounds(cell),"Body or dock is outside the map"))return false;
+        if(!diagnostic.test(cell,ShoreCellCheck::NoInfrastructure,!infrastructure(world,cell),"Body or dock overlaps a bridge, ramp or fixed passage"))return false;
         if(owner) {
             if(world.building_owner_at(cell)!=owner || world.object_at(cell)!=Object::OriginalFishingQuay) return false;
-        } else if(world.building_owner_at(cell) || world.object_at(cell)!=Object::Empty) return false;
-        if(world.irrigation_state() && std::any_of(world.irrigation_state()->ditches.begin(),
-            world.irrigation_state()->ditches.end(),[&](const auto& ditch){return ditch.cell==cell;})) return false;
+        } else {
+            const auto body=world.building_owner_at(cell);diagnostic.owner(cell,body);
+            if(!diagnostic.test(cell,ShoreCellCheck::NoOwner,!body,"Body or dock already belongs to a paid building"))return false;
+            if(!diagnostic.test(cell,ShoreCellCheck::Empty,world.object_at(cell)==Object::Empty,"Body or dock is already occupied"))return false;
+        }
+        if(!diagnostic.test(cell,ShoreCellCheck::NoDitch,!(world.irrigation_state()&&std::any_of(world.irrigation_state()->ditches.begin(),
+            world.irrigation_state()->ditches.end(),[&](const auto& ditch){return ditch.cell==cell;})),"Body or dock overlaps an installed ditch"))return false;
     }
     return true;
 }
@@ -165,7 +190,8 @@ Position World::fishing_boat_position(FishingBoatId id) const {
     return result;
 }
 
-CommandResult World::validate_fishing_command(Command command) const {
+CommandResult World::validate_fishing_command(Command command,ShorePlacementInspection* inspection) const {
+    shore_placement_diagnostics::Collector diagnostic(inspection);
     CommandResult result{false,false,"Fishing Quay requires explicit Playable Fishing",command_sequence_,ticks_};
     if(!playable_fishing_enabled() || !fishing_ || (!fishing_food_ && !hunting_food_ && !processed_food_) || command.type!=CommandType::PlaceOriginalFishingQuay) return result;
     if(command.orientation>3) {result.reason="Fishing Quay orientation must be0..3";return result;}
@@ -173,15 +199,18 @@ CommandResult World::validate_fishing_command(Command command) const {
     try {shape=original::fishing_quay_geometry(command.cell,command.orientation);} catch(const std::exception&) {
         result.reason="Fishing Quay geometry exceeds coordinates";return result;
     }
-    if(!quay_context(*this,shape)) {result.reason="Fishing Quay requires its complete empty shoreline body, dock, eight water and two land cells";return result;}
+    diagnostic.quay(shape);
+    if(!quay_context(*this,shape,{},false,inspection)) {result.reason="Fishing Quay requires its complete empty shoreline body, dock, eight water and two land cells";return result;}
     for(const auto cell:shape.occupied) {
-        if(fishing_boat_cell_claimed(cell) || hunting_actor_cell_claimed(cell) || grower_navigation_cell_claimed(cell)) {
+        if(!diagnostic.test(cell,ShoreCellCheck::NoActor,!(fishing_boat_cell_claimed(cell)||hunting_actor_cell_claimed(cell)||grower_navigation_cell_claimed(cell)),"A physical actor occupies the body or dock or its begun edge")) {
             result.reason="Fishing Quay overlaps a physical actor or its begun edge";return result;
         }
         for(const auto& c:couriers_) if((c.role==CourierRole::OriginalPlantationGrower || c.role==CourierRole::OriginalFoodGrower || c.role==CourierRole::OriginalSeasonalHempGrower) && c.phase!=CourierPhase::IdleAtWorkshop && !c.path.empty() &&
             (c.path.at(c.path_vertex)==cell || (c.edge_progress && c.path.at(c.path_vertex+1)==cell))) {
+            diagnostic.test(cell,ShoreCellCheck::NoWorker,false,"A real worker occupies the body or dock or its begun edge");
             result.reason="Fishing Quay overlaps a physical plantation worker";return result;
         }
+        diagnostic.test(cell,ShoreCellCheck::NoWorker,true,"");
     }
     if(fishing_->quays.size()>=fishing_quay_limit || buildings_.size()>=Rules::original_production_building_limit ||
         couriers_.size()+fishing_->quays.size()+grower_navigation_tracks_.size()+

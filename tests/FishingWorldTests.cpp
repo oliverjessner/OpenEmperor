@@ -1,4 +1,5 @@
 #include "FishingFixture.h"
+#include "core/PerformanceDiagnostics.h"
 
 #include <iostream>
 #include <map>
@@ -9,6 +10,26 @@ namespace f=oe_influence_fixture;
 namespace sim=openemperor::simulation;
 namespace orig=openemperor::original;
 using f::check;
+sim::ShorePlacementInspection inspect_shore(const sim::World& world,sim::Command command) {
+    namespace perf=openemperor::performance;
+    const auto before=world.snapshot();const auto routes=world.route_refresh_count();const auto expected=world.validate(command);
+    const auto enabled=perf::enabled();perf::set_enabled(true);perf::reset();sim::ShorePlacementInspection result;
+    for(unsigned sample=0;sample<16;++sample) {
+        result=world.inspect_shore_placement(command);const auto& actual=result.validation;
+        check(actual.accepted==expected.accepted&&actual.changed==expected.changed&&actual.reason==expected.reason&&
+            actual.sequence==expected.sequence&&actual.tick==expected.tick&&actual.diagnostic==expected.diagnostic,
+            "Shore inspection changed complete ordinary Quay validation");
+    }
+    for(std::size_t n=0;n<static_cast<std::size_t>(perf::Counter::Count);++n)
+        check(!perf::counter(static_cast<perf::Counter>(n)),"Quay inspection performed forbidden World/route/resource work");
+    perf::set_enabled(enabled);check(world.snapshot()==before&&world.route_refresh_count()==routes,
+        "Repeated Quay inspection changed paid authority or physical routes");
+    check(result.cell_count<=result.cells.size(),"Quay inspection exceeded bounded cell output");return result;
+}
+const sim::ShorePlacementCell& shore_cell(const sim::ShorePlacementInspection& result,sim::Cell cell) {
+    for(std::size_t n=0;n<result.cell_count;++n)if(result.cells[n].cell==cell)return result.cells[n];
+    throw std::runtime_error("Quay inspection omitted an actual source-context cell");
+}
 
 std::uint64_t caught(const sim::World& world) {
     std::uint64_t total=0;for(const auto& site:world.fishing_state()->sites)total+=site.caught;return total;
@@ -27,6 +48,20 @@ void all_orientations_and_atomic_refusals() {
         const auto shape=orig::fishing_quay_geometry(n::quay_origin,orientation);
         for(const auto cell:shape.water)fixture.raw[std::size_t(cell.y)*228U+std::size_t(cell.x)]=4;
         fixture.rebind();auto world=fixture.world();
+        sim::Command command{sim::CommandType::PlaceOriginalFishingQuay,n::quay_origin};command.orientation=orientation;
+        const auto preview=inspect_shore(world,command);std::array<std::size_t,4> roles{};
+        for(std::size_t n=0;n<preview.cell_count;++n) {
+            const auto& cell=preview.cells[n];roles[0]+=cell.has_role(sim::ShoreCellRole::Body);roles[1]+=cell.has_role(sim::ShoreCellRole::Water);
+            roles[2]+=cell.has_role(sim::ShoreCellRole::Land);roles[3]+=cell.has_role(sim::ShoreCellRole::Dock);
+            check(!cell.failed&&!cell.unknown_checks()&&!cell.has_role(sim::ShoreCellRole::Seed),
+                "Positive Quay source checks became unknown/failed or gained Pump-only seed authority");
+            if(cell.has_role(sim::ShoreCellRole::Water))check(cell.check_passed(sim::ShoreCellCheck::ZeroHeight)&&
+                cell.check_passed(sim::ShoreCellCheck::Unprotected)&&cell.check_passed(sim::ShoreCellCheck::NoFixedPassage),
+                "Quay water lost its exact source height/protection/fixed-passage checks");
+        }
+        check(preview.supported&&preview.validation.accepted&&!preview.first_failure_cell&&preview.orientation==orientation&&
+            roles==std::array<std::size_t,4>{4,8,2,1}&&preview.cost==world.construction_cost(command.type),
+            "Oriented Quay inspection lost its exact body/water/land/dock roles or actual price");
         const auto funds=world.treasury();const auto cost=world.construction_cost(sim::CommandType::PlaceOriginalFishingQuay);
         const auto quay=n::quay(world,n::quay_origin,orientation);
         check(world.treasury()==funds-cost && world.workforce_required(quay)==10,
@@ -38,9 +73,15 @@ void all_orientations_and_atomic_refusals() {
         const auto restored=fixture.restore(world.snapshot());
         check(restored.snapshot()==world.snapshot(),"Oriented Quay restore lost paid geometry");
         sim::Command duplicate{sim::CommandType::PlaceOriginalFishingQuay,n::quay_origin};duplicate.orientation=orientation;
+        const auto occupied=inspect_shore(world,duplicate);check(!occupied.validation.accepted&&occupied.first_failure_cell&&
+            shore_cell(occupied,*occupied.first_failure_cell).check_failed(sim::ShoreCellCheck::NoOwner)&&
+            shore_cell(occupied,*occupied.first_failure_cell).owner==quay,"Duplicate Quay lost its actual paid occupancy failure");
         n::denied(world,duplicate);
-        sim::Command invalid_orientation=duplicate;invalid_orientation.orientation=4;n::denied(world,invalid_orientation);
-        sim::Command outside{sim::CommandType::PlaceOriginalFishingQuay,{-1,0}};n::denied(world,outside);
+        sim::Command invalid_orientation=duplicate;invalid_orientation.orientation=4;
+        check(!inspect_shore(world,invalid_orientation).cell_count,"Invalid Quay orientation fabricated source cells");n::denied(world,invalid_orientation);
+        sim::Command outside{sim::CommandType::PlaceOriginalFishingQuay,{-1,0}};const auto outside_preview=inspect_shore(world,outside);
+        check(outside_preview.first_failure_cell&&shore_cell(outside_preview,*outside_preview.first_failure_cell).check_failed(sim::ShoreCellCheck::InBounds)&&
+            !shore_cell(outside_preview,*outside_preview.first_failure_cell).raw,"Outside Quay context was sampled as valid source terrain");n::denied(world,outside);
         n::denied(world,{sim::CommandType::PlaceRoad,shape.dock});
         n::denied(world,sim::demolish_building(quay));
         auto broken_fixture=n::Fixture(false);
@@ -48,8 +89,88 @@ void all_orientations_and_atomic_refusals() {
         const auto missing=shape.water.back();broken_fixture.raw[std::size_t(missing.y)*228U+std::size_t(missing.x)]=0x80;
         broken_fixture.rebind();auto broken=broken_fixture.world();
         sim::Command rejected{sim::CommandType::PlaceOriginalFishingQuay,n::quay_origin};rejected.orientation=orientation;
+        const auto missing_preview=inspect_shore(broken,rejected);const auto& missing_cell=shore_cell(missing_preview,missing);
+        check(!missing_preview.validation.accepted&&missing_preview.first_failure_cell==missing&&
+            missing_cell.check_failed(sim::ShoreCellCheck::WaterPermission)&&!missing_cell.check_evaluated(sim::ShoreCellCheck::ZeroHeight)&&
+            !missing_cell.raw&&shore_cell(missing_preview,shape.land.front()).unknown_checks(),
+            "Missing Quay water was hidden or unexecuted source checks were reported as passed");
         n::denied(broken,rejected);n::valid(world);n::valid(broken);
+
+        n::Fixture protected_fixture(false);
+        for(const auto cell:shape.water)protected_fixture.raw[std::size_t(cell.y)*228U+std::size_t(cell.x)]=4;
+        protected_fixture.rebind();
+        auto protected_permissions=protected_fixture.policy->cells();const auto protected_cell=shape.water.front();
+        auto& protected_permission=protected_permissions[std::size_t(protected_cell.y)*228U+std::size_t(protected_cell.x)];
+        protected_permission.protected_original=true;protected_permission.bridge_water=false;
+        protected_fixture.policy=std::make_shared<const sim::MapPermissions>(228,228,3,std::move(protected_permissions),std::vector<sim::FixedGatePassage>{});
+        auto protected_world=protected_fixture.world();const auto protected_preview=inspect_shore(protected_world,rejected);
+        const auto& protected_failure=shore_cell(protected_preview,protected_cell);
+        const auto bounds=static_cast<std::uint32_t>(sim::ShoreCellCheck::InBounds)|static_cast<std::uint32_t>(sim::ShoreCellCheck::Boundary);
+        const auto water=static_cast<std::uint32_t>(sim::ShoreCellCheck::WaterPermission);
+        check(!protected_preview.validation.accepted&&protected_preview.first_failure_cell==protected_cell&&
+            protected_preview.explanation.find("Intake/dock cell is protected Original terrain")==0&&
+            protected_failure.evaluated==(bounds|water)&&protected_failure.passed==bounds&&protected_failure.failed==water&&
+            (protected_failure.unknown_checks()&static_cast<std::uint32_t>(sim::ShoreCellCheck::Unprotected))&&
+            !protected_failure.check_evaluated(sim::ShoreCellCheck::ZeroHeight)&&
+            !protected_failure.check_evaluated(sim::ShoreCellCheck::RawTerrain)&&!protected_failure.raw&&!protected_failure.height,
+            "Protected Quay water lost its precise existing permission cause or evaluated unknown source predicates");
+        n::denied(protected_world,rejected);
+
+        n::Fixture protected_land_fixture(false);
+        for(const auto cell:shape.water)protected_land_fixture.raw[std::size_t(cell.y)*228U+std::size_t(cell.x)]=4;
+        protected_land_fixture.rebind();const auto land_cell=shape.land.front();
+        auto land_permissions=protected_land_fixture.policy->cells();
+        auto& land_permission=land_permissions[std::size_t(land_cell.y)*228U+std::size_t(land_cell.x)];
+        land_permission.protected_original=true;land_permission.building_allowed=false;land_permission.road_allowed=false;
+        land_permission.building_blocker=land_permission.road_blocker=sim::BuildBlocker::OriginalStructure;
+        protected_land_fixture.policy=std::make_shared<const sim::MapPermissions>(228,228,3,std::move(land_permissions),std::vector<sim::FixedGatePassage>{});
+        auto protected_land_world=protected_land_fixture.world();const auto land_preview=inspect_shore(protected_land_world,rejected);
+        const auto& land_failure=shore_cell(land_preview,land_cell);
+        const auto in_bounds=static_cast<std::uint32_t>(sim::ShoreCellCheck::InBounds);
+        const auto land=static_cast<std::uint32_t>(sim::ShoreCellCheck::LandPermission);
+        check(!land_preview.validation.accepted&&land_preview.first_failure_cell==land_cell&&
+            land_preview.explanation.find("Land cell is protected Original terrain")==0&&
+            land_failure.evaluated==(in_bounds|land)&&land_failure.passed==in_bounds&&land_failure.failed==land&&
+            (land_failure.unknown_checks()&static_cast<std::uint32_t>(sim::ShoreCellCheck::Unprotected))&&
+            !land_failure.check_evaluated(sim::ShoreCellCheck::ZeroHeight)&&
+            !land_failure.check_evaluated(sim::ShoreCellCheck::RawTerrain)&&!land_failure.raw&&!land_failure.height,
+            "Protected Quay land lost its precise existing permission cause or evaluated unknown source predicates");
+        n::denied(protected_land_world,rejected);
     }
+    for(const bool protected_cell:{false,true}) {
+        n::Fixture fixture(false);const auto shape=orig::fishing_quay_geometry(n::quay_origin,0);
+        for(const auto cell:shape.water)fixture.raw[std::size_t(cell.y)*228U+std::size_t(cell.x)]=4;
+        fixture.rebind();
+        auto permissions=fixture.policy->cells();const auto target=shape.water.front();auto& changed=permissions[std::size_t(target.y)*228U+std::size_t(target.x)];
+        if(protected_cell) {
+            changed.protected_original=true;bool denied=false;
+            try {(void)sim::MapPermissions(228,228,3,std::move(permissions),std::vector<sim::FixedGatePassage>{});}
+            catch(const std::invalid_argument& error) {denied=std::string(error.what())=="inconsistent bridge water eligibility";}
+            check(denied,"Impossible protected-and-bridge-water input reached World instead of failing its MapPermissions constructor");
+            continue;
+        }
+        changed.height=1;
+        fixture.policy=std::make_shared<const sim::MapPermissions>(228,228,3,std::move(permissions),std::vector<sim::FixedGatePassage>{});
+        auto world=fixture.world();sim::Command command{sim::CommandType::PlaceOriginalFishingQuay,n::quay_origin};
+        const auto preview=inspect_shore(world,command);const auto& failure=shore_cell(preview,target);
+        check(!preview.validation.accepted&&preview.first_failure_cell==target&&
+            failure.check_failed(sim::ShoreCellCheck::ZeroHeight)&&failure.height==1,
+            "Quay signed-height refusal lost its actual first cell/facts");
+        n::denied(world,command);
+    }
+    n::Fixture dock_fixture(false);const auto dock_shape=orig::fishing_quay_geometry(n::quay_origin,0);
+    for(const auto cell:dock_shape.water)dock_fixture.raw[std::size_t(cell.y)*228U+std::size_t(cell.x)]=4;
+    dock_fixture.rebind();auto dock_world=dock_fixture.world();
+    f::buy(dock_world,{sim::CommandType::PlaceRoad,{112,29}});f::buy(dock_world,{sim::CommandType::PlaceRoad,{117,29}});
+    f::buy(dock_world,sim::place_bridge({112,29},{117,29}));
+    sim::Command dock_command{sim::CommandType::PlaceOriginalFishingQuay,n::quay_origin};const auto dock_preview=inspect_shore(dock_world,dock_command);
+    check(!dock_preview.validation.accepted&&dock_preview.first_failure_cell==dock_shape.dock&&
+        shore_cell(dock_preview,dock_shape.dock).has_role(sim::ShoreCellRole::Dock)&&
+        shore_cell(dock_preview,dock_shape.dock).check_passed(sim::ShoreCellCheck::NoFixedPassage)&&
+        shore_cell(dock_preview,dock_shape.dock).check_failed(sim::ShoreCellCheck::NoInfrastructure),
+        "An actual paid bridge at the separate dock claim was confused with water/source eligibility");
+    n::denied(dock_world,dock_command);check(dock_fixture.restore(dock_world.snapshot()).snapshot()==dock_world.snapshot(),
+        "Refused dock construction changed the real bridge's exact restore authority");
 }
 
 void paid_boat_catch_return_food_and_five_crops() {

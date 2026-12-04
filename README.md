@@ -195,6 +195,17 @@ body/channel limits, price and available Funds. Rice requires immutable source
 fertility100; a Pump cannot bypass it and a dry valid site remains legal. A
 changed parent choice or interrupted placement gesture requires a fresh click.
 
+For Rule41 **Pump / Shift-P** and **Quay / Shift-F**, **R** cycles the displayed
+physical orientation0–3. The prepared preview labels **B** body, **W** water,
+**L** land, **D** exterior dock and **S** outflow seed. **!** marks a failed local
+condition, **?** an unevaluated condition, and **+** completed local checks.
+Wheel over tool details for the exact failed cell and reason; F1 adds raw source
+facts. A local pass does not replace the complete placement/payment check.
+Pump seeds are neutral outlets for paid Ditches; its six external intake cells
+are water context. The Quay's dock is a fifth exclusive occupied cell. An
+eligible Pump fills connected paid Ditches on the water update; Fish becomes
+stock only after actual boat return and dock unload.
+
 For a reproducible **empty Agriculture city**, use the normal menu rather than
 the direct sandbox command. Build the current checkout as above, then launch
 that file with your own data and a new private session path:

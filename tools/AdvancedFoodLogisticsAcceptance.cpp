@@ -5,6 +5,7 @@
 #include "../tests/CheckpointRecoveryProof.h"
 #include "../tests/AdvancedFoodLogisticsFixture.h"
 #include "FoodNativePlaytest.h"
+#include "simulation/original/IrrigationRules.h"
 #include <deque>
 #include <map>
 #include <set>
@@ -15,7 +16,7 @@ namespace p=oe_food_playtest;
 namespace t=oe_advanced_food_logistics_fixture;
 namespace {
 using Id=sim::BuildingId;using C=sim::CommandType;
-constexpr const char* usage="openemperor-advanced-food-logistics-acceptance --data ABS --output FRESH_.local/agri-mac17/SUBDIR [--map Cities/Chengdu.map] [--replay PRIOR_RUN_DIR]";
+constexpr const char* usage="openemperor-advanced-food-logistics-acceptance --data ABS --output FRESH_.local/agri-mac17/SUBDIR [--map Cities/Chengdu.map] [--replay PRIOR_RUN_DIR] [--shore-proof]";
 struct Input {
     fs::path path;std::string bytes;fs::perms mode;fs::file_time_type modified;
     explicit Input(fs::path value):path(std::move(value)) {
@@ -24,16 +25,18 @@ struct Input {
     }
     void unchanged()const {l::check(l::q::f::read_text(path)==bytes&&fs::status(path).permissions()==mode&&fs::last_write_time(path)==modified,"Read-only source/replay input changed");}
 };
-struct Options {fs::path data,output,map="Cities/Chengdu.map",replay;};
+struct Options {fs::path data,output,map="Cities/Chengdu.map",replay;bool shore_proof=false;};
 Options options(int argc,char** argv) {
-    std::map<std::string,std::string> values;
-    for(int n=1;n<argc;n+=2){l::check(n+1<argc,usage);const std::string key=argv[n];
-        l::check(key=="--data"||key=="--output"||key=="--map"||key=="--replay",usage);l::check(values.emplace(key,argv[n+1]).second,"Duplicate argument");}
+    std::map<std::string,std::string> values;bool shore=false;
+    for(int n=1;n<argc;++n){const std::string key=argv[n];
+        if(key=="--shore-proof"){l::check(!shore,"Duplicate shore-proof flag");shore=true;continue;}
+        l::check(n+1<argc&&(key=="--data"||key=="--output"||key=="--map"||key=="--replay"),usage);
+        l::check(values.emplace(key,argv[++n]).second,"Duplicate argument");}
     l::check(values.contains("--data")&&values.contains("--output"),usage);Options o;l::no_symlinks(values.at("--data"));o.data=fs::canonical(values.at("--data"));
     if(values.contains("--map"))o.map=values.at("--map");
     l::check(!o.map.is_absolute()&&o.map==o.map.lexically_normal()&&o.map.parent_path()=="Cities"&&o.map.extension()==".map","Require supplied relative Cities/name.map");
     if(values.contains("--replay")){l::no_symlinks(values.at("--replay"));o.replay=fs::canonical(values.at("--replay"));}
-    o.output=p::output_root(values.at("--output"),o.data,".local/agri-mac17");return o;
+    o.output=p::output_root(values.at("--output"),o.data,".local/agri-mac17");o.shore_proof=shore;return o;
 }
 struct Context {
     l::q::Context map;std::shared_ptr<const orig::OriginalRulesModel> model;
@@ -241,12 +244,188 @@ std::string sha256(std::string_view bytes) {
     std::array<unsigned char,EVP_MAX_MD_SIZE> digest{};unsigned length=0;l::check(EVP_Digest(bytes.data(),bytes.size(),digest.data(),&length,EVP_sha256(),nullptr)==1&&length==32,"QA publication SHA256 failed");
     constexpr char hex[]="0123456789abcdef";std::string out;for(unsigned n=0;n<length;++n){out.push_back(hex[digest[n]>>4U]);out.push_back(hex[digest[n]&15U]);}return out;
 }
+Json shore_inventory(const sim::World& w) {
+    const auto before=w.snapshot();Json rows=Json::array();
+    for(const auto type:{C::PlaceIrrigationPump,C::PlaceOriginalFishingQuay})for(std::uint8_t orientation=0;orientation<4;++orientation){
+        std::size_t accepted=0;Json first=nullptr,refused=nullptr;
+        for(int y=0;y<w.height();++y)for(int x=0;x<w.width();++x){
+            sim::Command c{type,{x,y}};c.orientation=orientation;const auto result=w.validate(c);
+            if(result.accepted){++accepted;if(first.is_null())first=Json::array({x,y});}
+            else if(refused.is_null())refused={{"cell",{x,y}},{"reason",result.reason}};
+        }
+        rows.push_back({{"type",type==C::PlaceIrrigationPump?"Pump":"Quay"},{"orientation",orientation},
+            {"tested",w.width()*w.height()},{"accepted",accepted},{"first_accepted",first},{"first_refused",refused}});
+    }
+    l::check(w.snapshot()==before,"Read-only four-orientation source inventory mutated World");return rows;
+}
+std::vector<sim::Cell> shore_network(const sim::World& w,Id pump,Id field,sim::Cell& cut) {
+    std::uint8_t orientation=0;for(const auto& row:w.irrigation_state()->pumps)if(row.building_id==pump)orientation=row.orientation;
+    const auto shape=orig::pump_geometry(w.building(pump).cell,orientation);const auto crop=w.building(field).cell;
+    const auto admitted=[&](const std::vector<sim::Cell>& cells,sim::Cell seed){
+        if(cells.size()<21||cells.size()>sim::irrigation_gesture_limit)return false;
+        std::set<std::pair<int,int>> unique;
+        for(const auto cell:cells)if(!unique.emplace(cell.x,cell.y).second||
+            (cell!=seed&&std::find(shape.seeds.begin(),shape.seeds.end(),cell)!=shape.seeds.end()))return false;
+        if(!w.validate_irrigation_batch(cells).accepted)return false;
+        // Discarded QA construction candidate only. World computes all paid
+        // claims and actual Field routes; no planned path is given to an actor.
+        auto candidate=w;return candidate.execute_irrigation_batch(cells).accepted&&fields_reachable(candidate);
+    };
+    for(const auto seed:shape.seeds){
+        if(!w.validate({C::PlaceIrrigationDitch,seed}).accepted)continue;
+        std::vector<sim::Cell> goals;
+        for(int dy=-5;dy<=5;++dy)for(int dx=-5;dx<=5;++dx){const sim::Cell cell{crop.x+dx,crop.y+dy};
+            if(orig::field_in_irrigation_range(crop,cell)&&w.validate({C::PlaceIrrigationDitch,cell}).accepted)goals.push_back(cell);}
+        std::stable_sort(goals.begin(),goals.end(),[&](auto a,auto b){return p::distance(seed,a)<p::distance(seed,b);});
+        if(goals.size()>24)goals.resize(24);
+        for(const auto goal:goals)for(const auto& first:p::road_options(seed,goal)){
+            if(admitted(first,seed)){cut=seed;return first;}
+            for(const sim::Cell delta:std::array<sim::Cell,4>{{{0,1},{0,-1},{1,0},{-1,0}}}){
+                const sim::Cell end{goal.x+24*delta.x,goal.y+24*delta.y};if(!w.in_bounds(end))continue;
+                for(const auto& tail:p::road_options(goal,end)){
+                    if(first.empty()||tail.empty()||first.size()+tail.size()>sim::irrigation_gesture_limit+1)continue;
+                    auto cells=first;cells.insert(cells.end(),tail.begin()+1,tail.end());
+                    if(admitted(cells,seed)){cut=seed;return cells;}
+                }
+            }
+        }
+    }
+    return {};
+}
+Id shore_pump(sim::World& w,p::Plan& paid,Id field,std::vector<sim::Cell>& network,sim::Cell& cut) {
+    std::vector<sim::Command> candidates;
+    for(int y=0;y<w.height();++y)for(int x=0;x<w.width();++x)for(std::uint8_t direction=0;direction<4;++direction){
+        sim::Command c{C::PlaceIrrigationPump,{x,y}};c.orientation=direction;
+        if(outside_fields(w,paid,sim::Object::OriginalIrrigationPump,c.cell)&&w.validate(c).accepted)candidates.push_back(c);}
+    std::stable_sort(candidates.begin(),candidates.end(),[&](const auto& a,const auto& b){return p::distance(a.cell,w.building(field).cell)<p::distance(b.cell,w.building(field).cell);});
+    if(candidates.size()>80)candidates.resize(80);
+    for(const auto c:candidates){auto candidate=w;auto plan=paid;if(!p::buy(candidate,plan,c))continue;
+        const auto id=*candidate.building_owner_at(c.cell);if(!connect(candidate,plan,id))continue;
+        auto cells=shore_network(candidate,id,field,cut);if(cells.empty())continue;
+        w=std::move(candidate);paid=std::move(plan);network=std::move(cells);return id;}
+    throw std::runtime_error("Bounded paid Pump candidates found no legal21-cell crop network with real Field access");
+}
+int shore_proof(const Options& o) {
+    Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map);Context context(o.data,o.map);
+    auto w=context.create();const auto inventory=shore_inventory(w);Json commands=Json::array(),checkpoints=Json::array();
+    l::write(o.output/"orientation-inventory.json",inventory);
+    p::Plan paid;Id pump{},quay{},field{};std::vector<sim::Cell> network;sim::Cell cut{};std::optional<Input> prior;std::vector<Input> replay_inputs;
+    const auto point=[](sim::Cell c){return Json::array({c.x,c.y});};
+    const auto cells_json=[&](const auto& cells){Json j=Json::array();for(const auto cell:cells)j.push_back(point(cell));return j;};
+    const auto command=[&](sim::Command c,const char* why){execute(w,c,commands,why);};
+    const auto ditch_batch=[&](const std::vector<sim::Cell>& cells,const char* why){
+        const auto before=w.snapshot();const auto result=w.execute_irrigation_batch(cells);
+        l::check(result.accepted,std::string(why)+": "+result.reason);
+        commands.push_back({{"tick",w.ticks()},{"kind","ditch_batch"},{"cells",cells_json(cells)},
+            {"funds_before",before.treasury},{"funds_after",w.treasury()},
+            {"sequence_before",before.command_sequence},{"sequence_after",w.command_sequence()},{"reason",why}});
+    };
+    if(o.replay.empty()){
+        l::check(p::city(w,paid,p::city_blueprints().front(),{107,134}),"Fresh ordinary Chengdu shore city was refused");
+        sim::Command wheat{C::PlaceOriginalWheatField,{107,142}};wheat.building_id=paid.farm;
+        l::check(p::buy(w,paid,wheat),"Fresh paid Wheat field was refused");field=*w.building_owner_at(wheat.cell);
+        quay=oriented_body(w,paid,C::PlaceOriginalFishingQuay);pump=shore_pump(w,paid,field,network,cut);
+    }else{
+        prior.emplace(o.replay/"shore-plan.json");const auto plan=Json::parse(prior->bytes);
+        l::check(plan.at("format")=="openemperor-paid-shore-plan-v1"&&plan.at("commands").size()<=512,"Require bounded explicit shore replay plan");
+        paid.farm=static_cast<Id>(plan.at("farm").get<unsigned>());paid.market=static_cast<Id>(plan.at("market").get<unsigned>());
+        pump=static_cast<Id>(plan.at("pump").get<unsigned>());quay=static_cast<Id>(plan.at("quay").get<unsigned>());field=static_cast<Id>(plan.at("field").get<unsigned>());
+        for(const auto& row:plan.at("commands")){const auto c=decode(row);l::check(p::buy(w,paid,c),"Independent shore paid-plan replay refused");}
+    }
+    l::check(paid.commands.size()<=512,"Fresh shore paid plan exceeds its bounded replay inventory");
+    // The existing paid construction planner above is QA only. Replay its
+    // ordinary commands into the fresh measured World before any work exists.
+    auto measured=context.create();for(const auto& c:paid.commands)execute(measured,c,commands,"paid-shore-construction");
+    l::check(measured.snapshot()==w.snapshot(),"Fresh shore construction replay differs");w=std::move(measured);
+    std::uint8_t orientation=0;for(const auto& row:w.irrigation_state()->pumps)if(row.building_id==pump)orientation=row.orientation;
+    const auto shape=orig::pump_geometry(w.building(pump).cell,orientation);
+    const auto one_seed=[&](const std::vector<sim::Cell>& path,sim::Cell seed){
+        return std::none_of(path.begin(),path.end(),[&](auto cell){return cell!=seed&&std::find(shape.seeds.begin(),shape.seeds.end(),cell)!=shape.seeds.end();});};
+    bool installed=false;
+    if(prior){const auto plan=Json::parse(prior->bytes);for(const auto& cell:plan.at("network"))network.push_back({cell[0].get<int>(),cell[1].get<int>()});
+        l::check(!network.empty()&&network.size()<=sim::irrigation_gesture_limit,"Bounded shore ditch replay required");
+        cut={plan.at("cut")[0].get<int>(),plan.at("cut")[1].get<int>()};
+        l::check(one_seed(network,cut)&&std::find(shape.seeds.begin(),shape.seeds.end(),cut)!=shape.seeds.end(),"Replay network lost its sole actual Pump seed");
+        ditch_batch(network,"paid-shore-network");installed=true;
+    }else {l::check(one_seed(network,cut),"Planned ditch network touched another Pump seed");ditch_batch(network,"paid-shore-network");installed=true;}
+    l::check(installed&&fields_reachable(w),"No ordinary paid single-seed21-cell network preserves actual Field access");
+    Json encoded=Json::array();for(const auto& c:paid.commands)encoded.push_back(encode(c));
+    const Json plan={{"format","openemperor-paid-shore-plan-v1"},{"commands",encoded},{"farm",static_cast<unsigned>(paid.farm)},
+        {"market",static_cast<unsigned>(paid.market)},{"pump",static_cast<unsigned>(pump)},{"quay",static_cast<unsigned>(quay)},
+        {"field",static_cast<unsigned>(field)},{"network",cells_json(network)},{"cut",point(cut)}};
+    l::write(o.output/"shore-plan.json",plan);
+    oe_checkpoint_recovery::Proof recovery(o.output,context.map.data,sha256);std::optional<sim::World> paired;
+    const auto capture=[&](const std::string& label){
+        t::valid(w);const auto manual=o.output/(label+".save.json");l::save::write_save(manual,context.document(w),context.map.data,context.map.mask);
+        const auto doc=l::save::read_save(manual);auto restored=context.restore(doc);l::check(restored.snapshot()==w.snapshot(),"Shore checkpoint restore differs");
+        const auto canonical=o.output/(label+".roundtrip.json");l::save::write_save(canonical,context.document(restored),context.map.data,context.map.mask);
+        l::check(l::q::f::read_text(manual)==l::q::f::read_text(canonical),"Shore canonical checkpoint bytes differ");
+        recovery.capture(label,doc,context.map.mask,w,manual,[&](const auto& d){return context.restore(d);});
+        if(!o.replay.empty()){replay_inputs.emplace_back(o.replay/manual.filename());l::check(replay_inputs.back().bytes==l::q::f::read_text(manual),"Independent shore process checkpoint differs");}
+        checkpoints.push_back({{"label",label},{"tick",w.ticks()},{"file",manual.filename().string()},
+            {"canonical_roundtrip_exact",true},{"recovery_exact",true},{"separate_process_exact",!o.replay.empty()}});paired=std::move(restored);
+    };
+    const auto act=[&](sim::Command c,const char* why){command(c,why);if(paired){l::check(paired->execute(c).accepted&&paired->snapshot()==w.snapshot(),"Paired shore command differs");}};
+    const auto wet=[&]{std::size_t n=0;for(const auto& row:w.irrigation_state()->ditches)n+=w.irrigation_ditch_wet(row.cell);return n;};
+    l::check(!w.ticks()&&!w.total_population(),"Shore construction granted time or residents");capture("paid-empty");
+    unsigned water_stage=0;std::uint64_t paused_tick=0,retained_wet=0,boat_id=0;int boat_load=0;
+    bool outward=false,catch_work=false,loaded=false,dock=false,unloaded=false,cart_saved=false,house_saved=false;
+    Id house{};int house_amount=0;Json events=Json::array();std::set<std::string> seen;
+    const auto observe=[&](const char* label){if(seen.insert(label).second){events.push_back({{"event",label},{"tick",w.ticks()},{"wet_ditches",wet()}});capture(label);}};
+    for(unsigned n=0;n<24000;++n){
+        w.tick();if(paired){paired->tick();l::check(paired->snapshot()==w.snapshot(),"Actual shore restored continuation differs");}
+        const auto work_row=std::find_if(w.irrigation_productivity_state()->work.begin(),w.irrigation_productivity_state()->work.end(),[&](const auto& row){return row.building_id==field;});
+        l::check(work_row!=w.irrigation_productivity_state()->work.end(),"Paid shore Field lost its actual work row");const auto work=*work_row;
+        if(water_stage==0&&wet()>=21){observe("supplied-network");water_stage=1;}
+        if(water_stage==1&&work.wet_work_ticks>=4&&work.bonus_work>0){
+            observe("actual-wet-crop-work");act({C::RemoveIrrigationDitch,cut},"cut-sole-paid-seed");
+            l::check(!w.irrigation_field_status(w.building(field).cell).water_available,"Paid seed cut did not really dry the crop");observe("network-cut-dry");
+            act({C::PlaceIrrigationDitch,cut},"repair-paid-seed");l::check(!w.irrigation_field_status(w.building(field).cell).water_available,"Repair skipped actual refill phase");observe("repaired-before-phase");water_stage=2;
+        }else if(water_stage==2&&wet()>=21){
+            observe("refilled-network");act(sim::set_building_operation(pump,false),"pause-paid-pump");l::check(!wet(),"Paused Pump retained wet supply");
+            paused_tick=w.ticks();retained_wet=work.wet_work_ticks;observe("pump-paused-dry");water_stage=3;
+        }else if(water_stage==3&&w.ticks()>=paused_tick+13){
+            l::check(work.wet_work_ticks==retained_wet,"Paused sole Pump granted wet crop work");act(sim::set_building_operation(pump,true),"resume-paid-pump");
+            l::check(!wet(),"Pump restart skipped actual refill phase");observe("restarted-before-phase");water_stage=4;
+        }else if(water_stage==4&&wet()>=21){observe("restarted-wet");water_stage=5;}
+        for(const auto& boat:w.fishing_state()->boats)if(boat.quay_id==quay){
+            if(!boat_id)boat_id=boat.id.value;if(boat.id.value!=boat_id)continue;
+            if(boat.phase==sim::FishingBoatPhase::Outbound&&boat.edge_progress){outward=true;observe("boat-outward");}
+            if(boat.phase==sim::FishingBoatPhase::Fishing&&boat.work_progress){catch_work=true;observe("boat-working");}
+            boat_load=std::max(boat_load,boat.cargo);
+            if(boat.phase==sim::FishingBoatPhase::Returning&&boat.cargo&&boat.edge_progress){loaded=true;observe("loaded-boat-return");}
+            if(boat.phase==sim::FishingBoatPhase::Unloading&&boat.cargo){dock=true;observe("loaded-dock");}
+        }
+        const auto quay_entry=std::find_if(w.fishing_state()->quays.begin(),w.fishing_state()->quays.end(),[&](const auto& row){return row.quay_id==quay;});
+        l::check(quay_entry!=w.fishing_state()->quays.end(),"Paid shore Quay lost its actual owner row");const auto& quay_row=*quay_entry;
+        if(!unloaded&&quay_row.unloaded){l::check(outward&&catch_work&&loaded&&dock&&quay_row.unloaded==static_cast<unsigned>(boat_load),"First Boat unload skipped actual phases or credited twice");unloaded=true;observe("quay-unloaded");}
+        for(const auto& trip:w.processed_food_state()->trips){
+            if(!cart_saved&&trip.source==quay&&trip.loaded[5]>trip.delivered[5]+trip.returned[5]){cart_saved=true;observe("loaded-fish-courier");}
+            if(trip.source==paid.market&&trip.phase==sim::OriginalGoodsTransferPhase::Completed&&trip.delivered[5]>0&&house==Id{}){house=trip.target;house_amount=trip.delivered[5];observe("fish-house-arrival");}
+        }
+        if(t::stock(w,paid.market).received[5])observe("fish-market-arrival");
+        if(house!=Id{}&&t::stock(w,house).consumed[5]>t::stock(w,house).received[5]-static_cast<std::uint64_t>(house_amount)){house_saved=true;observe("fish-house-consumed");}
+        if(water_stage==5&&unloaded&&cart_saved&&house_saved&&t::q::receipt_field(w,field).returned>0){observe("shore-complete");break;}
+    }
+    l::check(water_stage==5&&outward&&catch_work&&loaded&&dock&&unloaded&&cart_saved&&house_saved&&t::q::receipt_field(w,field).returned>0,
+        "Bounded actual shore chain did not complete water/work/real crop return and Fish consumption");
+    model.unchanged();source.unchanged();if(prior)prior->unchanged();for(const auto& input:replay_inputs)input.unchanged();
+    l::write(o.output/"commands.json",commands);
+    l::write(o.output/"report.json",{{"format","openemperor-paid-shore-proof-v1"},{"status","PASS"},{"rule",41},{"policy",3},{"schema",57},
+        {"map",o.map.generic_string()},{"map_sha256",context.terrain->source_map_sha256()},{"model_sha256",context.model->provenance().sha256},
+        {"orientation_inventory",inventory},{"events",events},{"checkpoints",checkpoints},{"recovery",recovery.report()},
+        {"pump",static_cast<unsigned>(pump)},{"quay",static_cast<unsigned>(quay)},{"field",static_cast<unsigned>(field)},
+        {"selected_boat",boat_id},{"boat_unloaded",boat_load},{"house",static_cast<unsigned>(house)},{"final_tick",w.ticks()},
+        {"source_bytes_mode_mtime_unchanged",true},{"snapshot_stock_or_population_injection",false},{"native_metal","NOT_RUN"},{"human_acceptance","NOT_RUN"}});
+    std::cout<<"PASS actual paid41 shore work, physical crop return, Boat/Fish chain and Recovery; native/human NOT_RUN\n";return 0;
+}
 } // namespace
 int main(int argc,char** argv) {
     fs::path output;
     try {
         if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
-        const auto o=options(argc,argv);output=o.output;Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map);Context context(o.data,o.map);
+        const auto o=options(argc,argv);output=o.output;if(o.shore_proof)return shore_proof(o);
+        Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map);Context context(o.data,o.map);
         auto w=context.create();Scene city;std::optional<Input> prior;
         if(o.replay.empty()){city=plan(context,w);extend_plan(context,city);}else {prior.emplace(o.replay/"plan.json");city=decode_scene(Json::parse(prior->bytes));}
         l::write(output/"plan.json",encode(city));Json commands=Json::array(),checkpoints=Json::array();
