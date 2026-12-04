@@ -27,7 +27,7 @@ the distinction between observed source selectors and authored gameplay.
 | Pump203 / Ditch202 | Existing qualified static orientations and wet/dry banks | Actual World supply and blockage; any authored work indicator follows real saved counters, not an ambient clock. |
 | Quay31 | Existing Original rasters with authored static pose order and anchors | Paid orientation, complete body/dock, actual Boat/cargo and work status; native31 animation registration remains unproved. |
 | Food Warehouse | Existing curated core Warehouse pixels | Sole Food/Goods/Aux status and real incoming/return commitments. These pixels do not qualify native Model54 geometry; the inherited paid2×2 footprint remains exact. |
-| Mill53 / FoodShop66 / Hunter Tent33 | Recognizable `AUTHORED` geometry when no qualified body is admitted | Existing paid5×5 /2×2 /2×2 footprints, actual processing/distribution/blockers. Source labels do not admit unrelated Original art. |
+| Mill53 / FoodShop66 / Hunter Tent33 | Historical generic `AUTHORED` building or two-face Tent fallback | Existing paid5×5 /2×2 /2×2 footprints, actual processing/distribution/blockers. Source labels do not admit unrelated Original art. |
 
 Missing or unsupported art uses an explicit authored fallback. Source packs
 still require atomic complete SHA-256/path/geometry admission, eager decoding
@@ -45,6 +45,41 @@ or anchor offset. Submitted meshes retain their lifetime through selection of
 that frame. Implementation coverage is not completed acceptance: final
 actual-data/native/performance results belong in [testing](testing.md), and
 human acceptance remains `NOT_RUN` until the user's post-MAC14 playtest.
+
+## Rule41 readable building fallbacks
+
+Tent33, SaltMine37, Mill53 and FoodShop66 have no admitted Original building
+role, physical record or anchor in the existing compatibility profiles.
+`OriginalModelMapping` identifies their authored gameplay separately from their
+unknown art registration. No neighboring record/bank is inferred or registered.
+
+Rule41 uses four independently drawn procedural bodies: a canvas hunting camp
+with poles and entrance, a stone Salt pit with timber frame and pale material,
+a multi-part Mill with grain handling and mechanical detail, and a Food Shop
+with striped awning and counter. Normal titles use friendly building names;
+F1 retains model IDs and the unqualified Original-art provenance. These are own
+geometry, never Original pixels or an Original operating-animation claim.
+
+The new renderer option defaults off. Rules40 and earlier retain their existing
+selectors, geometry and text. Current bodies use their unchanged paid2×2 or5×5
+footprint, shared front-cell ground anchor and ordinary painter key. Placement
+uses the same prepared geometry at partial opacity. Actual mining/processing
+work, pause, fire and supported Drain status come from the World; no animation
+clock creates production. Salt's descriptor reads its sole supplement account
+and real finite mining status. Salt retirement remains refused.
+
+Every own mesh stays within128 triangles. Four immutable preview meshes add a
+fixed CPU allowance of `4 * sizeof(AgricultureMesh)`, reported separately and
+included in total retained mesh bytes. There are no new images, file reads,
+decodes, uploads or texture allowances; the combined64-MiB asset budget remains
+unchanged. Draw and pixel hit-testing share retained immutable triangles, with
+only the existing one-display-pixel raster envelope. Transparent gaps do not
+recover an invisible body merely from ground-cell ownership. Building tools
+still use World cell placement, independently of pixel selection.
+
+Actual before/after captures, native observations and remaining mouse/human
+limits belong to the matching validation receipts; implementation alone is no
+visual or native acceptance result.
 
 ## Playable Fishing static quay presentation (Rule28)
 

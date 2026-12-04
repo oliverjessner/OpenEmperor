@@ -6,6 +6,7 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <map>
 #include <set>
@@ -143,16 +144,18 @@ struct Options {
     std::uint64_t id=0;
     unsigned frames=3000;
     int width=1440,height=1000;
+    bool baseline=false;
 };
-constexpr const char* usage="openemperor-agriculture-visual-view-acceptance --data ABS --resources ABS --input EXACT52_SAVE --output FRESH_.local/agri-mac12/SUBDIR --domain Building|Courier|Boat|Hunter|Animal --id ACTUAL_ID [--state LABEL] [--renderer software|metal] [--frames 3000] [--width 1440] [--height 1000]";
+constexpr const char* usage="openemperor-agriculture-visual-view-acceptance --data ABS --resources ABS --input EXACT52_OR57_SAVE --output FRESH_.local/agri-mac12/SUBDIR --domain Building|Courier|Boat|Hunter|Animal --id ACTUAL_ID [--state LABEL] [--renderer software|metal] [--frames 3000] [--width 1440] [--height 1000] [--baseline 1 (Rule41 Tent/Salt/Mill/Shop captures only)]";
 Options options(int argc,char** argv) {
     std::map<std::string,std::string> args;
-    for(int i=1;i<argc;i+=2){require(i+1<argc,usage);const std::string key=argv[i];require(std::set<std::string>{"--data","--resources","--input","--output","--domain","--id","--state","--renderer","--frames","--width","--height"}.contains(key),usage);require(args.emplace(key,argv[i+1]).second,"Duplicate argument");}
+    for(int i=1;i<argc;i+=2){require(i+1<argc,usage);const std::string key=argv[i];require(std::set<std::string>{"--data","--resources","--input","--output","--domain","--id","--state","--renderer","--frames","--width","--height","--baseline"}.contains(key),usage);require(args.emplace(key,argv[i+1]).second,"Duplicate argument");}
     for(const char* name:{"--data","--resources","--input","--output","--domain","--id"})require(args.contains(name),usage);
     Options o;o.data=args.at("--data");o.resources=args.at("--resources");o.input=args.at("--input");o.output=args.at("--output");o.domain=domain_from(args.at("--domain"));
     const auto integer=[&](const char* name,auto& target){if(!args.contains(name))return;const auto& text=args.at(name);const auto r=std::from_chars(text.data(),text.data()+text.size(),target);require(r.ec==std::errc{}&&r.ptr==text.data()+text.size(),"Invalid numeric argument");};
     integer("--id",o.id);integer("--frames",o.frames);integer("--width",o.width);integer("--height",o.height);
     if(args.contains("--renderer"))o.renderer=args.at("--renderer");if(args.contains("--state"))o.state=args.at("--state");
+    if(args.contains("--baseline")){require(args.at("--baseline")=="1","Only explicit --baseline 1 is supported");o.baseline=true;}
     require(o.id&&o.frames>=3&&o.frames<=6000&&o.frames%3==0&&o.width>=900&&o.width<=1920&&o.height>=600&&o.height<=1280,"Out-of-range visual request");
     require(o.renderer=="software"||o.renderer=="metal","Unknown renderer");
     for(const auto* pth:{&o.data,&o.resources,&o.input,&o.output})require(pth->is_absolute(),"All paths must be explicit absolute paths");
@@ -172,6 +175,11 @@ Json describe(const Diagnostic& d) {
 Diagnostic diagnostic(const oe::SandboxView& view,Domain domain,std::uint64_t id) {
     const auto values=view.agriculture_visual_diagnostics();const auto at=std::find_if(values.begin(),values.end(),[&](const auto& d){return d.domain==domain&&d.id==id;});
     require(at!=values.end(),"Actual subject is absent from the production agriculture cache");return *at;
+}
+std::optional<Diagnostic> baseline_diagnostic(const oe::SandboxView& view,std::uint64_t id) {
+    const auto values=view.agriculture_visual_diagnostics();
+    const auto at=std::find_if(values.begin(),values.end(),[&](const auto& d){return d.domain==Domain::Building&&d.id==id;});
+    if(at==values.end())return {};return *at;
 }
 void verify_display(const sim::World& world,const Diagnostic& d) {
     const auto position=[&](sim::Position value){require(std::abs(value.x-d.position.x)<1e-9&&std::abs(value.y-d.position.y)<1e-9,"Display position differs from the actual saved physical edge");};
@@ -269,9 +277,19 @@ Json stats(const oe::SandboxView& view) {
     const auto d=view.agriculture_display_stats();const auto walkers=view.walker_display_stats();
     require(d.active&&d.cached_entities<=82&&d.cached_actors<=58,"Presentation cache exceeded actual body/channel bounds");
     require(walkers.frame_aliases<=walkers.frame_alias_limit&&walkers.decoded_assets<=oe::assets::walker_max_unique_assets&&walkers.logical_rgba_bytes<=oe::assets::walker_max_rgba_bytes,"Walker assets exceeded the historical admission budget");
-    return {{"active",d.active},{"cached_entities",d.cached_entities},{"cached_actors",d.cached_actors},{"prepared_meshes",d.prepared_meshes},{"cpu_mesh_bytes",d.cpu_mesh_bytes},
+    Json result={{"active",d.active},{"cached_entities",d.cached_entities},{"cached_actors",d.cached_actors},{"prepared_meshes",d.prepared_meshes},{"cpu_mesh_bytes",d.cpu_mesh_bytes},
         {"prepare_count",d.prepare_count},{"prepared_tick",d.prepared_tick},{"prepared_sequence",d.prepared_sequence},
         {"building_textures",view.building_texture_count()},{"walker_textures",view.walker_texture_count()},{"walker_aliases",walkers.frame_aliases},{"walker_assets",walkers.decoded_assets},{"walker_rgba_bytes",walkers.logical_rgba_bytes}};
+    if(view.world().advanced_food_logistics_enabled()) {
+        require(d.preview_meshes==4&&d.preview_cpu_allowance==4*sizeof(oe::AgricultureMesh)&&
+            d.preview_cpu_mesh_bytes==d.preview_meshes*sizeof(oe::AgricultureMesh)&&
+            d.preview_cpu_mesh_bytes<=d.preview_cpu_allowance&&d.cpu_mesh_bytes>=d.preview_cpu_mesh_bytes,
+            "Rule41 fixed four-preview CPU allocation is missing, unaccounted or exceeds its bound");
+        result["preview_meshes"]=d.preview_meshes;
+        result["preview_cpu_mesh_bytes"]=d.preview_cpu_mesh_bytes;
+        result["preview_cpu_allowance"]=d.preview_cpu_allowance;
+    }
+    return result;
 }
 } // namespace
 int main(int argc,char** argv) {
@@ -279,7 +297,22 @@ int main(int argc,char** argv) {
     try {
         if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
         const auto o=options(argc,argv);InputGuard input(o.input);const auto document=save::read_save(o.input);
-        require(document.source_schema_version==52&&document.world.rule_version==36&&document.world.agriculture_reconfiguration&&document.world.processed_food&&document.world.original_economy&&document.world.original_economy->model_source,"Only actual Rule36/schema52 checkpoints are accepted");
+        const bool legacy=document.source_schema_version==52&&document.world.rule_version==36;
+        const bool latest=document.source_schema_version==57&&document.world.rule_version==41&&document.world.profile==sim::RulesProfile::CityV16&&
+            document.map_permissions_policy_version==3&&document.world.advanced_food_logistics&&
+            document.world.salt_spices_meals&&document.world.food_processing&&document.world.food_warehouses;
+        require((legacy||latest)&&document.world.agriculture_reconfiguration&&document.world.processed_food&&document.world.original_economy&&document.world.original_economy->model_source,
+            "Only exact Rule36/schema52 or Rule41/schema57 lineage checkpoints are accepted");
+        Json paid_subject=nullptr;
+        if(o.baseline) {
+            require(latest&&o.domain==Domain::Building&&o.id<=std::numeric_limits<std::uint32_t>::max(),"Baseline is only for four paid Rule41 buildings");
+            const auto body=std::find_if(document.world.buildings.begin(),document.world.buildings.end(),[&](const auto& b){return static_cast<std::uint64_t>(b.id)==o.id;});
+            require(body!=document.world.buildings.end()&&body->placed&&(body->kind==sim::Object::OriginalHuntersTent||body->kind==sim::Object::OriginalSaltMine37||
+                body->kind==sim::Object::OriginalMill53||body->kind==sim::Object::OriginalFoodShop66),"Baseline requires an actual placed Tent, Salt Mine, Mill or FoodShop");
+            Json cells=Json::array();for(const auto cell:sim::building_footprint_cells(document.world.profile,document.world.rule_version,body->kind,body->cell))cells.push_back({cell.x,cell.y});
+            paid_subject={{"id",o.id},{"object",static_cast<unsigned>(body->kind)},{"cell",{body->cell.x,body->cell.y}},{"paid_footprint",cells},
+                {"placed_tick",body->placed_tick},{"operating",body->operating_enabled}};
+        }
         const SourceGuard source(o.data,document.map_relative);output=p::output_root(o.output,o.data,".local/agri-mac12");watch_native=o.renderer=="metal";
 #if defined(__APPLE__)
         require(SDL_SetHint(SDL_HINT_VIDEO_DRIVER,watch_native?"cocoa":"dummy"),SDL_GetError());
@@ -290,16 +323,49 @@ int main(int argc,char** argv) {
         require(SDL_CreateWindowAndRenderer("AGRI-MAC12 actual paid agriculture visuals",o.width,o.height,watch_native?SDL_WINDOW_RESIZABLE:SDL_WINDOW_HIDDEN,&window,&renderer),SDL_GetError());
         require(SDL_GetRendererName(renderer)&&std::string(SDL_GetRendererName(renderer))==o.renderer,"Requested renderer was not selected");user_takeover();
         auto session=oe::maps::load_stored_map_session(o.data,document.map_relative,oe::maps::FootprintPolicy::EdgeByte4x4Preview,oe::maps::StoredGraphicsProfile::Slot8,oe::maps::GreatWallPresentationMode::Automatic,{},true);const auto border=session.plan.border;
-        view=oe::SandboxView::create_agriculture_reconfiguration(std::move(session),document.world.original_economy->model_source->difficulty,false);
-        view->configure_save(o.data,document.map_relative,o.input);p::configure(*view,oe::detect_and_select_visual_profiles(o.data,o.resources));view->initialize(window,renderer);
+        view=latest?oe::SandboxView::create_advanced_food_logistics(std::move(session),document.world.original_economy->model_source->difficulty,false):
+            oe::SandboxView::create_agriculture_reconfiguration(std::move(session),document.world.original_economy->model_source->difficulty,false);
+        const auto visuals=oe::detect_and_select_visual_profiles(o.data,o.resources);Json admission=nullptr;std::vector<InputGuard> metadata;
+        if(latest) {
+            require(visuals.compatibility.compatible()&&visuals.compatibility.original_building_compatible()&&
+                visuals.building_source==oe::VisualProfileSource::Builtin&&visuals.original_building_source==oe::VisualProfileSource::Builtin&&
+                !visuals.building.empty()&&!visuals.original_building.empty(),"Rule41 captures require an admitted built-in external Original asset pack");
+            const auto& pack=*visuals.compatibility.profile;Json files=Json::array(),fingerprints=Json::array();no_symlinks(pack.pack_root);std::vector<fs::path> paths;
+            for(const auto& entry:fs::directory_iterator(pack.pack_root))if(entry.path().extension()==".json") {
+                require(paths.size()<32,"Bounded compatibility metadata inventory exceeded");paths.push_back(entry.path());
+            }
+            std::sort(paths.begin(),paths.end());for(const auto& path:paths){metadata.emplace_back(path,1024U*1024U);files.push_back(path.filename().string());}
+            require(!metadata.empty(),"Admitted compatibility pack has no guarded metadata");
+            for(const auto& file:pack.files)fingerprints.push_back({{"path",file.relative_path.generic_string()},{"sha256",file.sha256}});
+            admission={{"status",oe::assets::compatibility_status_name(visuals.compatibility.status)},{"profile",pack.id},{"pack_root",pack.pack_root.string()},
+                {"files_hashed",visuals.compatibility.files_hashed},{"verified_core_fingerprints",fingerprints},{"metadata",files},
+                {"building_profile",visuals.building.string()},{"original_building_profile",visuals.original_building.string()},
+                {"original_building_status",oe::assets::compatibility_status_name(visuals.compatibility.original_building_status)},
+                {"subject_registration","Not inferred from pack admission; actual diagnostic provenance or absence is retained"}};
+        }
+        view->configure_save(o.data,document.map_relative,o.input);p::configure(*view,visuals);view->initialize(window,renderer);
         SDL_Event focus{};focus.type=SDL_EVENT_WINDOW_FOCUS_GAINED;event(*view,focus);key(*view,SDLK_F9);require(view->paused()&&view->world().snapshot()==document.world,"Normal F9 changed actual paid state");
-        require(view->render(),SDL_GetError());const auto first_pose=describe(diagnostic(*view,o.domain,o.id));const auto manual=output/"saves/manual.save.json";view->configure_save(o.data,document.map_relative,manual);
+        const auto pose=[&]()->Json {if(!o.baseline)return describe(diagnostic(*view,o.domain,o.id));
+            const auto d=baseline_diagnostic(*view,o.id);if(!d)return nullptr;verify_display(view->world(),*d);return describe(*d);};
+        require(view->render(),SDL_GetError());const auto first_pose=pose();const auto manual=output/"saves/manual.save.json";view->configure_save(o.data,document.map_relative,manual);
         const auto saved=view->save_generation();key(*view,SDLK_F5);require(view->save_generation()==saved+1&&save::read_save(manual).world==document.world,"Normal F5 changed paid authority");
+        if(latest)require(bytes(manual,input.maximum)==input.literal,"Rule41 F5 canonical bytes differ from the protected checkpoint");
         key(*view,SDLK_PERIOD);const auto step=view->world().snapshot();require(step.ticks==document.world.ticks+1,"Single Step advanced another clock");key(*view,SDLK_F9);require(view->world().snapshot()==document.world,"F9 changed exact paid checkpoint");
-        require(view->render(),SDL_GetError());require(describe(diagnostic(*view,o.domain,o.id))==first_pose,"Cold F9 changed saved actor/field display state");key(*view,SDLK_PERIOD);require(view->world().snapshot()==step,"Post-F9 continuation diverged");key(*view,SDLK_F9);
+        require(view->render(),SDL_GetError());require(pose()==first_pose,"Cold F9 changed saved actor/field display state or diagnostic availability");key(*view,SDLK_PERIOD);require(view->world().snapshot()==step,"Post-F9 continuation diverged");key(*view,SDLK_F9);
         Json captures=Json::array();for(unsigned zoom=0;zoom<3;++zoom) {
             for(unsigned tries=0;tries<3&&view->camera().zoom!=double(1U<<zoom);++tries)key(*view,SDLK_Z);
             require(view->camera().zoom==double(1U<<zoom),"Normal Z cycle missed requested zoom");
+            if(o.baseline) {
+                const auto picked=select_building_sparse(*view,renderer,static_cast<sim::BuildingId>(o.id),border);const auto d=baseline_diagnostic(*view,o.id);
+                if(d)verify_display(view->world(),*d);
+                const auto resource=stats(*view);const auto purity=pure_frames(*view,renderer,o.frames/3);const auto file="subject-"+std::to_string(1U<<zoom)+"x.png";capture(*view,renderer,output/file);
+                const auto camera=view->camera();const auto selected_id=view->selected_building();
+                captures.push_back({{"zoom",1U<<zoom},{"path",file},{"subject",d?describe(*d):Json(nullptr)},{"paid_subject",paid_subject},
+                    {"diagnostic_status",d?"AVAILABLE":"ABSENT_IN_PRODUCTION_CACHE"},{"pixel_pick",{{"status",picked?"SELECTED":"NOT_SELECTED"},
+                        {"actual_id",selected_id?Json(static_cast<unsigned>(*selected_id)):Json(nullptr)},{"normal_path_only",true}}},
+                    {"camera",{{"offset",{camera.offset.x,camera.offset.y}},{"viewport",{camera.viewport_width,camera.viewport_height}}}},
+                    {"purity",purity},{"resources",resource},{"inspector",view->inspection_lines()}});continue;
+            }
             const auto picked=select_subject(*view,renderer,o.domain,o.id,border,output);const auto d=diagnostic(*view,o.domain,o.id);verify_display(view->world(),d);require(d.submitted&&!d.art.empty(),"Submitted agriculture subject hides its art provenance");
             const auto resource=stats(*view);const auto purity=pure_frames(*view,renderer,o.frames/3);const auto file="subject-"+std::to_string(1U<<zoom)+"x.png";capture(*view,renderer,output/file);
             Json overlaps=Json::array();for(const auto& other:view->agriculture_visual_diagnostics())if(other.submitted&&(other.domain!=d.domain||other.id!=d.id)) {
@@ -308,10 +374,14 @@ int main(int argc,char** argv) {
             }
             captures.push_back({{"zoom",1U<<zoom},{"path",file},{"subject",describe(d)},{"pixel_pick",picked},{"purity",purity},{"resources",resource},{"actual_painter_overlaps",overlaps},{"inspector",view->inspection_lines()}});
         }
-        input.unchanged();source.unchanged();require(view->world().snapshot()==document.world,"Drawing/picking/inspection changed the paid World");
-        write_json(output/"report.json",{{"format","openemperor-agriculture-visual-view-v1"},{"status","PASS"},{"rule",36},{"schema",52},{"tier",watch_native?"NATIVE_METAL_SCRIPTED_SDL":"HIDDEN_SOFTWARE_SCRIPTED_SDL"},{"renderer",o.renderer},{"video_driver",SDL_GetCurrentVideoDriver()},
-            {"input",o.input.string()},{"requested_state",o.state},{"domain",domain_name(o.domain)},{"id",o.id},{"tick",document.world.ticks},{"input_preserved",true},{"private_f5_f9_exact",true},{"step_reload_replay_exact",true},{"cold_f9_pose_exact",true},{"pure_frames",o.frames},{"captures",captures},{"native_os_input","NOT_RUN"},{"human_acceptance","NOT_RUN"},{"original_runtime_parity","NOT_CLAIMED"}});
-        view->shutdown();view.reset();SDL_DestroyRenderer(renderer);renderer=nullptr;SDL_DestroyWindow(window);window=nullptr;SDL_Quit();std::cout<<"PASS actual paid agriculture view: "<<output/"report.json"<<'\n';return 0;
+        input.unchanged();source.unchanged();for(const auto& file:metadata)file.unchanged();require(view->world().snapshot()==document.world,"Drawing/picking/inspection changed the paid World");
+        Json report={{"format","openemperor-agriculture-visual-view-v1"},{"status",o.baseline?"BASELINE_ONLY":"PASS"},{"rule",document.world.rule_version},{"schema",document.source_schema_version},{"tier",watch_native?"NATIVE_METAL_SCRIPTED_SDL":"HIDDEN_SOFTWARE_SCRIPTED_SDL"},{"renderer",o.renderer},{"video_driver",SDL_GetCurrentVideoDriver()},
+            {"input",o.input.string()},{"requested_state",o.state},{"domain",domain_name(o.domain)},{"id",o.id},{"tick",document.world.ticks},{"input_preserved",true},{"private_f5_f9_exact",true},{"step_reload_replay_exact",true},{"cold_f9_pose_exact",first_pose.is_null()?Json(nullptr):Json(true)},{"pure_frames",o.frames},{"captures",captures},{"native_os_input","NOT_RUN"},{"human_acceptance","NOT_RUN"},{"original_runtime_parity","NOT_CLAIMED"}};
+        if(latest){report["asset_admission"]=admission;report["compatibility_metadata_preserved"]=true;report["canonical_f5_bytes_exact"]=true;
+            report["contract"]=sim::advanced_food_logistics_contract;report["policy"]=document.map_permissions_policy_version;}
+        if(o.baseline){report["baseline_only"]=true;report["claim_scope"]="Before-image capture only; missing diagnostics, unselected subjects and unqualified art are not visual acceptance";}
+        write_json(output/"report.json",report);
+        view->shutdown();view.reset();SDL_DestroyRenderer(renderer);renderer=nullptr;SDL_DestroyWindow(window);window=nullptr;SDL_Quit();std::cout<<(o.baseline?"BASELINE_ONLY":"PASS")<<" actual paid agriculture view: "<<output/"report.json"<<'\n';return 0;
     } catch(const std::exception& e) {
         perf::set_enabled(false);if(view)view->shutdown();view.reset();if(renderer)SDL_DestroyRenderer(renderer);if(window)SDL_DestroyWindow(window);SDL_Quit();
         if(!output.empty()&&!fs::exists(output/"report.json"))try{write_json(output/"report.json",{{"format","openemperor-agriculture-visual-view-v1"},{"status","FAIL"},{"reason",e.what()},{"human_acceptance","NOT_RUN"}});}catch(...){}

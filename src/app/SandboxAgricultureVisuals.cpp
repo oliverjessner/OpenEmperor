@@ -15,6 +15,11 @@ bool crop_object(simulation::Object kind) {
         kind==simulation::Object::OriginalRiceField || kind==simulation::Object::OriginalCabbageField ||
         kind==simulation::Object::OriginalSoybeanField || simulation::original_industry_plant(kind);
 }
+constexpr std::array readable_buildings{simulation::Object::OriginalHuntersTent,simulation::Object::OriginalSaltMine37,
+    simulation::Object::OriginalMill53,simulation::Object::OriginalFoodShop66};
+bool readable_building(simulation::Object kind) {
+    return std::find(readable_buildings.begin(),readable_buildings.end(),kind)!=readable_buildings.end();
+}
 const char* actor_kind(AgricultureActorKind kind) {
     constexpr std::array names{"Food Grower","Hemp Grower","Plantation Grower","Food Courier",
         "Fishing Boat","Hunter","Wild Pig","Pheasant","Antelope"};
@@ -30,6 +35,7 @@ void SandboxView::prepare_agriculture_visuals(bool force) {
     if(!world_ || !agriculture_reconfiguration()) {
         agriculture_visual_state_={};agriculture_actor_state_.clear();
         agriculture_actor_meshes_.clear();agriculture_building_meshes_.clear();
+        agriculture_building_previews_={};
         agriculture_world_objects_.clear();agriculture_routes_.clear();
         agriculture_object_revision_=agriculture_visual_tick_=agriculture_visual_sequence_=UINT64_MAX;
         return;
@@ -37,6 +43,12 @@ void SandboxView::prepare_agriculture_visuals(bool force) {
     if(!force && agriculture_visual_tick_==world_->ticks() &&
        agriculture_visual_sequence_==world_->command_sequence())return;
     agriculture_visual_state_=agriculture_visual::prepare(*world_,agriculture_inspection_workers_);
+    if(advanced_food_logistics()) {
+        for(std::size_t n=0;n<readable_buildings.size();++n)if(!agriculture_building_previews_[n]) {
+            const auto side=simulation::building_footprint(rules_,world_->rule_version(),readable_buildings[n]).width;
+            agriculture_building_previews_[n]=std::make_shared<const AgricultureMesh>(prepare_agriculture_building_mesh(readable_buildings[n],side,0,false,true));
+        }
+    } else agriculture_building_previews_={};
     agriculture_actor_state_.prepare(*world_);
     auto previous_actors=std::move(agriculture_actor_meshes_);
     agriculture_actor_meshes_.clear();agriculture_actor_meshes_.reserve(AgricultureActorPresentationCache::capacity);
@@ -53,18 +65,24 @@ void SandboxView::prepare_agriculture_visuals(bool force) {
     for(std::size_t i=0;i<agriculture_visual_state_.count;++i) {
         const auto& state=agriculture_visual_state_.rows[i];
         const auto side=static_cast<unsigned>(simulation::building_footprint(rules_,world_->rule_version(),state.kind).width);
+        const bool readable=advanced_food_logistics()&&readable_building(state.kind);
         const auto old=std::find_if(previous_buildings.begin(),previous_buildings.end(),[&](const auto& row){
             return row.id==state.id && row.kind==state.kind && row.side==side &&
-                row.progress==state.progress && row.target==state.target && row.wet==state.wet;
+                row.progress==state.progress && row.target==state.target && row.wet==state.wet&&row.readable_authored==readable;
         });
         auto label=std::string(agriculture_visual::phase_name(state.phase));
         if(state.target)label+=" "+std::to_string(state.progress)+"/"+std::to_string(state.target);
-        const auto mesh=state.kind==simulation::Object::OriginalHuntersTent ? std::shared_ptr<const AgricultureMesh>{}:
+        if(readable) {
+            if(state.burning)label+=" / Fire";
+            if(!state.operating)label+=" / Paused";
+            if(state.draining)label+=" / Draining";
+        }
+        const auto mesh=state.kind==simulation::Object::OriginalHuntersTent&&!readable ? std::shared_ptr<const AgricultureMesh>{}:
             old!=previous_buildings.end() ? old->mesh:
             std::make_shared<const AgricultureMesh>(crop_object(state.kind) ?
                 prepare_agriculture_crop_mesh(state.kind,state.progress,state.target,state.wet):
-                prepare_agriculture_building_mesh(state.kind,static_cast<int>(side),state.progress%4,state.wet));
-        agriculture_building_meshes_.push_back({state.id,state.kind,side,state.progress,state.target,state.wet,mesh,std::move(label)});
+                prepare_agriculture_building_mesh(state.kind,static_cast<int>(side),state.progress%4,state.wet,readable));
+        agriculture_building_meshes_.push_back({state.id,state.kind,side,state.progress,state.target,state.wet,readable,mesh,std::move(label)});
     }
     agriculture_routes_.clear();agriculture_routes_.reserve(AgricultureActorPresentationCache::capacity);
     for(const auto& actor:agriculture_actor_state_.entries()) {
@@ -126,6 +144,12 @@ std::shared_ptr<const AgricultureMesh> SandboxView::agriculture_building_mesh(si
         [&](const auto& row){return row.id==id;});
     return found==agriculture_building_meshes_.end() ? nullptr:found->mesh;
 }
+std::shared_ptr<const AgricultureMesh> SandboxView::agriculture_building_preview(simulation::Object kind) const {
+    if(!advanced_food_logistics())return {};
+    const auto at=std::find(readable_buildings.begin(),readable_buildings.end(),kind);
+    if(at==readable_buildings.end())return {};
+    return agriculture_building_previews_[static_cast<std::size_t>(at-readable_buildings.begin())];
+}
 std::uint8_t SandboxView::agriculture_road_mask(simulation::Cell cell) const {
     const auto found=std::lower_bound(agriculture_world_objects_.begin(),agriculture_world_objects_.end(),cell,
         [](const auto& row,simulation::Cell key){return row.cell.y<key.y || (row.cell.y==key.y && row.cell.x<key.x);});
@@ -181,11 +205,17 @@ SandboxView::AgricultureDisplayStats SandboxView::agriculture_display_stats() co
     stats.cached_entities=agriculture_visual_state_.count;stats.cached_actors=agriculture_actor_state_.entries().size();
     stats.prepared_meshes=agriculture_actor_meshes_.size()+static_cast<std::size_t>(std::count_if(
         agriculture_building_meshes_.begin(),agriculture_building_meshes_.end(),[](const auto& row){return bool(row.mesh);}));
+    if(advanced_food_logistics()) {
+        stats.preview_meshes=static_cast<std::size_t>(std::count_if(agriculture_building_previews_.begin(),agriculture_building_previews_.end(),[](const auto& mesh){return bool(mesh);}));
+        stats.preview_cpu_mesh_bytes=stats.preview_meshes*sizeof(AgricultureMesh);
+        stats.preview_cpu_allowance=agriculture_preview_mesh_limit*sizeof(AgricultureMesh);
+    }
     // Count unique prepared meshes, including a submitted frame retained across
     // the next publication. This diagnostic is outside frame/hover execution.
-    std::vector<const AgricultureMesh*> meshes;meshes.reserve(stats.prepared_meshes+visual_hits_.size());
+    std::vector<const AgricultureMesh*> meshes;meshes.reserve(stats.prepared_meshes+stats.preview_meshes+visual_hits_.size());
     for(const auto& row:agriculture_actor_meshes_)meshes.push_back(row.mesh.get());
     for(const auto& row:agriculture_building_meshes_)if(row.mesh)meshes.push_back(row.mesh.get());
+    for(const auto& mesh:agriculture_building_previews_)if(mesh)meshes.push_back(mesh.get());
     for(const auto& hit:visual_hits_)if(hit.agriculture_mesh)meshes.push_back(hit.agriculture_mesh.get());
     std::sort(meshes.begin(),meshes.end(),std::less<const AgricultureMesh*>{});
     meshes.erase(std::unique(meshes.begin(),meshes.end()),meshes.end());

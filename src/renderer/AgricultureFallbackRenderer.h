@@ -24,8 +24,11 @@ struct AgricultureMesh {
     double left=0,top=0,width=0,height=0;
 };
 AgricultureMesh prepare_agriculture_actor_mesh(const AgricultureActorPose&);
+// The opt-in readable style is independently authored for the paid Tent2x2,
+// Salt Mine2x2, Mill5x5 and FoodShop2x2 only. Legacy/default geometry stays exact.
 AgricultureMesh prepare_agriculture_building_mesh(simulation::Object,int footprint_side,
-                                                 unsigned actual_work_phase=0,bool supplied=false);
+                                                 unsigned actual_work_phase=0,bool supplied=false,
+                                                 bool readable_authored=false);
 AgricultureMesh prepare_agriculture_crop_mesh(simulation::Object,unsigned progress,
                                              unsigned target,bool wet);
 bool draw_agriculture_mesh(SDL_Renderer*,const AgricultureMesh&,scene::Point ground,

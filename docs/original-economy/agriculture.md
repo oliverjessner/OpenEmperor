@@ -143,6 +143,24 @@ Its explicit mode and replay produce their own evidence; default A–E logistics
 behavior remains separate. Earlier Rule33 irrigation or Rule28 fishing records
 are historical evidence, not a new Rule41 or native-pointer acceptance.
 
+### Building presentation (Rule41 UI)
+
+Hunters Tent, Salt Mine, Mill and Food Shop use independently authored,
+recognizable prepared bodies because no Original role/record/anchor has been
+qualified for them. The existing external asset pipeline stays unchanged.
+Normal41 titles omit internal model labels; F1 keeps provenance. These drawings
+do not establish Original animation or modify any paid footprint or claim.
+
+Placed bodies, translucent previews and pixel selection share the same bounded
+triangle geometry, front-cell anchors and painter order. Four preprepared
+preview meshes have a fixed explicit CPU allowance; no texture/decode/upload
+budget increases. Preparation occurs at publication, never in normal drawing
+or hit testing. Salt's added41 descriptor observes actual supplement stock,
+mining progress, physical return room and blockers without inventing work.
+Supported Drain, pause and fire use actual existing World states. Salt remains
+protected; old generations keep their selectors and refusal domains. See the
+[visual provenance and resource contract](../building-visual-profile.md#rule41-readable-building-fallbacks).
+
 ### Processing and logistics controls (Rule41 UI)
 
 The nonserialized processing placement observation uses the complete ordinary

@@ -119,6 +119,118 @@ void animal(Builder& b,const AgricultureActorPose& pose) {
     }
     if(!rear)b.rect(facing*(bird ? 8:antelope ? 14:10)-.5,bird ? -14:antelope ? -24:-9,1,1,ink);
 }
+void site_floor(Builder& b,int side,Color color) {
+    const double s=side,cy=-20*(s-1);
+    b.quad({0,cy-20*s},{40*s,cy},{0,20},{-40*s,cy},color);
+}
+AgricultureMesh readable_tent() {
+    Builder b;site_floor(b,2,Color{129,112,78,255});
+    // A ridge tent with separate canvas slopes, an open dark entrance and
+    // fixed camp equipment. None of these props represent inventory or actors.
+    b.quad({-14,-104},{38,-78},{66,-15},{7,15},Color{203,172,111,255});
+    b.triangle({-14,-104},{7,15},{-62,-19},Color{159,129,79,255});
+    b.triangle({-15,-60},{-33,-3},{0,8},Color{48,45,34,255});
+    b.triangle({-15,-60},{-46,-9},{-33,-3},Color{186,153,95,255});
+    b.triangle({-15,-60},{0,8},{7,15},Color{224,193,129,255});
+    b.line({-14,-104},{38,-78},3,wood_dark);
+    b.line({-14,-104},{-62,-19},2,wood_dark);
+    b.line({-62,-19},{7,15},2,wood_dark);
+    b.line({-14,-104},{7,15},2,wood_light);
+    for(int n=1;n<4;++n)b.line({-14+12.0*n,-104+6.0*n},{7+14.0*n,15-7.0*n},1,Color{165,132,79,255});
+    b.line({-14,-104},{-76,-19},1.2,Color{218,199,147,255});
+    b.line({38,-78},{76,-15},1.2,Color{218,199,147,255});
+    b.rect(-77,-22,3,8,wood_dark);b.rect(75,-18,3,8,wood_dark);
+    b.quad({-54,-9},{-30,3},{-24,-1},{-48,-13},wood_dark);
+    b.oval(-40,-4,12,4,Color{91,111,83,255});
+    b.line({-49,-7},{-46,0},1.5,wood_light);b.line({-37,-2},{-33,1},1.5,wood_light);
+    b.line({51,-52},{60,-40},1.8,wood_light);b.line({60,-40},{51,-28},1.8,wood_light);
+    b.line({51,-52},{51,-28},.8,Color{227,207,156,255});
+    return b.finish();
+}
+AgricultureMesh readable_salt_mine() {
+    Builder b;site_floor(b,2,Color{151,147,119,255});
+    // A stone-lined extraction pit and fixed timber lifting frame. The pale
+    // mineral surfaces are authored building detail, never a Salt stock count.
+    b.quad({0,-54},{58,-26},{0,5},{-57,-23},Color{93,96,83,255});
+    b.quad({0,-42},{39,-24},{0,-5},{-38,-24},Color{46,62,61,255});
+    b.quad({0,-54},{58,-26},{39,-24},{0,-42},Color{181,180,146,255});
+    b.quad({58,-26},{0,5},{0,-5},{39,-24},Color{126,134,118,255});
+    b.quad({0,5},{-57,-23},{-38,-24},{0,-5},Color{150,156,132,255});
+    b.quad({-57,-23},{0,-54},{0,-42},{-38,-24},Color{200,196,156,255});
+    for(int n=1;n<4;++n) {
+        b.line({-57+14.25*n,-23-7.75*n},{-38+9.5*n,-24-4.5*n},1,Color{103,111,98,255});
+        b.line({58-14.5*n,-26+7.75*n},{39-9.75*n,-24+4.75*n},1,Color{89,103,94,255});
+    }
+    b.line({-43,-17},{-43,-104},6,wood_dark);b.line({-8,-2},{-8,-86},6,wood);
+    b.line({-47,-108},{-4,-88},7,wood_light);
+    b.line({-43,-69},{-8,-44},3,wood_light);b.line({-8,-68},{-43,-43},3,wood_light);
+    b.oval(-20,-83,6,6,wood_dark);b.oval(-20,-83,3,3,wood_light,6);
+    b.line({-20,-83},{-20,-29},1.2,Color{221,200,143,255});
+    b.quad({-27,-38},{-15,-32},{-16,-19},{-28,-25},wood_dark);
+    b.line({-27,-33},{-15,-27},2,Color{164,159,128,255});
+    b.triangle({21,-8},{47,-23},{64,-7},Color{232,230,193,255});
+    b.triangle({47,-23},{71,-13},{64,-7},Color{181,191,169,255});
+    b.triangle({21,-8},{64,-7},{43,4},Color{208,217,187,255});
+    b.triangle({-30,-1},{-13,-15},{7,2},Color{226,226,194,255});
+    return b.finish();
+}
+AgricultureMesh readable_mill(unsigned phase) {
+    Builder b;site_floor(b,5,Color{128,116,85,255});
+    b.quad({-155,-80},{0,-4},{0,-69},{-155,-145},Color{189,164,119,255});
+    b.quad({0,-4},{155,-80},{155,-145},{0,-69},Color{139,119,87,255});
+    b.quad({-164,-145},{0,-230},{164,-145},{0,-61},Color{103,98,77,255});
+    b.line({-164,-145},{0,-61},3,wood_dark);b.line({0,-61},{164,-145},3,wood_dark);
+    for(int n=1;n<5;++n)b.line({-164+32.8*n,-145-17.0*n},{32.8*n,-61-16.8*n},1.5,Color{135,126,91,255});
+    b.quad({-39,-19},{-7,-3},{-7,-55},{-39,-71},wood_dark);
+    b.line({-20,-12},{-20,-58},2,wood_light);
+    for(const double x:{-115.,-75.}) {
+        const double y=-80+(x+155)*76/155;
+        b.quad({x,y-24},{x+23,y-13},{x+23,y-38},{x,y-49},Color{62,78,69,255});
+        b.line({x+11,y-19},{x+11,y-44},2,wood_light);
+        b.line({x,y-36},{x+23,y-25},2,wood_light);
+    }
+    b.quad({49,-45},{74,-57},{74,-83},{49,-71},Color{63,77,66,255});
+    b.line({61,-51},{61,-77},2,wood_light);b.line({49,-58},{74,-70},2,wood_light);
+    // This wheel uses the caller's actual prepared work phase only. Static
+    // frames, camera changes and pauses supply no new animation clock.
+    const P centre{116,-74};constexpr double radius=27,tau=6.28318530717958647692;
+    b.oval(centre.x,centre.y,radius,radius,wood_dark,12);
+    b.oval(centre.x,centre.y,radius-4,radius-4,Color{183,144,82,255},12);
+    for(unsigned n=0;n<6;++n) {
+        const auto angle=tau*(n+double(phase%4)/4)/6;
+        b.line(centre,{centre.x+(radius-4)*std::cos(angle),centre.y+(radius-4)*std::sin(angle)},2.5,wood_dark);
+    }
+    b.oval(centre.x,centre.y,4,4,Color{76,83,72,255},6);
+    for(const double x:{-101.,-79.}) {
+        b.oval(x,-20,11,16,Color{213,189,129,255});
+        b.line({x-5,-31},{x+5,-30},2,wood_dark);
+    }
+    return b.finish();
+}
+AgricultureMesh readable_shop() {
+    Builder b;site_floor(b,2,Color{139,120,88,255});
+    b.quad({-61,-20},{0,10},{0,-25},{-61,-55},Color{190,156,111,255});
+    b.quad({0,10},{61,-20},{61,-55},{0,-25},Color{143,112,78,255});
+    b.quad({-67,-55},{0,-92},{67,-55},{0,-20},Color{82,112,98,255});
+    b.line({-67,-55},{0,-20},2,wood_dark);b.line({0,-20},{67,-55},2,wood_dark);
+    for(int n=1;n<4;++n)b.line({-67+16.75*n,-55-9.25*n},{16.75*n,-20-8.75*n},1,Color{119,146,120,255});
+    b.quad({14,1},{31,-7},{31,-36},{14,-28},wood_dark);
+    b.quad({40,-19},{55,-26},{55,-43},{40,-36},Color{60,77,64,255});
+    b.line({47,-22},{47,-39},1.5,wood_light);b.line({40,-28},{55,-35},1.5,wood_light);
+    for(int n=0;n<5;++n) {
+        const double a=n/5.0,c=(n+1)/5.0;
+        b.quad({-59+59*a,-38+30*a},{-59+59*c,-38+30*c},{-67+59*c,-18+30*c},{-67+59*a,-18+30*a},
+            n%2 ? Color{227,208,156,255}:Color{170,76,58,255});
+    }
+    b.line({-67,-18},{-8,12},2,wood_dark);
+    b.line({-67,-18},{-67,0},2,wood_dark);b.line({-8,12},{-8,18},2,wood_dark);
+    b.quad({-52,-12},{-11,9},{-11,17},{-52,-4},wood_dark);
+    b.quad({-56,-16},{-10,7},{-14,12},{-60,-11},wood_light);
+    b.line({-39,-5},{-39,2},1.5,wood);b.line({-25,2},{-25,9},1.5,wood);
+    b.oval(-42,-15,6,7,Color{180,147,91,255});b.oval(-42,-21,6,2,straw,6);
+    b.oval(-23,-5,6,7,Color{152,101,64,255});b.oval(-23,-11,6,2,wood_light,6);
+    return b.finish();
+}
 } // namespace
 
 AgricultureMesh prepare_agriculture_actor_mesh(const AgricultureActorPose& pose) {
@@ -170,8 +282,14 @@ AgricultureMesh prepare_agriculture_actor_mesh(const AgricultureActorPose& pose)
     return b.finish();
 }
 
-AgricultureMesh prepare_agriculture_building_mesh(simulation::Object kind,int side,unsigned phase,bool supplied) {
+AgricultureMesh prepare_agriculture_building_mesh(simulation::Object kind,int side,unsigned phase,bool supplied,bool readable_authored) {
     if(side<1 || side>5)throw std::logic_error("Agriculture fallback footprint outside supported geometry");
+    if(readable_authored) {
+        if(side==2&&kind==simulation::Object::OriginalHuntersTent)return readable_tent();
+        if(side==2&&kind==simulation::Object::OriginalSaltMine37)return readable_salt_mine();
+        if(side==5&&kind==simulation::Object::OriginalMill53)return readable_mill(phase);
+        if(side==2&&kind==simulation::Object::OriginalFoodShop66)return readable_shop();
+    }
     Builder b;const bool mill=kind==simulation::Object::OriginalMill53;
     const bool shop=kind==simulation::Object::OriginalFoodShop66;
     const bool pump=kind==simulation::Object::OriginalIrrigationPump;

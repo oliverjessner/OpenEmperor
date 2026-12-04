@@ -4681,7 +4681,7 @@ bool SandboxView::prepared_tool_context_current() const {
     const auto cell=hovered_?hovered_:tool_preview_cell_;
     const auto parent=placement_family(tool_)?active_placement_parent():selected_building();
     const auto orientation=tool_==47?irrigation_orientation_:tool_==49?fishing_orientation_:std::uint8_t{0};
-    return world_&&cell&&tool_context_world_==world_.get()&&prepared_tool_==tool_&&prepared_tool_cell_==cell&&
+    return world_&&cell&&prepared_tool_preview_&&tool_context_world_==world_.get()&&prepared_tool_==tool_&&prepared_tool_cell_==cell&&
         prepared_tool_parent_==parent&&prepared_tool_orientation_==orientation&&tool_context_tick_==world_->ticks()&&
         tool_context_sequence_==world_->command_sequence()&&tool_context_road_revision_==world_->road_revision();
 }
@@ -4693,10 +4693,17 @@ simulation::CommandResult SandboxView::displayed_placement_preview(simulation::C
 }
 void SandboxView::prepare_tool_context(bool force) {
     if(!advanced_food_logistics()||!world_)return;
-    if(!tool_preview_cell_||tool_==5) {tool_preview_reason_.clear();prepared_tool_preview_.reset();agriculture_placement_.reset();shore_placement_.reset();processing_placement_.reset();return;}
+    if(!tool_preview_cell_||tool_==5) {
+        tool_preview_reason_.clear();prepared_tool_preview_.reset();agriculture_placement_.reset();shore_placement_.reset();processing_placement_.reset();
+        // A cleared payload cannot retain a reusable cache key. Returning
+        // from Select to the same tool/cell still needs one fresh preparation.
+        tool_context_world_=nullptr;prepared_tool_=-1;prepared_tool_cell_.reset();prepared_tool_parent_.reset();
+        prepared_tool_orientation_=UINT8_MAX;tool_context_tick_=tool_context_sequence_=tool_context_road_revision_=UINT64_MAX;
+        return;
+    }
     const auto parent=placement_family(tool_)?active_placement_parent():selected_building();
     const auto orientation=tool_==47?irrigation_orientation_:tool_==49?fishing_orientation_:std::uint8_t{0};
-    if(!force&&tool_context_world_==world_.get()&&tool_context_tick_==world_->ticks()&&tool_context_sequence_==world_->command_sequence()&&
+    if(!force&&prepared_tool_preview_&&tool_context_world_==world_.get()&&tool_context_tick_==world_->ticks()&&tool_context_sequence_==world_->command_sequence()&&
         tool_context_road_revision_==world_->road_revision()&&
         prepared_tool_==tool_&&prepared_tool_cell_==tool_preview_cell_&&prepared_tool_parent_==parent&&
         prepared_tool_orientation_==orientation)return;
@@ -6017,6 +6024,18 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         if (selecting && (debug_open_ || boat_pixel) && pointer_ && select_visual(*pointer_)) {
             cancel_gesture(); refresh_hover(); return;
         }
+        if(selecting&&advanced_food_logistics()&&cell) {
+            // These prepared bodies are selected from visible submitted
+            // triangles above, never recovered from an invisible paid tile.
+            // This also refuses a ground-only hit before a fresh frame exists.
+            // Other ground cells and construction tools retain their own rules.
+            const auto owner=world_->building_owner_at(*cell);
+            if(owner&&agriculture_building_preview(world_->building(*owner).kind)) {
+                clear_visual_selection();selected_.reset();cancel_gesture();
+                last_message_="Point at a visible part of the building to select it";
+                refresh_hover();return;
+            }
+        }
         if(cell && ramp_start_ && tool_==15) {
             (void)execute(world_->source_cell_ramps_supported() ? simulation::place_source_cell_ramp(*ramp_start_,*cell):
                 simulation::place_ramp(*ramp_start_,*cell));
@@ -6928,6 +6947,8 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
             }
             if (role && !placement_preview) ++building_placeholder_fallbacks_[assets::role_index(*role)];
             const auto side=simulation::building_footprint(rules_,world_->rule_version(),object).width;
+            if(placement_preview)if(const auto mesh=agriculture_building_preview(object))
+                return draw_agriculture_mesh(renderer_,*mesh,center,camera_.zoom,true);
             if(agriculture_reconfiguration() && !placement_preview)
                 if(const auto owner=world_->building_owner_at(cell))if(const auto mesh=agriculture_building_mesh(*owner))
                     return draw_agriculture_mesh(renderer_,*mesh,center,camera_.zoom) &&
@@ -7254,6 +7275,7 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
             visual_role(*hovered_,object,true):std::nullopt;
         const bool vacant_foundation=original_production_fixture() && object==simulation::Object::Household;
         if (result.accepted && (vacant_foundation || object==simulation::Object::Well || object==simulation::Object::OriginalInfluenceSource || object==simulation::Object::HealthPost ||
+            agriculture_building_preview(object) ||
             (resolved_building_entry(*hovered_,object,true) && building_visuals_active() && building_sprite_) ||
             (role && building_visuals_active() && building_sprite_ &&
              building_profile_ && building_entry(*role)))) {
@@ -8420,7 +8442,15 @@ void SandboxView::prepare_production_inspection(bool force) {
         const bool staffed=visual?visual->staffed:assigned>=need;
         const bool fire=visual?visual->burning:world_->building_on_fire(body.id);
         const bool operating=visual?visual->operating:body.operating_enabled;
-        add(std::string(object_name(body.kind))+" #"+std::to_string(static_cast<unsigned>(body.id)));
+        const char* title=object_name(body.kind);
+        switch(body.kind) {
+        case simulation::Object::OriginalHuntersTent:title="Hunters Tent";break;
+        case simulation::Object::OriginalSaltMine37:title="Salt Mine";break;
+        case simulation::Object::OriginalMill53:title="Mill";break;
+        case simulation::Object::OriginalFoodShop66:title="Food Shop";break;
+        default:break;
+        }
+        add(std::string(title)+" #"+std::to_string(static_cast<unsigned>(body.id)));
         add(std::string("Operation: ")+(fire?"Fire":!operating?"Paused":"Running")+(world_->agriculture_draining(body.id)?" / Draining":""));
         add("Workers assigned/required: "+std::to_string(assigned)+"/"+std::to_string(need));
         add("City workers: available "+std::to_string(supply)+" / required "+std::to_string(required)+" / assigned "+std::to_string(used));
@@ -8466,6 +8496,7 @@ void SandboxView::prepare_production_inspection(bool force) {
         if(body.kind==simulation::Object::OriginalSaltMine37)activity=supplement->mined>=simulation::salt_mine_deposit?"Finite Salt deposit exhausted":
             "Mining: "+std::to_string(supplement->mining_progress)+"/80 fully staffed ticks; "+supplement->blocker;
         if(visual&&visual->cargo)activity="Loaded return: cargo "+std::to_string(visual->cargo)+" on worker; not source stock";
+        else if(visual&&body.kind==simulation::Object::OriginalSaltMine37)activity="Mining progress "+std::to_string(visual->progress)+"/80 | "+supplement->blocker;
         else if(visual&&visual->working&&visual->target)activity=std::string(body.kind==simulation::Object::OriginalFoodFarm||source!=body.id?"At-field work ":"Production work ")+std::to_string(visual->progress)+"/"+std::to_string(visual->target);
         else if(visual&&visual->working&&body.kind==simulation::Object::OriginalIrrigationPump)activity="Supplying connected paid Ditches";
         if(visual&&!visual->cargo&&visual->harvest_target)activity=std::string(visual->working?"Harvest work ":"Ready crop; harvest work ")+std::to_string(visual->harvest_progress)+"/"+std::to_string(visual->harvest_target)+"; not received stock";
@@ -8494,7 +8525,9 @@ void SandboxView::prepare_production_inspection(bool force) {
             supplement->blocker=="Actual staffed mining; Salt requires physical Mill arrival"?
             "Continue eligible mining; Salt reaches a Mill only by physical delivery":supplement->blocker;
         if(visual) {
-            if(visual->blocked)next="Resolve the blocker below before the next production step";
+            if(body.kind==simulation::Object::OriginalSaltMine37) {
+                if(visual->blocked)next=supplement->blocker;
+            } else if(visual->blocked)next="Resolve the blocker below before the next production step";
             else if(visual->returning)next="Wait for the worker to return before the next trip";
             else if(visual->harvest_target)next="Continue harvest work; wait for pickup and return";
             else if(body.kind==simulation::Object::OriginalHempFarm||body.kind==simulation::Object::OriginalHempField||simulation::original_industry_plant(body.kind))
@@ -8628,7 +8661,10 @@ void SandboxView::prepare_production_inspection(bool force) {
         // Retain the prepared route/recipe controls after the concise status;
         // F1 alone contains the full callback/model/reconfiguration provenance.
         for(const auto& row:advanced_food_lines_)if(row.first==body.id)for(const auto& text:row.second)add(text);
-        for(const auto& row:food_processing_lines_)if(row.first==body.id)for(const auto& text:row.second)add(text);
+        for(const auto& row:food_processing_lines_)if(row.first==body.id)for(const auto& text:row.second) {
+            if(text.starts_with(object_name(body.kind))||text.find("AUTHORED")!=std::string::npos||text.find("Original artwork")!=std::string::npos)continue;
+            add(text);
+        }
         add("F1: full technical / provenance details; Ctrl-O Farm, Ctrl-N Hemp Farm");
         production_inspections_.push_back(std::move(doc));
     }

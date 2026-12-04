@@ -17,7 +17,7 @@ namespace openemperor::agriculture_visual {
 // World, never a crop clock, asset selector, inventory or saved authority.
 enum class Phase : std::uint8_t {
     Initial, Growing, Ready, Harvesting, Picked, Regrowing, Resting,
-    Idle, Processing, Distributing, Waiting, Returning
+    Idle, Processing, Distributing, Waiting, Returning, Mining
 };
 
 struct State {

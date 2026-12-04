@@ -47,6 +47,15 @@ complete original-game compatibility.
   overlays. Earlier modes retain their historical visuals. See the
   [provenance matrix](docs/building-visual-profile.md#rule36-agriculture-state-presentation-agri-mac12).
 
+- **The four Rule41 building replacements are own artwork.** Hunters Tent,
+  Salt Mine, Mill and Food Shop use distinct prepared procedural bodies and
+  matching placement/pixel-selection geometry. Their Original records,
+  anchors and operating-animation registration remain unqualified. Salt work
+  and stock are observations of its real supplement state. Rules40 and earlier
+  retain their historical visuals. Current validation must be recorded for the
+  matching build; the replacement does not establish Original-art parity or
+  human/native mouse acceptance.
+
 - **Historical Agriculture reconfiguration keeps its owner refusals.** Explicit
   Rule36/schema52 and its Rule37/38 successors support only Food-field,
   plantation-plant and Pump retirement. Farmhouses, sheds, Quays, Tents, Mills,

@@ -65,7 +65,7 @@ public:
         Cache cache;cache.tick=world_.ticks();cache.sequence=world_.command_sequence();
         if(!world_.agriculture_reconfiguration_enabled())return cache;
         for(const auto& body:world_.buildings()) {
-            if(!body.placed||!supported(body.kind))continue;
+            if(!body.placed||(!supported(body.kind)&&!(world_.advanced_food_logistics_enabled()&&body.kind==sim::Object::OriginalSaltMine37)))continue;
             auto source=body.id;
             if(food_field(body.kind)) {
                 const auto* field=find_row(world_.agriculture_fields(),body.id,[](const auto& row){return row.field_id;});
@@ -94,6 +94,7 @@ public:
             else if(body.kind==sim::Object::OriginalIrrigationPump)pump(row);
             else if(body.kind==sim::Object::OriginalFishingQuay)quay(row);
             else if(body.kind==sim::Object::OriginalHuntersTent)tent(row);
+            else if(body.kind==sim::Object::OriginalSaltMine37)salt_mine(row);
             else industry(row);
         }
         return cache;
@@ -235,6 +236,17 @@ private:
         explain(row,row.cargo?"Actual Grower returning crop; source stock is separate":row.working?
             "Paid Farm's actual Grower is working a bound Field":"Paid Farm; actual Field work and physical returns only");
     }
+    void salt_mine(State& row) {
+        const auto status=world_.supplement_status(row.id);
+        row.progress=static_cast<std::uint32_t>(status.mining_progress);row.target=80;
+        row.output=status.held[0];row.incoming=status.incoming[0];row.return_reserved=status.physical_cargo;
+        // The supplement query already evaluates finite deposit, storage and
+        // retained-trip limits. Observing its result grants no mining work.
+        constexpr const char* mining="Actual staffed mining; Salt requires physical Mill arrival";
+        if(status.blocker!=mining)block(row,status.blocker.c_str());
+        row.working=!row.blocked;row.phase=row.working?Phase::Mining:Phase::Waiting;
+        explain(row,"Actual paid Salt work and stock; only physical arrival credits a Mill");
+    }
     void processor(State& row) {
         food_account(row);
         if(row.kind==sim::Object::OriginalMill53) {
@@ -364,6 +376,7 @@ const char* phase_name(Phase phase) noexcept {
     case Phase::Resting:return "Resting";case Phase::Idle:return "Idle";case Phase::Processing:return "Processing";
     case Phase::Distributing:return "Distributing";case Phase::Waiting:return "Waiting";
     case Phase::Returning:return "Returning";
+    case Phase::Mining:return "Mining";
     }
     return "Unsupported";
 }

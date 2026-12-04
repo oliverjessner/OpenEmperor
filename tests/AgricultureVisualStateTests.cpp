@@ -173,6 +173,81 @@ void rule41_missing_field_staff_season_and_real_crop_receipt_are_distinct() {
     a::valid(world);pure(world);
 }
 
+void rule41_four_paid_buildings_and_actual_finite_salt_observations() {
+    a::Fixture fixture;auto world=fixture.world();const auto city=a::build(world,{},true);
+    for(int y=110;y<=113;++y)t::f::buy(world,{sim::CommandType::PlaceRoad,{114,y}});
+    const auto tent=a::purchase(world,sim::CommandType::PlaceOriginalHuntersTent,{114,114});
+    const std::array ids{tent,city.mine,city.mill,city.shop};
+    const auto inspect=[&] {
+        const auto cache=visual::prepare(world);
+        for(const auto id:ids) {
+            const auto& body=world.building(id);const auto& row=state(cache,id);
+            check(row.id==id&&row.source==id&&row.kind==body.kind&&row.cell==body.cell&&
+                row.operating==body.operating_enabled&&row.burning==world.building_on_fire(id)&&
+                row.workers==world.workers_assigned(id)&&row.required_workers==world.workforce_required(id)&&
+                row.staffed==world.building_staffed(id)&&row.road_connected==!world.building_entrances(id).empty()&&
+                !row.draining&&!row.reason.empty(),
+                "Rule41 four-building state lost actual paid identity, staffing, road, operation or fire facts");
+        }
+        const auto actual=world.supplement_status(city.mine);const auto& mine=state(cache,city.mine);
+        check(mine.target==80&&mine.progress==actual.mining_progress&&mine.output==actual.held[0]&&
+            mine.incoming==actual.incoming[0]&&mine.return_reserved==actual.physical_cargo&&
+            mine.cargo==0&&!mine.worker&&!mine.worker_lifetime&&!mine.returning,
+            "Salt visual duplicated real cart cargo into Grower cargo or changed actual finite mining/stock observations");
+        const bool mining=actual.blocker=="Actual staffed mining; Salt requires physical Mill arrival";
+        check(mine.working==mining&&mine.phase==(mining?visual::Phase::Mining:visual::Phase::Waiting)&&
+            (mining?!mine.blocked:mine.blocked&&blocker(mine,actual.blocker.c_str())),
+            "Salt display fabricated productive work or concealed the actual World refusal");
+        return cache;
+    };
+    const auto initial=inspect();
+    check(!world.total_population()&&!state(initial,city.mine).staffed&&state(initial,city.mine).progress==0&&
+        state(initial,city.mine).output==0&&state(initial,tent).cargo==0,
+        "Paid four-building construction invented staff, mining, stock or a Hunter load");
+    for(const auto id:ids) {
+        a::operate(world,id,false);const auto cache=inspect();const auto& row=state(cache,id);
+        check(!row.operating&&row.blocked&&!row.working&&blocker(row,"Actual source or plot operation is paused"),
+            "Paused four-building state concealed operation or retained invented productive activity");
+        a::operate(world,id,true);
+    }
+    const auto protected_mine=world.snapshot();const auto refused=world.execute(sim::begin_agriculture_drain(city.mine));
+    check(!refused.accepted&&!refused.changed&&world.snapshot()==protected_mine&&!state(visual::prepare(world),city.mine).draining,
+        "A protected Salt Mine acquired a fake drain state");
+    pure(world);exact_restore(fixture,world);
+    bool working=false,mined=false,cart=false;
+    for(unsigned tick=0;tick<5000;++tick) {
+        world.tick();const auto cache=inspect();const auto actual=world.supplement_status(city.mine);
+        const auto& row=state(cache,city.mine);
+        working=working||(row.working&&row.progress>0);mined=mined||actual.mined>0;
+        if(actual.physical_cargo) {
+            check(actual.mined>0&&row.cargo==0&&row.return_reserved==actual.physical_cargo,
+                "Salt transport appeared before real mining or became a second visible owner inventory");cart=true;
+        }
+        if(working&&mined&&cart)break;
+    }
+    check(working&&mined&&cart,"Paid Salt visual test lacks actual staffed work, finite mining or a real Salt cart");
+    const auto earned=world.supplement_status(city.mine);a::operate(world,city.mine,false);
+    for(unsigned tick=0;tick<5;++tick){world.tick();const auto cache=inspect();
+        check(!state(cache,city.mine).working&&world.supplement_status(city.mine).mined==earned.mined&&
+            world.supplement_status(city.mine).mining_progress==earned.mining_progress,
+            "Paused Salt display advanced actual mining while physical trips were allowed to continue");}
+    exact_restore(fixture,world);pure(world);a::valid(world);
+    auto historical=sim::World::create_salt_spices_meals(fixture.policy,fixture.model,fixture.terrain,fixture.boundary);
+    const auto old=a::s::build(historical,true);const auto before=historical.snapshot();const auto cache=visual::prepare(historical);
+    check(cache.find(old.mill)&&cache.find(old.shop)&&!cache.find(old.mine)&&historical.snapshot()==before,
+        "Rule40 historical visuals acquired the Rule41-only Salt descriptor");pure(historical);
+    // Rule41 inherits the real Rule39 owner drain. Exercise it on a separate
+    // freshly paid, genuinely empty city, before any work or actor allocation.
+    auto draining=fixture.world();const auto owners=a::build(draining);
+    const auto empty_tent=a::purchase(draining,sim::CommandType::PlaceOriginalHuntersTent,{114,114});
+    for(const auto id:std::array{empty_tent,owners.mill,owners.shop}) {
+        t::f::buy(draining,sim::begin_agriculture_drain(id));const auto drained=visual::prepare(draining);
+        check(draining.agriculture_draining(id)&&state(drained,id).draining&&draining.building(id).placed,
+            "A real Rule41 owner drain was absent from its paid visual identity");
+    }
+    exact_restore(fixture,draining);pure(draining);a::valid(draining);
+}
+
 void exact_generation_identity_retirement_and_pure_cache() {
     t::Fixture fixture;auto world=fixture.world();constexpr std::array<std::size_t,5> crops{0,1,2,3,4};const auto city=t::q::build(world,crops);
     const auto initial=visual::prepare(world);
@@ -333,6 +408,7 @@ int main() {
         committed_processing_and_sole_food_storage_remain_observations();
         current_reconfiguration_lineage_has_paid_visuals_without_widening_history();
         rule41_missing_field_staff_season_and_real_crop_receipt_are_distinct();
+        rule41_four_paid_buildings_and_actual_finite_salt_observations();
         std::cout<<"Agriculture visual state: exact36 identities, nine earned crop phases, real cargo/return, Pump fire/refill, committed processing, sole stock, Rule41 blockers/physical receipts and pure cached lookups PASS\n";
         return 0;
     } catch(const std::exception& error) {
