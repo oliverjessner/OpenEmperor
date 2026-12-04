@@ -266,3 +266,20 @@ the test harness, so it is not the texture budget. Measured initialization is
 536.482 versus 629.322 ms. This is one finite pair on the local Mac with user
 browser activity in the background; it does not establish an FPS guarantee,
 statistical significance or another renderer/device's performance.
+
+## Rule41 Agriculture actor boundary
+
+Current Agriculture presentation does not add an Original walker role, physical
+record or animation bank. Food/Hemp Growers, Boat/fisher, Hunter, three prey
+species and the two Salt/Spices transports use explicitly authored geometry.
+Raw Food Supplier/Distributor pixels retain their existing admitted clips and
+curated profession association; their physical image admission is not native
+profession or loaded-family proof.
+
+The three source-specific plantation walking registrations documented above
+remain research evidence. They are not admitted as a complete runtime family:
+their combined alias/asset cost exceeds the unchanged profile bounds, and
+walking alone does not establish work, pickup or return-bank registration.
+No adjacent record ranges, guessed action banks or larger resource budgets
+are used to bridge that gap. The [current role matrix](../walker-visual-profile.md#rule41-transport-actors-and-normal-inspection)
+distinguishes these qualifications from own geometry and actual World state.

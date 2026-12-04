@@ -11,8 +11,9 @@ namespace openemperor {
 
 enum class AgricultureActorKind : std::uint8_t {
     FoodGrower, HempGrower, PlantationGrower, FoodCourier,
-    Boat, Hunter, WildPig, Pheasant, Antelope
+    Boat, Hunter, WildPig, Pheasant, Antelope, SaltCourier, SpicesCaravan
 };
+const char* agriculture_actor_kind_name(AgricultureActorKind);
 enum class AgricultureActorAction : std::uint8_t {
     Standing, Walking, Waiting, Working, Returning, Unloading
 };

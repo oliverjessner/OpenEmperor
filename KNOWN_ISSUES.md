@@ -47,6 +47,15 @@ complete original-game compatibility.
   overlays. Earlier modes retain their historical visuals. See the
   [provenance matrix](docs/building-visual-profile.md#rule36-agriculture-state-presentation-agri-mac12).
 
+- **Agriculture transport art remains independently authored.** Rule41 adds
+  recognizable Salt trolleys and Spices transport racks using real cargo,
+  edge counters and active trip/order lifetimes. No Original Salt/Spices,
+  Grower, Boat, Hunter or prey clip registration is claimed. Native plantation
+  walking evidence remains separate from its unadmitted runtime family and
+  unknown action banks. The normal actor Inspector distinguishes retained
+  targets from actual return destinations; existing lifetime guards remain.
+  Scripted selection and own geometry are not native mouse or human evidence.
+
 - **The four Rule41 building replacements are own artwork.** Hunters Tent,
   Salt Mine, Mill and Food Shop use distinct prepared procedural bodies and
   matching placement/pixel-selection geometry. Their Original records,

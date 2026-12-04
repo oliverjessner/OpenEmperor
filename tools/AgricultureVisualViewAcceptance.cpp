@@ -198,8 +198,27 @@ void verify_display(const sim::World& world,const Diagnostic& d) {
         for(const auto& f:world.plantations_state()->plants)if(f.plant_id==id)require(d.progress==f.growth,"Plant artwork used another plant or clock");
     } else if(d.domain==Domain::Courier) {
         const auto id=static_cast<sim::CourierId>(d.id);const auto& actor=world.courier(id);const auto actual=world.courier_position(id);require(actual.has_value(),"Drawn courier has no physical position");position(*actual);path(actor.path,actor.path_vertex,actor.edge_progress);
-        const int cargo=actor.role==sim::CourierRole::OriginalFoodGrower?world.physical_food_grower_cargo(id):actor.role==sim::CourierRole::OriginalSeasonalHempGrower?world.seasonal_hemp_grower_cargo(id):actor.role==sim::CourierRole::OriginalPlantationGrower?world.plantation_grower_cargo(id):world.original_food_cargo(id);
+        const bool supplement=actor.role==sim::CourierRole::SaltMineCourier||actor.role==sim::CourierRole::SupplementCaravan;
+        const int cargo=actor.role==sim::CourierRole::OriginalFoodGrower?world.physical_food_grower_cargo(id):actor.role==sim::CourierRole::OriginalSeasonalHempGrower?world.seasonal_hemp_grower_cargo(id):actor.role==sim::CourierRole::OriginalPlantationGrower?world.plantation_grower_cargo(id):supplement?actor.cargo:world.original_food_cargo(id);
         require(d.cargo==cargo&&d.source==actor.owner,"Drawn courier cargo/source differs from physical authority");
+        if(supplement) {
+            require(world.advanced_food_logistics_enabled()&&world.salt_spices_meals_state()&&actor.phase!=sim::CourierPhase::IdleAtWorkshop,
+                "Supplement artwork admitted an inactive/historical channel");
+            require(d.target==(actor.phase==sim::CourierPhase::Returning?std::optional{actor.owner}:actor.target),
+                "Supplement display replaced the current leg destination with a retained historical target");
+            std::uint64_t lifetime=0;
+            if(actor.role==sim::CourierRole::SaltMineCourier) {
+                for(const auto& trip:world.salt_spices_meals_state()->trips)if(trip.transfer.courier_id==id&&!trip.settled_tick) {
+                    require(!lifetime,"More than one unsettled Salt lifetime on a physical channel");lifetime=trip.transfer.sequence;
+                    require(trip.source==actor.owner&&trip.target==actor.target,"Salt artwork detached from its real trip");
+                }
+            } else for(const auto& order:world.salt_spices_meals_state()->orders)if(order.courier_id==id&&!order.completed_tick) {
+                require(!lifetime,"More than one active Caravan lifetime on a physical channel");lifetime=static_cast<std::uint32_t>(order.caravan_id);
+                require(order.mill_id==actor.owner&&order.gateway_id==actor.target,"Spices artwork detached from its real order");
+                require(actor.cargo==(order.boundary_tick?sim::supplement_import_portion:0),"Outbound reservation was drawn as physical Spices");
+            }
+            require(lifetime&&d.lifetime_id==lifetime,"Supplement artwork reused a settled or unrelated lifetime");
+        }
     } else if(d.domain==Domain::Boat) {
         const auto id=sim::FishingBoatId{d.id};const auto& values=world.fishing_state()->boats;const auto actor=std::find_if(values.begin(),values.end(),[&](const auto& a){return a.id==id;});require(actor!=values.end(),"Drawn Boat has no live identity");position(world.fishing_boat_position(id));path(actor->path,actor->path_vertex,actor->edge_progress);require(d.cargo==actor->cargo,"Drawn Boat manufactured cargo");
     } else if(d.domain==Domain::Hunter) {

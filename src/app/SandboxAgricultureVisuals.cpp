@@ -21,9 +21,7 @@ bool readable_building(simulation::Object kind) {
     return std::find(readable_buildings.begin(),readable_buildings.end(),kind)!=readable_buildings.end();
 }
 const char* actor_kind(AgricultureActorKind kind) {
-    constexpr std::array names{"Food Grower","Hemp Grower","Plantation Grower","Food Courier",
-        "Fishing Boat","Hunter","Wild Pig","Pheasant","Antelope"};
-    return names.at(static_cast<std::size_t>(kind));
+    return agriculture_actor_kind_name(kind);
 }
 const char* actor_action(AgricultureActorAction action) {
     constexpr std::array names{"Standing","Walking","Waiting","Working","Returning","Unloading"};
@@ -58,7 +56,7 @@ void SandboxView::prepare_agriculture_visuals(bool force) {
         });
         const auto mesh=old==previous_actors.end() ?
             std::make_shared<const AgricultureMesh>(prepare_agriculture_actor_mesh(actor.pose)):old->mesh;
-        agriculture_actor_meshes_.push_back({actor,mesh});
+        agriculture_actor_meshes_.push_back({actor,mesh,advanced_food_logistics()?prepare_actor_inspection(actor):std::vector<std::string>{}});
     }
     auto previous_buildings=std::move(agriculture_building_meshes_);
     agriculture_building_meshes_.clear();agriculture_building_meshes_.reserve(agriculture_visual_state_.count);
@@ -85,20 +83,37 @@ void SandboxView::prepare_agriculture_visuals(bool force) {
         agriculture_building_meshes_.push_back({state.id,state.kind,side,state.progress,state.target,state.wet,readable,mesh,std::move(label)});
     }
     agriculture_routes_.clear();agriculture_routes_.reserve(AgricultureActorPresentationCache::capacity);
-    for(const auto& actor:agriculture_actor_state_.entries()) {
-        if(actor.domain!=AgricultureActorDomain::Courier || actor.pose.cargo<=0)continue;
-        const auto& courier=world_->courier(static_cast<simulation::CourierId>(actor.id));
-        if(courier.path_vertex>=courier.path.size() || courier.path_vertex+1>=courier.path.size())continue;
-        AgricultureRouteVisual route;route.source=courier.owner;
-        route.destination=courier.phase==simulation::CourierPhase::Returning ? courier.owner:courier.target;
-        route.total_edges=courier.path.size()-courier.path_vertex-1;
+    const auto append_route=[&](const AgricultureActorVisual& actor,const auto& saved,simulation::BuildingId destination) {
+        if(saved.path_vertex>=saved.path.size()||saved.path_vertex+1>=saved.path.size())return;
+        AgricultureRouteVisual route;route.source=actor.owner;route.destination=destination;
+        route.domain=actor.domain;route.actor_id=actor.id;route.lifetime_id=actor.lifetime_id;
+        route.total_edges=saved.path.size()-saved.path_vertex-1;
         const auto shown=std::min<std::size_t>(256,route.total_edges);route.segments.reserve(shown);
         for(std::size_t i=0;i<shown;++i) {
-            const auto a=courier.path[courier.path_vertex+i],b=courier.path[courier.path_vertex+i+1];
-            route.segments.emplace_back(i ? world_for({double(a.x),double(a.y)}):world_for(actor.position),
-                world_for({double(b.x),double(b.y)}));
+            const auto from=saved.path[saved.path_vertex+i],to=saved.path[saved.path_vertex+i+1];
+            route.segments.emplace_back(i?world_for({double(from.x),double(from.y)}):world_for(actor.position),
+                world_for({double(to.x),double(to.y)}));
         }
         agriculture_routes_.push_back(std::move(route));
+    };
+    for(const auto& actor:agriculture_actor_state_.entries()) {
+        if(actor.domain==AgricultureActorDomain::Courier) {
+            if(!advanced_food_logistics()&&actor.pose.cargo<=0)continue;
+            const auto& courier=world_->courier(static_cast<simulation::CourierId>(actor.id));
+            append_route(actor,courier,courier.phase==simulation::CourierPhase::Returning?courier.owner:courier.target);
+        } else if(advanced_food_logistics()) {
+            if(actor.domain==AgricultureActorDomain::Boat) {
+                for(const auto& boat:world_->fishing_state()->boats)if(boat.id.value==actor.id)append_route(actor,boat,
+                    boat.phase==simulation::FishingBoatPhase::Returning||boat.phase==simulation::FishingBoatPhase::Unloading?actor.owner:simulation::BuildingId{});
+            } else if(actor.domain==AgricultureActorDomain::Hunter) {
+                for(const auto& hunter:world_->hunting_state()->hunters)if(hunter.id.value==actor.id)append_route(actor,hunter,
+                    hunter.phase==simulation::HuntingHunterPhase::Returning||hunter.phase==simulation::HuntingHunterPhase::Unloading?actor.owner:simulation::BuildingId{});
+            } else for(const auto& animal:world_->hunting_state()->animals)if(animal.id.value==actor.id&&animal.next) {
+                AgricultureRouteVisual route;route.domain=actor.domain;route.actor_id=actor.id;route.lifetime_id=actor.lifetime_id;route.total_edges=1;
+                route.segments.emplace_back(world_for(actor.position),world_for({double(animal.next->x),double(animal.next->y)}));
+                agriculture_routes_.push_back(std::move(route));
+            }
+        }
     }
     if(force || agriculture_object_revision_!=world_->road_revision()) {
         agriculture_world_objects_.clear();
@@ -189,9 +204,18 @@ bool SandboxView::draw_agriculture_state(simulation::Cell cell,scene::Point grou
 }
 bool SandboxView::draw_agriculture_routes() {
     if(!agriculture_reconfiguration() || !selected_ || selected_landscape_)return true;
-    const auto owner=world_->building_owner_at(*selected_);if(!owner)return true;
+    const auto selected_actor=advanced_food_logistics()?selected_agriculture_actor():std::nullopt;
+    const auto owner=world_->building_owner_at(*selected_);if(!owner&&!selected_actor)return true;
     if(!SDL_SetRenderDrawColor(renderer_,90,183,201,185))return false;
-    for(const auto& route:agriculture_routes_)if(route.destination==*owner) {
+    for(const auto& route:agriculture_routes_) {
+        bool show=false;
+        if(selected_actor) {
+            const auto domain=selected_actor->first==AgricultureVisualDiagnostic::Domain::Courier?AgricultureActorDomain::Courier:
+                selected_actor->first==AgricultureVisualDiagnostic::Domain::Boat?AgricultureActorDomain::Boat:
+                selected_actor->first==AgricultureVisualDiagnostic::Domain::Hunter?AgricultureActorDomain::Hunter:AgricultureActorDomain::Animal;
+            show=route.domain==domain&&route.actor_id==selected_actor->second&&route.lifetime_id==selected_agriculture_lifetime_;
+        } else show=owner&&route.domain==AgricultureActorDomain::Courier&&route.destination==*owner;
+        if(!show)continue;
         for(const auto& [a,b]:route.segments) {
             const auto from=camera_.world_to_screen(a),to=camera_.world_to_screen(b);
             if(!SDL_RenderLine(renderer_,float(from.x),float(from.y),float(to.x),float(to.y)))return false;

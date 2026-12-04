@@ -16,7 +16,7 @@ namespace p=oe_food_playtest;
 namespace t=oe_advanced_food_logistics_fixture;
 namespace {
 using Id=sim::BuildingId;using C=sim::CommandType;
-constexpr const char* usage="openemperor-advanced-food-logistics-acceptance --data ABS --output FRESH_.local/agri-mac17/SUBDIR [--map Cities/Chengdu.map] [--replay PRIOR_RUN_DIR] [--shore-proof]";
+constexpr const char* usage="openemperor-advanced-food-logistics-acceptance --data ABS --output FRESH_.local/agri-mac17/SUBDIR [--map Cities/Chengdu.map] [--replay PRIOR_RUN_DIR] [--shore-proof | --actor-proof ABS_EXACT41_57_INPUT_SAVE]";
 struct Input {
     fs::path path;std::string bytes;fs::perms mode;fs::file_time_type modified;
     explicit Input(fs::path value):path(std::move(value)) {
@@ -25,17 +25,22 @@ struct Input {
     }
     void unchanged()const {l::check(l::q::f::read_text(path)==bytes&&fs::status(path).permissions()==mode&&fs::last_write_time(path)==modified,"Read-only source/replay input changed");}
 };
-struct Options {fs::path data,output,map="Cities/Chengdu.map",replay;bool shore_proof=false;};
+struct Options {fs::path data,output,map="Cities/Chengdu.map",replay;bool shore_proof=false;fs::path actor_proof;};
 Options options(int argc,char** argv) {
     std::map<std::string,std::string> values;bool shore=false;
     for(int n=1;n<argc;++n){const std::string key=argv[n];
         if(key=="--shore-proof"){l::check(!shore,"Duplicate shore-proof flag");shore=true;continue;}
-        l::check(n+1<argc&&(key=="--data"||key=="--output"||key=="--map"||key=="--replay"),usage);
+        l::check(n+1<argc&&(key=="--data"||key=="--output"||key=="--map"||key=="--replay"||key=="--actor-proof"),usage);
         l::check(values.emplace(key,argv[++n]).second,"Duplicate argument");}
     l::check(values.contains("--data")&&values.contains("--output"),usage);Options o;l::no_symlinks(values.at("--data"));o.data=fs::canonical(values.at("--data"));
     if(values.contains("--map"))o.map=values.at("--map");
     l::check(!o.map.is_absolute()&&o.map==o.map.lexically_normal()&&o.map.parent_path()=="Cities"&&o.map.extension()==".map","Require supplied relative Cities/name.map");
     if(values.contains("--replay")){l::no_symlinks(values.at("--replay"));o.replay=fs::canonical(values.at("--replay"));}
+    if(values.contains("--actor-proof")) {
+        l::check(!shore&&fs::path(values.at("--actor-proof")).is_absolute(),"Actor proof requires one explicit absolute save and excludes shore proof");
+        l::no_symlinks(values.at("--actor-proof"));o.actor_proof=fs::canonical(values.at("--actor-proof"));
+        l::check(!p::below(o.actor_proof,o.data)&&!p::below(o.data,o.actor_proof),"Actor proof input must be outside Original data");
+    }
     o.output=p::output_root(values.at("--output"),o.data,".local/agri-mac17");o.shore_proof=shore;return o;
 }
 struct Context {
@@ -419,12 +424,144 @@ int shore_proof(const Options& o) {
         {"source_bytes_mode_mtime_unchanged",true},{"snapshot_stock_or_population_injection",false},{"native_metal","NOT_RUN"},{"human_acceptance","NOT_RUN"}});
     std::cout<<"PASS actual paid41 shore work, physical crop return, Boat/Fish chain and Recovery; native/human NOT_RUN\n";return 0;
 }
+int actor_proof(const Options& o) {
+    Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map),input(o.actor_proof);
+    Context context(o.data,o.map);const auto supplied=l::save::read_save(o.actor_proof);
+    l::check(supplied.map_relative==o.map&&supplied.source_schema_version==57&&supplied.world.rule_version==41,
+        "Actor proof requires the explicitly supplied exact41/57 selected-map checkpoint");
+    auto w=context.restore(supplied);t::valid(w);
+    constexpr Id old_mine=static_cast<Id>(21),mill=static_cast<Id>(20);
+    l::check(w.ticks()>0&&w.buildings().size()==43&&t::channels(w)==46&&
+        w.building(old_mine).kind==sim::Object::OriginalSaltMine37&&w.building(old_mine).operating_enabled&&
+        w.building(mill).kind==sim::Object::OriginalMill53,"Actor proof requires the actual earned43-body/46-channel paid source with active Mine21/Mill20");
+    const auto initial_tick=w.ticks();const auto initial_received=t::supplements(w,mill).received[0];
+    Json commands=Json::array(),initial_commands=Json::array(),checkpoints=Json::array(),placement_refusals=Json::array();
+    std::vector<Input> replay_inputs;std::vector<fs::path> replay_paths;Json prior;
+    const auto replay_inventory=[&] {
+        std::vector<fs::path> paths;std::uintmax_t bytes=0;
+        for(const auto& item:fs::recursive_directory_iterator(o.replay)) {
+            l::no_symlinks(item.path());if(item.is_directory())continue;
+            l::check(item.is_regular_file()&&paths.size()<128,"Require bounded regular Actor replay evidence");
+            bytes+=item.file_size();l::check(bytes<=128U*1024U*1024U,"Actor replay evidence exceeds128 MiB");paths.push_back(item.path());
+        }
+        std::sort(paths.begin(),paths.end());return paths;
+    };
+    if(!o.replay.empty()) {
+        l::check(fs::is_directory(o.replay)&&!p::below(o.output,o.replay)&&!p::below(o.replay,o.output)&&
+            !p::below(o.replay,o.data)&&!p::below(o.data,o.replay),"Actor replay, fresh output and Original data must be disjoint");
+        replay_paths=replay_inventory();for(const auto& path:replay_paths)replay_inputs.emplace_back(path);
+        const auto plan=std::find_if(replay_inputs.begin(),replay_inputs.end(),[&](const auto& row){return row.path==o.replay/"actor-plan.json";});
+        l::check(plan!=replay_inputs.end(),"Actor replay lacks its actual paid plan");prior=Json::parse(plan->bytes);
+        l::check(prior.at("format")=="openemperor-paid-salt-actor-plan-v1"&&prior.at("source_sha256")==sha256(input.bytes)&&
+            prior.at("source_path")==o.actor_proof.generic_string()&&prior.at("initial_tick")==initial_tick&&
+            prior.at("map_sha256")==context.terrain->source_map_sha256()&&prior.at("model_sha256")==context.model->provenance().sha256&&
+            prior.at("initial_commands").size()==3&&prior.at("commands").size()==4&&prior.at("checkpoints").size()==3,
+            "Actor replay differs from its exact source, identity or bounded command/checkpoint plan");
+    }
+    Id mine{};sim::CourierId courier{};std::uint64_t transfer=0;unsigned stage=0;
+    std::int64_t minimum_funds=w.treasury();std::optional<sim::World> paired;
+    oe_checkpoint_recovery::Proof recovery(o.output,context.map.data,sha256);
+    const auto act=[&](sim::Command command,const char* why) {
+        const auto checked=w.validate(command);l::check(checked.accepted&&checked.changed,std::string(why)+": "+checked.reason+
+            " funds="+std::to_string(w.treasury())+" tick="+std::to_string(w.ticks()));
+        execute(w,command,commands,why);minimum_funds=std::min(minimum_funds,w.treasury());
+        if(paired) {const auto result=paired->execute(command);l::check(result.accepted&&result.changed&&paired->snapshot()==w.snapshot(),"Restored Actor command continuation differs");}
+    };
+    const auto selected_trip=[&]() -> const sim::SupplementTrip* {
+        for(const auto& trip:w.salt_spices_meals_state()->trips)
+            if(trip.source==mine&&trip.transfer.courier_id==courier&&(!transfer||trip.transfer.sequence==transfer))return &trip;
+        return nullptr;
+    };
+    const auto capture=[&](const std::string& label) {
+        t::valid(w);const auto* trip=selected_trip();l::check(trip&&trip->loaded==1&&trip->target==mill,"Actor checkpoint lost its actual one-portion Salt transfer");
+        const auto manual=o.output/(label+".save.json");l::save::write_save(manual,context.document(w),context.map.data,context.map.mask);
+        const auto doc=l::save::read_save(manual);auto restored=context.restore(doc);l::check(restored.snapshot()==w.snapshot(),"Actor checkpoint restore differs");
+        const auto canonical=o.output/(label+".roundtrip.json");l::save::write_save(canonical,context.document(restored),context.map.data,context.map.mask);
+        const auto bytes=l::q::f::read_text(manual);l::check(bytes==l::q::f::read_text(canonical),"Actor canonical checkpoint bytes differ");
+        recovery.capture(label,doc,context.map.mask,w,manual,[&](const auto& d){return context.restore(d);});
+        const auto& channel=w.courier(courier);const auto position=w.courier_position(courier);
+        l::check(position.has_value()||channel.phase==sim::CourierPhase::IdleAtWorkshop,"Moving Actor checkpoint lost actual courier position");
+        Json checkpoint={{"label",label},{"tick",w.ticks()},{"sequence",w.command_sequence()},{"file",manual.filename().string()},{"sha256",sha256(bytes)},
+            {"mine",static_cast<unsigned>(mine)},{"courier",static_cast<unsigned>(courier)},{"transfer",transfer},{"cargo",channel.cargo},
+            {"phase",static_cast<unsigned>(channel.phase)},{"position",position?Json::array({position->x,position->y}):Json(nullptr)},{"path_vertex",channel.path_vertex},{"edge_progress",channel.edge_progress},
+            {"delivered",trip->delivered},{"returned",trip->returned},{"settled_tick",trip->settled_tick?Json(*trip->settled_tick):Json(nullptr)},
+            {"mill_salt_received",t::supplements(w,mill).received[0]},{"canonical_roundtrip_exact",true},{"recovery_exact",true}};
+        if(!o.replay.empty()) {
+            const auto prior_file=std::find_if(replay_inputs.begin(),replay_inputs.end(),[&](const auto& row){return row.path==o.replay/manual.filename();});
+            l::check(prior_file!=replay_inputs.end()&&prior_file->bytes==bytes&&prior.at("checkpoints").at(checkpoints.size())==checkpoint,
+                "Separate-process Actor checkpoint bytes, earned tick or physical facts differ");
+        }
+        checkpoints.push_back(std::move(checkpoint));paired=std::move(restored);
+    };
+    try {
+        sim::Cell chosen{};bool found=false;
+        for(const auto cell:std::array<sim::Cell,3>{{{117,145},{119,145},{121,145}}}) {
+            const sim::Command road_command{C::PlaceRoad,{cell.x,144}},mine_command{C::PlaceOriginalSaltMine,cell};
+            const auto road_result=w.validate(road_command),mine_result=w.validate(mine_command);
+            if(w.object_at({cell.x,143})==sim::Object::Road&&road_result.accepted&&road_result.changed&&mine_result.accepted&&mine_result.changed&&
+                w.treasury()>=w.construction_cost(C::PlaceRoad)+w.construction_cost(C::PlaceOriginalSaltMine)){chosen=cell;found=true;break;}
+            placement_refusals.push_back({{"cell",{cell.x,cell.y}},{"road_reason",road_result.reason},{"mine_reason",mine_result.reason},{"funds",w.treasury()}});
+        }
+        l::check(found,"No bounded legal paid south-street Mine candidate; funds="+std::to_string(w.treasury())+" candidates="+placement_refusals.dump());
+        initial_commands={encode(sim::set_building_operation(old_mine,false)),encode(sim::Command{C::PlaceRoad,{chosen.x,144}}),encode(sim::Command{C::PlaceOriginalSaltMine,chosen})};
+        if(!o.replay.empty())l::check(initial_commands==prior.at("initial_commands"),"Actor paid candidate plan differs from Creator");
+        const std::array<const char*,3> reasons{{"pause-existing-Mine21-preserving-real-trips","pay-south-street-Road","pay-second-Salt-Mine"}};
+        for(std::size_t n=0;n<initial_commands.size();++n)act(decode(initial_commands[n]),reasons[n]);
+        mine=*w.building_owner_at(chosen);courier=t::channel(w,mine,sim::CourierRole::SaltMineCourier);
+        l::check(w.buildings().size()==44&&t::channels(w)==47,"Actual second Mine exceeded the expected44-body/47-channel paid plan");
+        for(unsigned tick=0;tick<6000&&stage<3;++tick) {
+            w.tick();minimum_funds=std::min(minimum_funds,w.treasury());
+            if(paired){paired->tick();l::check(paired->snapshot()==w.snapshot(),"Restored Actor tick continuation differs");}
+            const auto* trip=selected_trip();if(!trip)continue;const auto& channel=w.courier(courier);
+            if(stage==0&&trip->loaded==1&&!trip->delivered&&!trip->returned&&channel.phase==sim::CourierPhase::ToWarehouse&&channel.cargo==1&&
+                channel.edge_progress>0&&channel.path_vertex>=3&&channel.path_vertex<channel.path.size()) {
+                const auto cell=channel.path[channel.path_vertex];int distance=1000;
+                for(const auto own:w.building_cells(mine))distance=std::min(distance,p::distance(cell,own));
+                if(cell.y==143&&cell.x>=chosen.x+2&&distance>=3&&w.object_at(cell)==sim::Object::Road) {
+                    transfer=trip->transfer.sequence;capture("salt-loaded-front-street");
+                    act(sim::set_building_operation(mine,false),"pause-new-Mine-preserving-loaded-trip");stage=1;
+                }
+            }else if(stage==1&&trip->phase==sim::OriginalGoodsTransferPhase::Completed&&trip->delivered==1&&trip->arrived_tick&&
+                channel.phase==sim::CourierPhase::Returning&&!channel.cargo&&t::supplements(w,mill).received[0]>initial_received) {
+                capture("salt-mill-arrival-empty-return");stage=2;
+            }else if(stage==2&&trip->settled_tick&&channel.phase==sim::CourierPhase::IdleAtWorkshop&&!channel.cargo&&!channel.reserved) {
+                capture("salt-source-settled");stage=3;
+            }
+        }
+        const auto status=w.supplement_status(mine);
+        l::check(stage==3&&checkpoints.size()==3,"Bounded actual Salt path did not earn clear loaded street/arrival/settlement; stage="+std::to_string(stage)+
+            " tick="+std::to_string(w.ticks())+" Mine="+status.blocker+" Mill="+w.supplement_status(mill).blocker+
+            " funds="+std::to_string(w.treasury())+" staff="+std::to_string(w.workforce_used())+"/"+std::to_string(w.workforce_supply()));
+        model.unchanged();source.unchanged();input.unchanged();for(const auto& row:replay_inputs)row.unchanged();
+        if(!o.replay.empty())l::check(replay_inventory()==replay_paths&&commands==prior.at("commands")&&w.ticks()==prior.at("final_tick"),"Actor Creator tree or actual command/tick replay differs");
+        const Json plan={{"format","openemperor-paid-salt-actor-plan-v1"},{"source_path",o.actor_proof.generic_string()},{"source_sha256",sha256(input.bytes)},
+            {"map_sha256",context.terrain->source_map_sha256()},{"model_sha256",context.model->provenance().sha256},{"initial_tick",initial_tick},
+            {"initial_commands",initial_commands},{"commands",commands},{"checkpoints",checkpoints},{"final_tick",w.ticks()}};
+        l::write(o.output/"actor-plan.json",plan);l::write(o.output/"commands.json",commands);
+        l::write(o.output/"report.json",{{"format","openemperor-paid-salt-actor-proof-v1"},{"status","PASS"},{"rule",41},{"policy",3},{"schema",57},
+            {"source_path",o.actor_proof.generic_string()},{"source_sha256",sha256(input.bytes)},{"map",o.map.generic_string()},
+            {"map_sha256",context.terrain->source_map_sha256()},{"model_sha256",context.model->provenance().sha256},
+            {"checkpoints",checkpoints},{"recovery",recovery.report()},{"separate_process_exact",!o.replay.empty()},
+            {"new_mine",static_cast<unsigned>(mine)},{"new_courier",static_cast<unsigned>(courier)},{"selected_transfer",transfer},
+            {"retained_bodies",w.buildings().size()},{"retained_channels",t::channels(w)},{"initial_funds",supplied.world.treasury},{"minimum_funds",minimum_funds},{"final_funds",w.treasury()},
+            {"source_bytes_mode_mtime_unchanged",true},{"snapshot_stock_funds_or_population_injection",false},{"native_metal","NOT_RUN"},{"human_acceptance","NOT_RUN"},
+            {"claim_scope","Actual paid south-street Salt movement, physical Mill credit and settled source return; art/pixel/native acceptance requires separate captures; no Meal5 or economic-stability claim"}});
+        std::cout<<"PASS actual paid Salt actor street/arrival/settlement and Recovery; separate visual/native/human qualification required\n";return 0;
+    }catch(const std::exception& e) {
+        model.unchanged();source.unchanged();input.unchanged();for(const auto& row:replay_inputs)row.unchanged();
+        if(!fs::exists(o.output/"commands.json"))l::write(o.output/"commands.json",commands);
+        if(!fs::exists(o.output/"report.json"))l::write(o.output/"report.json",{{"format","openemperor-paid-salt-actor-proof-v1"},{"status","FAIL"},
+            {"reason",e.what()},{"stage",stage},{"tick",w.ticks()},{"funds",w.treasury()},{"placement_refusals",placement_refusals},{"checkpoints",checkpoints},
+            {"source_bytes_mode_mtime_unchanged",true},{"snapshot_stock_funds_or_population_injection",false}});
+        throw;
+    }
+}
 } // namespace
 int main(int argc,char** argv) {
     fs::path output;
     try {
         if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
-        const auto o=options(argc,argv);output=o.output;if(o.shore_proof)return shore_proof(o);
+        const auto o=options(argc,argv);output=o.output;if(o.shore_proof)return shore_proof(o);if(!o.actor_proof.empty())return actor_proof(o);
         Input model(o.data/"Model/EmperorBuildingModels.txt"),source(o.data/o.map);Context context(o.data,o.map);
         auto w=context.create();Scene city;std::optional<Input> prior;
         if(o.replay.empty()){city=plan(context,w);extend_plan(context,city);}else {prior.emplace(o.replay/"plan.json");city=decode_scene(Json::parse(prior->bytes));}

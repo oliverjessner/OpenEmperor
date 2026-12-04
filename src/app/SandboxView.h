@@ -803,6 +803,7 @@ private:
     std::shared_ptr<const AgricultureMesh> agriculture_actor_mesh_owner(AgricultureActorDomain,std::uint64_t) const;
     std::shared_ptr<const AgricultureMesh> agriculture_building_mesh(simulation::BuildingId) const;
     std::shared_ptr<const AgricultureMesh> agriculture_building_preview(simulation::Object) const;
+    std::vector<std::string> prepare_actor_inspection(const AgricultureActorVisual&) const;
     std::uint8_t agriculture_road_mask(simulation::Cell) const;
     void prepare_irrigation_visuals(bool force=false);
     bool draw_irrigation_overlay();
@@ -1213,6 +1214,7 @@ private:
     struct AgriculturePreparedActor {
         AgricultureActorVisual actor;
         std::shared_ptr<const AgricultureMesh> mesh;
+        std::vector<std::string> inspection;
     };
     std::vector<AgriculturePreparedActor> agriculture_actor_meshes_;
     struct AgriculturePreparedBuilding {
@@ -1241,6 +1243,8 @@ private:
         simulation::BuildingId source{},destination{};
         std::vector<std::pair<scene::Point,scene::Point>> segments;
         std::size_t total_edges=0;
+        AgricultureActorDomain domain=AgricultureActorDomain::Courier;
+        std::uint64_t actor_id=0,lifetime_id=0;
     };
     std::vector<AgricultureRouteVisual> agriculture_routes_;
     std::uint64_t agriculture_visual_tick_=UINT64_MAX,agriculture_visual_sequence_=UINT64_MAX;
