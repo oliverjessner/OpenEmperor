@@ -5,12 +5,170 @@ revision, dirty-worktree status, map, profile, rule version and save schema with
 each result. A display version alone does not identify the behavior tested.
 OpenEmperor saves are JSON documents; original Emperor savegames are unsupported.
 
+## Agriculture final integration and human retest (Prompt11)
+
+The current explicitly selected contract is Rule42/policy3/schema58, menu6 /
+`--hemp-reconfiguration`. Prompt11 adds paid integration QA and the executable
+[human checklist](../HUMAN_PLAYTEST.md#aktueller-einstieg-und-build-bindung),
+preserving all30 supplied titles/order,17 issue mappings and open human fields.
+It changes no World rule, schema, price, default, saved authority or Original
+admission. Measurements use base `1fe8448d2c677477eb142e539ba157cde77cf9c5`
+plus the reviewed Prompt11 freeze; later handoff-only documentation is not a
+new compiled runtime. Human acceptance remains **NOT_RUN**.
+
+The maintained full Alpha02 completes **PASS/full_data**, with no skipped
+cases or altered individual deadlines:
+
+| Stage | Actual result |
+| --- | --- |
+| Debug |561/561 PASS;0 skipped;2731.454s |
+| Release |561/561 PASS;0 skipped;2283.390s |
+| ASan/UBSan |561/561 PASS;0 skipped;15889.557s |
+| General-profile endurance |100000 ticks and12 real JSON roundtrips in each configuration |
+| Render stress / sessions |3000 pure frames each Debug/San;100 menu sessions; owned resource checks pass |
+| Original-data side checks |PASS; nine used Original files remain unchanged |
+| Maintained driver |PASS;21193.667s; packaging not requested |
+
+This is a new complete test execution on the three previously completed
+Alpha01 builds, **not a new cold build**. The private output-only hook moves
+visual output to admitted OE61/OE62 subdirectories; the full registry records
+only the Field test output-argument substitution in each configuration. Compiler
+flags, case commands/properties/TIMEOUTs and gameplay remain unchanged. The
+three-job arm64 builds retain assertion-enabled `-g1 -O1` for Debug/Sanitizer
+and ordinary `-O3 -DNDEBUG` for Release. ASan/UBSan halt on error; Apple's
+LeakSanitizer is disabled (`detect_leaks=0`), with owned resource checks separate.
+
+The **outer Alpha02 runner remains FAIL**. After the maintained driver returned0,
+its byte-order guard rejected the sanitizer compilation database. A separate
+read-only provenance closeout is **PASS**: all2977 unique
+`(directory,file,output)` keys per configuration have exactly equal complete
+records. Debug/Release databases are byte-equal; only46 sanitizer array positions
+are reordered. All1140 executable/archive payloads and the generated
+BuildInfo/Version bytes and modes remain identical. Every source, Original,
+prior-proof, native, criteria and input guard passes. The closeout starts no
+tests or builds and does not rename the failed outer receipt. The outer run's
+21203.040243s is distinct from the maintained driver's duration.
+
+Independent current-library measurements pass74/74 in **each** Debug, Release
+and Sanitizer:46 parity,18 corrected_bug,6 unverified and4 unsupported cases,
+with117 current bindings. Portable reports equal the published
+`core-parity.json`, SHA
+`fcf86da0161413308a706237dc1602afd9f04707baa614007f1724cea92a2fb8`;
+only current fingerprints differ in the raw measured reports. Historical
+Debug and Release comparisons separately pass62 profile1–10 files and246
+Rules24–35 artifacts, including137 paid saves, with literal bytes and all
+guards unchanged. No sanitizer historical-library run is claimed.
+
+The final read-only **three-configuration artifact audit passes**, with all
+input bytes/modes/mtimes unchanged. Each configuration has the full561-case
+registry/JUnit and eight independently earned Creator/Replay proof families:
+
+| Family | Canonical checkpoints per process/configuration |
+| --- | --- |
+| Rule36 reconfiguration |20 |
+| Rule39 owners |36 |
+| Rule40 Salt/Spices |11 |
+| Rule41 A–E logistics |23 |
+| Rule42 Hemp |14 |
+| Rule42 bootstrap |15 |
+| Rule42 mixed city |26 |
+| Rule42 type lifecycles |146 |
+| Total |291 |
+
+All canonical/roundtrip payloads and declared plan/command/work extras match
+literally between Creator, Replay and configurations. The first four families
+also match90 retained historical checkpoints. Actual retained Recovery
+payloads, sequences and metadata are checked before handling their opaque
+random filenames; filenames are not assumed stable. This artifact audit is
+read-only, not another simulation or native/human run.
+
+The isolated lifecycle proof first passes13 fresh cities,146 checkpoints per
+process and22 full-price new-ID rebuilds (102.899848s). It exercises genuine
+work, loaded obligations, settlement and the supported Food/plant/Pump/
+Quay/Tent/Mill/Shop/Warehouse lifecycles within unchanged8-journal/82-body/
+58-channel limits. Hemp has its separate14-checkpoint proof family above.
+Protected Mine/House/Watch/service classes do not become
+universally removable. The bootstrap includes real paid and Empty controls;
+the no-Watch natural-fire control is not a protected-city success.
+
+The corrected Mixed03 proof passes two fresh processes and26 whole canonical /
+Recovery checkpoints each: actual maturity45736 and20400 further ordinary ticks
+through66136. The original50000 maturity ceiling and70400 maximum,60 bodies,
+58 channels and288 installed workers remain fixed. Only ordinary controller
+choices and an upfront House3/5 site swap change after the preserved failures:
+resume the core after actual A–E, future Warehouse policies to Houses, then
+steady Grade4 after all five grades are already proved. Loaded trips and
+committed batches retain their physical authority.
+
+Declared occupied House1 receives and later consumes all seven raw kinds; the
+last first-kind use is Bean Curd at33853. Grades1–5 have actual arrival/use at
+concrete Houses2/5/28/7/6. Luxury arrival → own current-row consumption is
+Tea/House3 Common10:28092→28141, Silk/House27 Elite14:26852→26968 and
+Lacquerware/House27 Elite15:27372→45736. These are no FIFO-portion claims.
+All33 predeclared core owners remain operating, fully staffed and nonburning
+through the20400 continuation, and all14 occupied Houses record actual Food
+arrival and consumption.
+
+The same continuation records119 downward house-type transitions. There are
+700 scheduled Food consumption attempts:381 portions consumed and319 empty
+attempts (19–29 empty per House), alongside384 new Food arrivals. Separately,
+1485 of5600 actual phase39 evaluations have unmet current needs; those counts
+are not unique deficit episodes. House3 is Common10 for6936 ticks (34%);
+Elite27 is15 for5558 ticks (27.25%) and ends at12 with15 residents, with a
+minimum actual population of10. This is not an abandonment claim or
+uninterrupted high-house retention. Final Funds−14011 equals12000−3939
+construction+24596 tax−46656 installed upkeep−12 import. The continuation
+alone earns13641 tax and spends14400 upkeep (−759), with no construction/import
+delta. `economic_stability` remains **NOT_ESTABLISHED**.
+
+Earlier failures remain failures: first joint run **FAIL8/9**, solely Mixed42
+not mature by50000; Mixed02 **FAIL**, missing TeaCommon10; and Alpha01 overall
+**FAIL**, Debug560/561 with one private Field output-root refusal and0 skips.
+All three Alpha01 cold builds completed, but its Release/Sanitizer CTest suites
+and later driver stages were NOT_RUN because of fail-fast. The first historical
+artifact preflight also remains FAIL: its private auditor assumed one fewer
+`recovery/` directory. The corrected Debug/Release291-checkpoint and old90-
+checkpoint preflights are scoped intermediate passes, not substitutes for the
+final three-configuration audit above. Failed outputs/materialized copies,
+old receipts and all immutable inputs are retained.
+
+Exact private evidence is under `.local/agri-human-20261203/run-01/`:
+
+| Receipt | SHA256 |
+| --- | --- |
+| `alpha-p11-02/alpha-report.json` — maintained PASS | `0ebe4a7ff68712f1ddf544ef2ab8ab8dad87a03c9dc1be937830a1a4ba440731` |
+| `alpha-p11-02/verification.json` — preserved outer FAIL | `30bf0eda3708019e523dfee6338bacd7a5287cd057716cba4b9012082baa7019` |
+| `alpha-p11-02-provenance-closeout-01/verification.json` — read-only PASS | `377c75c0ef5c3d14d2694d3176e2e80b95c2c35a3831bfa657cd56c9db768fbc` |
+| `final-acceptance-bytes-p11-01/verification.json` — three-config PASS | `4fae5e1405ea38efe3eecdcd778c53261e1605275803211e42d7c1938b6aa006` |
+| `core-p11-debug-01/verification.json` | `1381904114cf2cc389b2de46d0d8c4a64e1a03eb8ffd89d7b2b6f947a1da2daf` |
+| `core-p11-release-01/verification.json` | `c89ac1bbe9d10228162999f6294fc9368dc4e179b133a16e93ce214b9ce560f3` |
+| `core-p11-sanitizer-01/verification.json` | `75edef51be2dbbb25668038b35d8b97dbd3f1d4291793e28ed47f03c6e649d15` |
+| `historical-p11-debug-01/verification.json` | `b4b86454f83c56e1622005510f7ea1f611ee9fd3eb6a10a7716b3e138d7c43b5` |
+| `historical-p11-release-01/verification.json` | `6e8706881e5083d41ac1749c4cec89e98c96b99060642f21f0b648b4f3fa95f8` |
+| `checks-p11-lifecycle-isolated-01/verification.json` | `40146a741aa5521528b7f02f581494c388a8a31fce84deb5649b64640f3c150f` |
+| `checks-p11-joint-01/verification.json` — FAIL | `37e5d6e0a7c40b15ea8ad54974fe2274352c891c9588544dbea1b127f4c5b7fc` |
+| `checks-p11-mixed-02/verification.json` — FAIL | `c98db2fad820b9cc06562bac06d4969e1fa675397a09257050e56b985c74931e` |
+| `checks-p11-mixed-03/verification.json` | `545f9a45fb03f1145f520c58cdc1fedd0123386eaad8c54259f586ce65d2e78c` |
+| `alpha-p11-01/verification.json` — FAIL | `3868a9c9d8b2898d1758ea7da2a343a1e75b1f6ba6755313caf7ee99a92d6e72` |
+
+The final Main executable/native handoff is produced **after** this handoff's
+merge and bound at the stable external `final-main-handoff.json` path described
+in HUMAN_PLAYTEST.md; no future commit/hash or final Prompt11 native PASS is
+invented here. That native scope is currently **NOT_RUN**. Earlier actual08
+and10 native resize observations remain historical;09 did not execute a native
+resize. Native mouse/Inspector wheel remain **NOT_VERIFIED** after the external
+input-bridge failure. All human fields and distribution acceptance remain
+**NOT_RUN**. Original data stay external/read-only; own QA bundles contain only
+own executable/launcher/plist and17 official metadata JSONs, not proprietary
+data. Scripted/native evidence grants no universal Original parity or advance
+human acceptance.
+
 ## Agriculture human-start correction
 
 The first post-playtest correction preserves Rule41/policy3/schema57 and all
 historical start defaults. The normal setup now shows the actual map,
 difficulty, generation and Paid/Empty choice used by the existing World factory.
-The updated [start instructions](../HUMAN_PLAYTEST.md#reproducible-current-build-start)
+The updated [start instructions](../HUMAN_PLAYTEST.md#aktueller-einstieg-und-build-bindung)
 use the menu; a fresh direct `--advanced-food-logistics` start remains paid.
 
 The fresh arm64 Release build passes all six selected menu/View/CLI checks in

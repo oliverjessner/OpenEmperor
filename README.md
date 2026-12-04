@@ -23,6 +23,16 @@ On first launch, select the Emperor data directory. **Play Original economy**
 opens the recommended experimental mode for a new city. Check the data folder,
 map, difficulty and paid starter or empty start before **Start sandbox**.
 
+For the current Agriculture human retest, choose **6 Hemp reconfiguration
+(42)**, **Normal**, **Cities/Chengdu.map**, then **P → Empty city**. Verify
+**Rule42 / policy3 / schema58**, tick0,12000 Funds and no paid buildings,
+inhabitants or stock. The [30-point handoff](HUMAN_PLAYTEST.md) keeps human
+results open and separates the paid starter and earned-save regressions.
+Its fixed retained executable and actual Main/build/native identity are bound
+by `.local/agri-human-20261203/run-01/final-main-handoff.json`, produced after
+the handoff merge. Verify that receipt before starting; historical Rule41/38
+binaries and automated results do not identify or approve this run.
+
 For a first city, choose **Cities/Xia.map**, **Normal** and **Paid four-house
 starter**, then press **Space** to run. This explicitly selects the existing
 Rule18 economy; its measured city still has five House fires. The
@@ -283,20 +293,32 @@ mkdir .local/agri-human-start/run-01 &&
   --app-root "$PWD/.local/agri-human-start/run-01"
 ```
 
-If the session already exists, choose a new suffix. Select **7 Food logistics
-(41)**, **Normal**, **Cities/Chengdu.map** and press **P** until **Empty city**
-is shown. Check the pre-start map, Rule41/policy3/schema57 and start type, then
-press **Enter**. Empty starts at tick0 with no paid city buildings, inhabitants
-or goods; map scenery/wildlife is separate. **Paid four-house starter** instead
-makes real purchases. The existing direct `--sandbox ...
---advanced-food-logistics` fresh start selects that paid starter; it is not an
-empty-city shortcut. `--app-root` is menu-only, and no `--empty` flag exists.
-See the [current human-start steps](HUMAN_PLAYTEST.md#reproducible-current-build-start)
-for binary/run identification and separate native/save observations.
+If the session already exists, choose a new suffix. Select **6 Hemp
+reconfiguration (42)**, **Normal**, **Cities/Chengdu.map** and press **P** until
+**Empty city** is shown. Check the pre-start map, Rule42/policy3/schema58 and
+start type, then press **Enter**. Empty starts at tick0 with12000 Funds and no
+paid city buildings, inhabitants or goods; map scenery/wildlife is separate.
+**Paid four-house starter** instead makes real purchases. The existing direct
+`--sandbox ... --hemp-reconfiguration` fresh start selects that paid starter;
+it is not an empty-city shortcut. **7 Food logistics (41)** remains the separate
+historical Rule41/schema57 selection. `--app-root` is menu-only, and no `--empty`
+flag exists. See the [current human-start steps](HUMAN_PLAYTEST.md#aktueller-einstieg-und-build-bindung)
+for the fixed retained-binary path, its external final-main verification receipt
+and separate Empty/owned-save sessions. Root creates that final Main build and
+native receipt after the handoff merge; no final Prompt11 native PASS is implied.
 
-The [human playtest checklist](HUMAN_PLAYTEST.md) and
-[technical checks](docs/testing.md#final-agriculture-integration-agri-mac14)
-keep their tested generations explicit. Frozen final05 passes451/451 tests in
+The current [human playtest checklist](HUMAN_PLAYTEST.md) preserves all30 results
+as **NOT_RUN**. [Prompt11 technical checks](docs/testing.md#agriculture-final-integration-and-human-retest-prompt11)
+record the maintained Alpha's561/561 PASS in each of Debug, Release and
+ASan/UBSan, independent core74×3, historical comparisons and the complete
+Creator/Replay artifact audit. The outer Alpha02 runner's compile-database
+ordering failure remains FAIL; a separate read-only provenance closeout proves
+the unchanged complete compiler records and binaries. The mixed Rule42 city
+earns Raw7, grades1–5 and actual luxury use, followed by20400 observed ticks;
+its deficits, devolutions and−14011 final Funds are documented without a
+sustainability claim. Automated native mouse remains **NOT_VERIFIED**.
+
+**HISTORICAL — Rule38/MAC14:** Frozen final05 passes451/451 tests in
 each of Debug, Release and ASan/UBSan, independent core74×3, historical-save
 comparisons and the scoped100000-tick QA-observer/RSS check. The paid Rule38
 city earns all14 whole-city criteria through120000 ticks and ten post-maturity
