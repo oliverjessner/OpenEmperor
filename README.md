@@ -179,6 +179,30 @@ reserved-return values. **F1** opens the retained technical/model/callback and
 reconfiguration details. Goods couriers are named from actual loaded goods;
 an empty channel keeps a neutral Goods title.
 
+Select a Mill to click **Set grade 1–5** directly. The Inspector separates the
+future recipe from an already committed batch, lists actual distinct raw
+ingredients and shows Salt/Spices stock separately. Choosing a grade creates
+no ingredients or meals. Select a Market before the Food Shop tool to see its
+eight cardinal origin positions; blue outlines describe geometry, while the
+current candidate uses the complete paid placement check and names its actual
+parent. A changed parent at mouse release requires a fresh click.
+
+Mill controls bind a named boundary Warehouse for **40 Funds**, then order two
+Spices for **12 prepaid Funds**. The city shares **eight finite orders / sixteen
+Spices**, rather than a new offer for each Mill. Outward payment, loaded Caravan
+cargo and accepted Mill stock are distinct. Salt has **two lifetime Mine
+purchases**, each with a separate **sixteen-portion deposit** and storage eight.
+Exhaustion does not replenish either resource. These finite limits remain a
+separate long-term gameplay decision.
+
+Warehouse and Food Shop Inspectors offer specific **Future** route choices,
+including a named Warehouse relay or the Shop's permanent parent Market. The
+existing loaded trip keeps its actual target, cargo and return reservation;
+the new choice applies to later departures. Materials pages expose the existing
+chains: Tea Shed/Bush → Tea, Refinery/Tree → Lacquer, Silkworm/Mulberry → Raw Silk
+→ Weaver/Silk, and Logging/Wood + Lacquer → Lacquerware. Tool access alone proves
+no later House luxury consumption.
+
 For Rule41 Field/plant tools, selecting a paid Farm/source or its actual child
 sets an **Explicit parent** for that family. It survives repeated purchases,
 refusals, tool changes, Escape and camera movement. **Cycle parent** selects an

@@ -1430,6 +1430,12 @@ void SandboxView::load_now() {
     auto candidate=std::make_unique<simulation::World>(std::move(replacement));
     background_.set_original_road_ground(candidate->map_permissions());
     world_=std::move(candidate);
+    if(advanced_food_logistics()) {
+        // Transient owner choices and actor IDs belong to the previous World,
+        // even when a loaded save happens to reuse its tick and sequence.
+        supplement_binding_mill_.reset();production_actions_.reset();processing_placement_.reset();
+        clear_visual_selection();
+    }
     placement_parents_={};agriculture_placement_.reset();shore_placement_.reset();prepared_tool_preview_.reset();tool_context_world_=nullptr;
     prepare_original_field_order(true);
     prepare_source_cell_ramp_visuals();
@@ -4186,11 +4192,17 @@ bool SandboxView::action_enabled(sandbox_ui::Action action) const {
         return body.placed && (body.kind==simulation::Object::Warehouse || body.kind==simulation::Object::OriginalFoodShop66);
     }
     if (action==IA::OriginalSaltMine) {
+        if(advanced_food_logistics()&&processing_purchase_facts_[2]) {const auto& p=*processing_purchase_facts_[2];return !walker_diagnostic_open_&&p.lifetime_purchases<p.purchase_limit&&p.lifetime_bodies<p.body_limit&&p.lifetime_channels<p.channel_limit&&p.cost<=p.funds;}
         return world_ && salt_spices_meals() && !walker_diagnostic_open_ &&
             world_->salt_spices_meals_state() && world_->salt_spices_meals_state()->mines.size()<simulation::salt_mine_limit &&
             world_->treasury()>=world_->construction_cost(simulation::CommandType::PlaceOriginalSaltMine);
     }
     if (action==IA::ConfigureSupplementImport || action==IA::ImportSpices) {
+        if(advanced_food_logistics()) {
+            for(const auto& control:production_controls())if(control.action==(action==IA::ImportSpices?ProductionAction::ImportSpices:ProductionAction::ChooseGateway))return control.enabled;
+            if(action==IA::ConfigureSupplementImport)for(const auto& control:production_controls())if(control.action==ProductionAction::BindGateway)return control.enabled;
+            return false;
+        }
         const auto id=selected_building();
         if (!world_ || !salt_spices_meals() || walker_diagnostic_open_ || !id) return false;
         const auto& body=world_->building(*id);
@@ -4200,6 +4212,7 @@ bool SandboxView::action_enabled(sandbox_ui::Action action) const {
             (supplement_binding_mill_ && body.kind==simulation::Object::Warehouse);
     }
     if (action==IA::OriginalMill || action==IA::OriginalFoodShop) {
+        if(advanced_food_logistics())if(const auto& facts=processing_purchase_facts_[action==IA::OriginalMill?0:1]) {const auto& p=*facts;return !walker_diagnostic_open_&&p.lifetime_purchases<p.purchase_limit&&p.lifetime_bodies<p.body_limit&&p.lifetime_channels<p.channel_limit&&p.cost<=p.funds;}
         if (!food_processing() || walker_diagnostic_open_) return false;
         const bool mill=action==IA::OriginalMill;
         const auto kind=mill ? simulation::Object::OriginalMill53:simulation::Object::OriginalFoodShop66;
@@ -4527,6 +4540,18 @@ std::string SandboxView::action_disabled_reason(sandbox_ui::Action action) const
     if(action==A::Save||action==A::Load)return "No writable sandbox save path configured";
     if(action==A::CycleMillRecipe)return "Select an existing paid Mill to choose its recipe";
     if(action==A::CycleFoodRoute||action==A::PreviousFoodRoute)return "Select a paid Warehouse or Food Shop to change its future route";
+    if(advanced_food_logistics()&&(action==A::ConfigureSupplementImport||action==A::ImportSpices)) {
+        for(const auto& control:production_controls())if(control.action==(action==A::ImportSpices?ProductionAction::ImportSpices:ProductionAction::BindGateway)&&!control.reason.empty())return control.reason;
+    }
+    if(advanced_food_logistics()&&(action==A::OriginalSaltMine||action==A::OriginalMill||action==A::OriginalFoodShop)) {
+        const auto& facts=processing_purchase_facts_[action==A::OriginalMill?0:action==A::OriginalFoodShop?1:2];
+        if(facts) {const auto& p=*facts;const std::string name=action==A::OriginalMill?"Mill":action==A::OriginalFoodShop?"FoodShop":"Salt Mine";
+            if(p.lifetime_purchases>=p.purchase_limit)return name+" lifetime purchase quota reached ("+std::to_string(p.lifetime_purchases)+"/"+std::to_string(p.purchase_limit)+")";
+            if(p.lifetime_bodies>=p.body_limit)return name+" paid body capacity reached ("+std::to_string(p.lifetime_bodies)+"/"+std::to_string(p.body_limit)+")";
+            if(p.lifetime_channels>=p.channel_limit)return name+" movement channel capacity reached ("+std::to_string(p.lifetime_channels)+"/"+std::to_string(p.channel_limit)+")";
+            if(p.cost>p.funds)return "Insufficient Funds for paid "+name+": requires "+std::to_string(p.cost)+", available "+std::to_string(p.funds);
+        }
+    }
     if(action==A::ConfigureSupplementImport)return supplement_binding_mill_?
         "Select a paid Warehouse for the selected Mill's gateway, then Bind again":"Select a paid Mill before binding its gateway Warehouse";
     if(action==A::ImportSpices)return "Select a paid Mill; Spices require its licensed gateway";
@@ -4648,6 +4673,10 @@ const simulation::ShorePlacementInspection* SandboxView::shore_placement_inspect
     if(!advanced_food_logistics()||(tool_!=47&&tool_!=49)||!shore_placement_||!prepared_tool_context_current())return nullptr;
     return &*shore_placement_;
 }
+const simulation::ProcessingPlacementInspection* SandboxView::processing_placement_inspection() const {
+    if(!advanced_food_logistics()||(tool_!=51&&tool_!=52&&tool_!=53)||!processing_placement_||!prepared_tool_context_current())return nullptr;
+    return &*processing_placement_;
+}
 bool SandboxView::prepared_tool_context_current() const {
     const auto cell=hovered_?hovered_:tool_preview_cell_;
     const auto parent=placement_family(tool_)?active_placement_parent():selected_building();
@@ -4664,14 +4693,14 @@ simulation::CommandResult SandboxView::displayed_placement_preview(simulation::C
 }
 void SandboxView::prepare_tool_context(bool force) {
     if(!advanced_food_logistics()||!world_)return;
-    if(!tool_preview_cell_||tool_==5) {tool_preview_reason_.clear();prepared_tool_preview_.reset();agriculture_placement_.reset();shore_placement_.reset();return;}
+    if(!tool_preview_cell_||tool_==5) {tool_preview_reason_.clear();prepared_tool_preview_.reset();agriculture_placement_.reset();shore_placement_.reset();processing_placement_.reset();return;}
     const auto parent=placement_family(tool_)?active_placement_parent():selected_building();
     const auto orientation=tool_==47?irrigation_orientation_:tool_==49?fishing_orientation_:std::uint8_t{0};
     if(!force&&tool_context_world_==world_.get()&&tool_context_tick_==world_->ticks()&&tool_context_sequence_==world_->command_sequence()&&
         tool_context_road_revision_==world_->road_revision()&&
         prepared_tool_==tool_&&prepared_tool_cell_==tool_preview_cell_&&prepared_tool_parent_==parent&&
         prepared_tool_orientation_==orientation)return;
-    agriculture_placement_.reset();shore_placement_.reset();
+    agriculture_placement_.reset();shore_placement_.reset();processing_placement_.reset();
     if(placement_family(tool_)) {
         agriculture_placement_=world_->inspect_agriculture_placement(placement_command(*tool_preview_cell_));
         prepared_tool_preview_=agriculture_placement_->validation;
@@ -4679,6 +4708,11 @@ void SandboxView::prepare_tool_context(bool force) {
     } else if(tool_==47||tool_==49) {
         shore_placement_=world_->inspect_shore_placement(placement_command(*tool_preview_cell_));
         prepared_tool_preview_=shore_placement_->validation;tool_preview_reason_=shore_placement_->explanation;
+    } else if(tool_==51||tool_==52||tool_==53) {
+        std::optional<simulation::BuildingId> market;
+        if(const auto id=selected_building();id&&world_->building(*id).kind==simulation::Object::Market)market=id;
+        processing_placement_=world_->inspect_processing_placement(placement_command(*tool_preview_cell_),market);
+        prepared_tool_preview_=processing_placement_->validation;tool_preview_reason_=processing_placement_->explanation;
     } else {prepared_tool_preview_=preview(*tool_preview_cell_);tool_preview_reason_=prepared_tool_preview_->reason;}
     tool_context_tick_=world_->ticks();tool_context_sequence_=world_->command_sequence();
     tool_context_road_revision_=world_->road_revision();tool_context_world_=world_.get();
@@ -4694,7 +4728,8 @@ std::vector<std::string> SandboxView::tool_context_lines() const {
     if(tool_==19||tool_==20||(tool_>=43&&tool_<=45))parent="Food Farm: automatic unless explicitly selected";
     if(tool_>=38&&tool_<=40)parent="Matching plantation source: selected or automatic at location";
     if(tool_==52)parent="Earlier cardinal-adjacent unbound paid Market required";
-    const auto* placement=agriculture_placement_inspection();const auto* shore=shore_placement_inspection();
+    const auto* placement=agriculture_placement_inspection();const auto* shore=shore_placement_inspection();const auto* processing=processing_placement_inspection();
+    if(tool_==52&&processing)parent=processing->chosen_parent?"Actual Market #"+std::to_string(static_cast<unsigned>(*processing->chosen_parent))+" (confirmed again on click)":"No unique eligible adjacent Market at this cell";
     if(placement_family(tool_)) {
         if(const auto explicit_parent=active_placement_parent())parent="Explicit #"+std::to_string(static_cast<unsigned>(*explicit_parent))+" (retained)";
         else if(tool_==17)parent="Explicit Hemp Farm required; Ctrl-N or Cycle parent";
@@ -4706,6 +4741,16 @@ std::vector<std::string> SandboxView::tool_context_lines() const {
     if(prepared_tool_context_current()&&prepared_tool_cell_)reason="Cell "+std::to_string(prepared_tool_cell_->x)+","+std::to_string(prepared_tool_cell_->y)+": "+reason;
     if(described_tool_action_) {const auto disabled=action_disabled_reason(*described_tool_action_);if(!disabled.empty())reason=std::string(grouped_action_name(*described_tool_action_))+": "+disabled;}
     std::vector<std::string> rows{"Tool: "+name+" | wheel here for full details","Parent: "+parent,"Reason: "+reason};
+    if(processing) {
+        rows.push_back("Lifetime purchases "+std::to_string(processing->lifetime_purchases)+"/"+std::to_string(processing->purchase_limit)+
+            " | bodies "+std::to_string(processing->lifetime_bodies)+"/"+std::to_string(processing->body_limit)+" | channels "+std::to_string(processing->lifetime_channels)+"/"+std::to_string(processing->channel_limit));
+        rows.push_back("Price "+std::to_string(processing->cost)+" Funds | available "+std::to_string(processing->funds));
+        if(tool_==53)rows.push_back("Each Mine has a finite "+std::to_string(processing->salt_deposit)+"-portion deposit; this is separate from the lifetime two-Mine purchase quota");
+        if(tool_==52) {
+            rows.push_back("Blue outlines show "+std::to_string(processing->adjacent_count)+" in-bounds cardinal origin positions around the focused Market, not construction permission");
+            for(std::size_t n=0;n<processing->market_count;++n) {const auto& market=processing->markets[n];rows.push_back("Market #"+std::to_string(static_cast<unsigned>(market.id))+std::string(market.bound?" already has a Food Shop":market.adjacent?" adjacent and unbound":" not adjacent to candidate"));}
+        }
+    }
     if(tool_==47||tool_==49)rows[1]="Orientation: "+std::to_string(unsigned(tool_==47?irrigation_orientation_:fishing_orientation_))+"/3 | R: rotate | B body W water L land D dock S outflow";
     if(placement) {
         for(std::size_t n=0;n<placement->parent_count;++n) {
@@ -4797,6 +4842,7 @@ void SandboxView::cancel_gesture() {
     pressed_button_.reset();
     pressed_building_.reset();
     pressed_field_link_.reset();
+    pressed_production_action_.reset();pressed_production_owner_.reset();
     pressed_agriculture_placement_.reset();pressed_placement_parent_action_.reset();
     pressed_land_trade_action_.reset();
     pressed_operation_action_.reset();
@@ -5055,6 +5101,7 @@ void SandboxView::perform_action(sandbox_ui::Action action) {
             supplement_binding_mill_=id;
             last_message_="Select the paid boundary Warehouse, then Bind gateway to confirm the40-Funds license for Mill #"+
                 std::to_string(static_cast<unsigned>(id));
+            if(advanced_food_logistics()){prepare_production_inspection(true);refresh_hover(true);}
         } else if (supplement_binding_mill_) {
             const auto result=request_execute(simulation::configure_supplement_import(*supplement_binding_mill_,id));
             if (result.accepted) supplement_binding_mill_.reset();
@@ -5333,6 +5380,7 @@ void SandboxView::refresh_hover(bool force_road_plan) {
         if(hovered_)tool_preview_cell_=hovered_;
         else if(!pointer_||!layout_.ui_at(pointer_->x,pointer_->y))tool_preview_cell_.reset();
         prepare_tool_context();
+        prepare_production_inspection();
     }
     fishing_preview_geometry_=playable_fishing() && tool_==49 && hovered_ ?
         std::optional{original::fishing_quay_geometry(*hovered_,fishing_orientation_)}:std::nullopt;
@@ -5840,6 +5888,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         if (layout_.ui_at(pointer_->x,pointer_->y)) {
             ui_pressed_=true;
             if (!income_open_ && layout_.panel.contains(pointer_->x,pointer_->y)) {
+                if(const auto action=production_action_at(pointer_->x,pointer_->y)) {pressed_production_action_=action;pressed_production_owner_=selected_building();return;}
                 if(const auto field=field_link_at(pointer_->x,pointer_->y)) {pressed_field_link_=field;return;}
                 if (const auto index=inspector_layout().list_row_at(pointer_->x,pointer_->y)) {
                     const auto entries=placed_buildings();
@@ -5859,6 +5908,8 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             pressed_agriculture_placement_=PressedAgriculturePlacement{*cell,tool_,placement->chosen_parent};
         else if(const auto* shore=shore_placement_inspection();shore&&cell)
             pressed_agriculture_placement_=PressedAgriculturePlacement{*cell,tool_,{},shore->orientation};
+        else if(const auto* processing=processing_placement_inspection();processing&&cell)
+            pressed_agriculture_placement_=PressedAgriculturePlacement{*cell,tool_,processing->chosen_parent};
         if(tool_==15 && cell) {ramp_start_=cell;refresh_hover(true);}
         if(tool_==14 && cell) {bridge_start_=cell;refresh_hover(true);}
         if (tool_==46 && cell) {irrigation_start_=cell;refresh_hover(true);}
@@ -5887,6 +5938,12 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             return;
         }
         if (ui_pressed_) {
+            if(pressed_production_action_) {
+                const auto action=*pressed_production_action_;const auto owner=pressed_production_owner_;
+                const auto current=pointer_?production_action_at(pointer_->x,pointer_->y):std::nullopt;
+                const bool match=current&&owner==selected_building()&&current->action==action.action&&current->target==action.target;
+                cancel_gesture();if(match)perform_production_action(*current);return;
+            }
             if(pressed_placement_parent_action_) {
                 const auto action=*pressed_placement_parent_action_;
                 const auto rect=action==PlacementParentAction::Cycle?placement_parent_cycle_rect():placement_parent_clear_rect();
@@ -5983,7 +6040,7 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
                 selected_=cell;
                 bind_placement_parent_from_selection();
             }
-            else if(advanced_food_logistics()&&(placement_family(tool_)||tool_==47||tool_==49)) {
+            else if(advanced_food_logistics()&&(placement_family(tool_)||tool_==47||tool_==49||tool_==51||tool_==52||tool_==53)) {
                 const auto orientation=tool_==47?irrigation_orientation_:tool_==49?fishing_orientation_:std::uint8_t{0};
                 if(!pressed_agriculture_placement_||pressed_agriculture_placement_->cell!=*cell||pressed_agriculture_placement_->tool!=tool_||
                     pressed_agriculture_placement_->orientation!=orientation)
@@ -5992,6 +6049,11 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
                     // This is a new complete command check, never a reservation
                     // or permission inherited from the earlier green preview.
                     (void)request_execute(placement_command(*cell));
+                }
+                else if(tool_==51||tool_==52||tool_==53) {
+                    const auto command=placement_command(*cell);const auto current=world_->inspect_processing_placement(command);
+                    if(current.chosen_parent!=pressed_agriculture_placement_->parent)last_message_="Market choice changed since press; review the new preview and click again";
+                    else (void)request_execute(command);
                 }
                 else {
                     auto command=placement_command(*cell);
@@ -7417,6 +7479,17 @@ bool SandboxView::draw_world(const scene::Camera2D& render_camera) {
             // cells may contain bodies, terrain or current/begun actor claims.
             if(!draw_diamond({top.x,top.y-20},90,145,205,false))return false;
         }
+    if(hovered_&&tool_==52)if(const auto* placement=processing_placement_inspection()) {
+        for(std::size_t n=0;n<placement->adjacent_count;++n) {
+            const auto cell=placement->adjacent_positions[n];if(!world_->in_bounds(cell))continue;
+            const auto top=world_for({double(cell.x),double(cell.y)});
+            if(!draw_diamond({top.x,top.y-20},90,145,205,false))return false;
+        }
+        for(std::size_t n=0;n<placement->market_count;++n)if(placement->markets[n].id==placement->focused_market||placement->markets[n].id==placement->chosen_parent) {
+            const auto cell=placement->markets[n].cell;const auto top=world_for({double(cell.x),double(cell.y)});
+            if(!draw_diamond({top.x,top.y-20},80,215,225,false))return false;
+        }
+    }
     if (original_irrigation()) {
         if (!draw_irrigation_overlay()) return false;
         if (irrigation_start_) {
@@ -8220,9 +8293,115 @@ void SandboxView::prepare_agriculture_inspection(bool force) {
     agriculture_inspection_sequence_=world_->command_sequence();
     ++agriculture_inspection_prepare_count_;
 }
+bool SandboxView::prepare_production_actions(bool force) {
+    auto id=selected_building();
+    if(!world_||!advanced_food_logistics()||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)id.reset();
+    if(id&&supplement_binding_mill_&&world_->building(*id).kind==simulation::Object::OriginalMill53&&*id!=*supplement_binding_mill_)supplement_binding_mill_.reset();
+    const bool same_owner=id&&production_actions_&&production_actions_->id==*id;
+    const bool same_context=same_owner&&production_actions_world_==world_.get()&&production_actions_sequence_==world_->command_sequence()&&
+        production_actions_road_==world_->road_revision()&&production_actions_funds_==world_->treasury()&&production_actions_pending_mill_==supplement_binding_mill_;
+    if(!force&&same_context&&production_actions_tick_==world_->ticks())return false;
+    if(!id) {const bool changed=production_actions_.has_value();production_actions_.reset();return changed;}
+    const auto previous=production_actions_;production_actions_=ProductionActionDocument{*id,{}};
+    const auto& body=world_->building(*id);using P=ProductionAction;
+    const auto add=[&](P action,std::string label,simulation::Command command,std::optional<simulation::BuildingId> target={},bool gateway=false) {
+        simulation::CommandResult result;
+        bool reused=false;
+        // A gateway check may prepare a building route. Reuse it across mere
+        // ticks when the selected owner, topology, paid commands and Funds are
+        // identical; no getter or drawing path performs this query.
+        if(gateway&&!force&&same_context&&previous)for(const auto& row:previous->rows)
+            if(row.second.action==action&&row.second.target==target){result.accepted=row.second.enabled;result.reason=row.second.reason;reused=true;break;}
+        if(!reused)result=world_->validate(command);
+        ProductionControl control{action,target,result.accepted,result.reason};
+        production_actions_->rows.emplace_back(std::string(result.accepted?"[ ":"[unavailable: ")+label+"]"+
+            (result.accepted?"":" "+result.reason),std::move(control));
+    };
+    if(body.placed&&body.kind==simulation::Object::OriginalMill53) {
+        const auto& mills=world_->food_processing_state()->mills;
+        const auto mill=std::find_if(mills.begin(),mills.end(),[&](const auto& row){return row.mill_id==*id;});
+        for(unsigned grade=1;grade<=5;++grade)add(static_cast<P>(static_cast<unsigned>(P::Grade1)+grade-1),"Set grade "+std::to_string(grade)+(mill!=mills.end()&&mill->requested_grade==grade?" (selected)":""),simulation::set_mill_recipe(*id,static_cast<std::uint8_t>(grade)));
+        const auto status=world_->supplement_status(*id);
+        if(!status.gateway) {
+            production_actions_->rows.push_back({"[Choose gateway / Shift-B: select a Warehouse next]",{P::ChooseGateway,{},true,{}}});
+            for(const auto& warehouse:world_->buildings())if(warehouse.placed&&warehouse.kind==simulation::Object::Warehouse)
+                add(P::BindGateway,"Bind Warehouse #"+std::to_string(static_cast<unsigned>(warehouse.id))+" / license 40 Funds",simulation::configure_supplement_import(*id,warehouse.id),warehouse.id,true);
+        }
+        add(P::ImportSpices,"Order 2 Spices / prepay 12 Funds",simulation::import_spices(*id));
+    } else if(body.placed&&body.kind==simulation::Object::Warehouse) {
+        add(P::WarehouseAutomatic,"Future: Automatic",simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Automatic));
+        add(P::WarehouseMarkets,"Future: Markets",simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Markets));
+        add(P::WarehouseHouses,"Future: Houses",simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Houses));
+        for(const auto& other:world_->buildings())if(other.placed&&other.kind==simulation::Object::Warehouse&&other.id!=*id)
+            add(P::WarehouseRelay,"Future: Relay to Warehouse #"+std::to_string(static_cast<unsigned>(other.id)),simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Relay,other.id),other.id);
+        if(supplement_binding_mill_)add(P::BindGateway,"Bind for Mill #"+std::to_string(static_cast<unsigned>(*supplement_binding_mill_))+" / license 40 Funds",simulation::configure_supplement_import(*supplement_binding_mill_,*id),supplement_binding_mill_,true);
+    } else if(body.placed&&body.kind==simulation::Object::OriginalFoodShop66) {
+        add(P::ShopDirectHouse,"Future: direct House meals",simulation::set_shop_meal_route(*id,simulation::ShopMealRouteMode::DirectHouse));
+        add(P::ShopParentMarket,"Future: bound parent Market",simulation::set_shop_meal_route(*id,simulation::ShopMealRouteMode::ParentMarket));
+    }
+    production_actions_world_=world_.get();production_actions_sequence_=world_->command_sequence();production_actions_road_=world_->road_revision();
+    production_actions_tick_=world_->ticks();production_actions_funds_=world_->treasury();production_actions_pending_mill_=supplement_binding_mill_;
+    return true;
+}
+std::vector<SandboxView::ProductionControl> SandboxView::production_controls() const {
+    std::vector<ProductionControl> out;
+    if(!advanced_food_logistics()||debug_open_||income_open_||!layout_.panel_open||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return out;
+    if(production_actions_world_!=world_.get()||production_actions_tick_!=world_->ticks()||production_actions_sequence_!=world_->command_sequence()||
+        production_actions_road_!=world_->road_revision()||production_actions_funds_!=world_->treasury()||production_actions_pending_mill_!=supplement_binding_mill_)return out;
+    const auto id=selected_building();if(!id||!production_actions_||production_actions_->id!=*id)return out;
+    for(const auto& row:production_actions_->rows)out.push_back(row.second);
+    return out;
+}
+sandbox_ui::Rect SandboxView::production_action_rect(ProductionAction action,std::optional<simulation::BuildingId> target) const {
+    if(production_controls().empty())return {};
+    const auto id=selected_building();const auto panel=inspector_layout();std::size_t index=0;
+    for(const auto& doc:production_inspections_)if(doc.id==*id)for(const auto& row:doc.rows)for(const auto& text:wrap_panel_lines({row.text})) {
+        (void)text;const auto rect=panel.detail_row_rect(index++);
+        if(row.action&&row.action->action==action&&row.action->target==target&&rect.h>0)return rect;
+    }
+    return {};
+}
+std::optional<SandboxView::ProductionControl> SandboxView::production_action_at(double x,double y) const {
+    if(production_controls().empty())return {};
+    const auto id=selected_building();const auto panel=inspector_layout();std::size_t index=0;
+    for(const auto& doc:production_inspections_)if(doc.id==*id)for(const auto& row:doc.rows)for(const auto& text:wrap_panel_lines({row.text})) {
+        (void)text;const auto rect=panel.detail_row_rect(index++);
+        if(row.action&&rect.h>0&&rect.contains(x,y))return row.action;
+    }
+    return {};
+}
+void SandboxView::perform_production_action(const ProductionControl& control) {
+    if(!input_focused_||walker_diagnostic_open_||!advanced_food_logistics())return;
+    const auto id=selected_building();if(!id||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return;
+    if(!control.enabled){last_message_=control.reason;return;}
+    using P=ProductionAction;std::optional<simulation::Command> command;
+    if(control.action>=P::Grade1&&control.action<=P::Grade5)command=simulation::set_mill_recipe(*id,static_cast<std::uint8_t>(static_cast<unsigned>(control.action)-static_cast<unsigned>(P::Grade1)+1));
+    else switch(control.action) {
+    case P::ChooseGateway:perform_action(sandbox_ui::Action::ConfigureSupplementImport);return;
+    case P::BindGateway:
+        if(control.target) {
+            command=world_->building(*id).kind==simulation::Object::OriginalMill53?
+                simulation::configure_supplement_import(*id,*control.target):simulation::configure_supplement_import(*control.target,*id);
+        }
+        break;
+    case P::ImportSpices:command=simulation::import_spices(*id);break;
+    case P::WarehouseAutomatic:command=simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Automatic);break;
+    case P::WarehouseMarkets:command=simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Markets);break;
+    case P::WarehouseHouses:command=simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Houses);break;
+    case P::WarehouseRelay:if(control.target)command=simulation::set_warehouse_food_route(*id,simulation::WarehouseFoodRouteMode::Relay,*control.target);break;
+    case P::ShopDirectHouse:command=simulation::set_shop_meal_route(*id,simulation::ShopMealRouteMode::DirectHouse);break;
+    case P::ShopParentMarket:command=simulation::set_shop_meal_route(*id,simulation::ShopMealRouteMode::ParentMarket);break;
+    default:break;
+    }
+    if(command) {const auto result=request_execute(*command);if(result.accepted&&control.action==P::BindGateway)supplement_binding_mill_.reset();}
+    prepare_production_inspection(true);refresh_hover(true);
+}
 void SandboxView::prepare_production_inspection(bool force) {
     if(!world_||!advanced_food_logistics()) {production_inspections_.clear();production_courier_names_.clear();return;}
+    force=prepare_production_actions(force)||force;
     if(!force&&production_inspection_tick_==world_->ticks()&&production_inspection_sequence_==world_->command_sequence())return;
+    constexpr std::array types{simulation::CommandType::PlaceOriginalMill,simulation::CommandType::PlaceOriginalFoodShop,simulation::CommandType::PlaceOriginalSaltMine};
+    for(std::size_t n=0;n<types.size();++n)processing_purchase_facts_[n]=world_->inspect_processing_placement({types[n],{0,0}});
     production_inspections_.clear();production_courier_names_.clear();
     for(const auto& courier:world_->couriers())production_courier_names_.emplace_back(courier.id,actual_goods_courier_name(*world_,courier));
     const auto supply=world_->workforce_supply(),required=world_->workforce_required(),used=world_->workforce_used();
@@ -8234,6 +8413,8 @@ void SandboxView::prepare_production_inspection(bool force) {
         ProductionInspection doc;doc.id=body.id;
         const auto add=[&](std::string text,std::optional<simulation::BuildingId> field={}){doc.rows.push_back({std::move(text),field});};
         const auto source=visual?visual->source:body.id;const auto& owner=world_->building(source);
+        const auto supplement=(body.kind==simulation::Object::OriginalSaltMine37||body.kind==simulation::Object::OriginalMill53)?
+            std::optional{world_->supplement_status(body.id)}:std::nullopt;
         const auto assigned=visual?visual->workers:inspection_workers_assigned(source);
         const auto need=visual?visual->required_workers:world_->workforce_required(source);
         const bool staffed=visual?visual->staffed:assigned>=need;
@@ -8278,10 +8459,12 @@ void SandboxView::prepare_production_inspection(bool force) {
             }
             for(const auto& stock:world_->original_production_state()->industry.auxiliary)if(stock.building_id==source)
                 for(std::size_t kind=0;kind<stock.amounts.size();++kind)if(stock.amounts[kind]||relevant[kind])amount(aux_names[kind],stock.amounts[kind]);
-            if(body.kind==simulation::Object::OriginalSaltMine37)amount("Salt",world_->supplement_status(body.id).held[0]);
+            if(body.kind==simulation::Object::OriginalSaltMine37)amount("Salt",supplement->held[0]);
             if(!held.empty())add("Stock: "+held);
         }
         std::string activity=visual?agriculture_visual::phase_name(visual->phase):"Waiting for physical deliveries";
+        if(body.kind==simulation::Object::OriginalSaltMine37)activity=supplement->mined>=simulation::salt_mine_deposit?"Finite Salt deposit exhausted":
+            "Mining: "+std::to_string(supplement->mining_progress)+"/80 fully staffed ticks; "+supplement->blocker;
         if(visual&&visual->cargo)activity="Loaded return: cargo "+std::to_string(visual->cargo)+" on worker; not source stock";
         else if(visual&&visual->working&&visual->target)activity=std::string(body.kind==simulation::Object::OriginalFoodFarm||source!=body.id?"At-field work ":"Production work ")+std::to_string(visual->progress)+"/"+std::to_string(visual->target);
         else if(visual&&visual->working&&body.kind==simulation::Object::OriginalIrrigationPump)activity="Supplying connected paid Ditches";
@@ -8305,6 +8488,11 @@ void SandboxView::prepare_production_inspection(bool force) {
         std::optional<std::uint64_t> next_opening;bool open=false;
         for(const auto& season:seasons) {open=open||season.growing||season.harvest_allowed;if(season.next_opening_tick&&(!next_opening||*season.next_opening_tick<*next_opening))next_opening=season.next_opening_tick;}
         std::string next="Wait for physical deliveries; inspect the current route below";
+        if(body.kind==simulation::Object::OriginalSaltMine37)next=supplement->mined>=simulation::salt_mine_deposit?
+            "Deposit exhausted; no automatic Salt regeneration":supplement->physical_cargo?
+            "Wait for the actual Salt delivery or return; cargo is not received Mill stock":
+            supplement->blocker=="Actual staffed mining; Salt requires physical Mill arrival"?
+            "Continue eligible mining; Salt reaches a Mill only by physical delivery":supplement->blocker;
         if(visual) {
             if(visual->blocked)next="Resolve the blocker below before the next production step";
             else if(visual->returning)next="Wait for the worker to return before the next trip";
@@ -8339,6 +8527,64 @@ void SandboxView::prepare_production_inspection(bool force) {
             if(visual->draining)add("Drain: new cycles stopped; physical settlement is still required");
             add("Priority: "+std::string(simulation::workforce_priority_name(owner.workforce_priority))+"; change with the separate priority controls");
         }
+        if(production_actions_&&production_actions_->id==body.id)for(const auto& row:production_actions_->rows)
+            if(body.kind!=simulation::Object::OriginalMill53||row.second.action<=ProductionAction::Grade5)doc.rows.push_back({row.first,{},row.second});
+        if(body.kind==simulation::Object::OriginalMill53) {
+            const auto& mills=world_->food_processing_state()->mills;
+            const auto mill=std::find_if(mills.begin(),mills.end(),[&](const auto& row){return row.mill_id==body.id;});
+            if(mill!=mills.end()) {
+                add("Future recipe: grade "+std::to_string(mill->requested_grade)+"; click a grade above / Shift-G cycles");
+                unsigned distinct=0;std::string ingredients;
+                if(account!=food.stocks.end())for(std::size_t kind=0;kind<7;++kind)if(account->amounts[kind]>0) {
+                    ++distinct;if(!ingredients.empty())ingredients+=", ";ingredients+=agriculture_food_name(kind);
+                }
+                add("Available distinct raw ingredients: "+std::to_string(distinct)+" / 7"+(ingredients.empty()?" (none)":": "+ingredients));
+                if(mill->requested_grade<5)add("Missing distinct raw ingredients: "+std::to_string(mill->requested_grade>distinct?mill->requested_grade-distinct:0)+"; actual available kinds are selected at commitment");
+                else {
+                    add("Grade 5 requires 4 distinct raw + Spices 1, or 3 distinct raw + Salt 1 + Spices 1");
+                    add("Missing for 4-raw recipe: raw kinds "+std::to_string(distinct<4?4-distinct:0)+" / Spices "+std::to_string(supplement->held[1]>0?0:1));
+                    add("Missing for salted recipe: raw kinds "+std::to_string(distinct<3?3-distinct:0)+" / Salt "+std::to_string(supplement->held[0]>0?0:1)+" / Spices "+std::to_string(supplement->held[1]>0?0:1));
+                }
+                if(mill->active) add("Committed batch: grade "+std::to_string(mill->active->grade)+" | staffed work "+std::to_string(mill->active->work)+"/"+std::to_string(unsigned(mill->active->grade)*simulation::food_processing_work_per_ingredient)+"; changing the future recipe retains these paid ingredients");
+                else add("No committed batch; recipe selection creates no ingredients or meals");
+                add("Output: physical Mill courier to a Food Shop or eligible Food Warehouse; a completed batch is not House delivery");
+            }
+        }
+        if(supplement) {
+            if(body.kind==simulation::Object::OriginalSaltMine37)add("Finite Salt: mined "+std::to_string(supplement->mined)+"/"+std::to_string(simulation::salt_mine_deposit)+" | deposit remaining "+std::to_string(simulation::salt_mine_deposit-supplement->mined)+" | storage limit "+std::to_string(simulation::salt_mine_capacity));
+            else {
+                add("Supplements accepted stock: Salt "+std::to_string(supplement->held[0])+" / Spices "+std::to_string(supplement->held[1])+" | incoming Salt "+std::to_string(supplement->incoming[0])+" / Spices "+std::to_string(supplement->incoming[1]));
+                add("Citywide Spices offer remaining: "+std::to_string(supplement->external_spices_remaining)+" portions / "+std::to_string(supplement->external_spices_remaining/2)+" orders; citywide prepayments "+std::to_string(supplement->import_funds_spent)+" Funds");
+                add(supplement->gateway?"Permanent gateway Warehouse #"+std::to_string(static_cast<unsigned>(*supplement->gateway)):"No gateway bound; license costs 40 Funds once");
+                if(supplement->caravan) {
+                    add("Actual Caravan #"+std::to_string(static_cast<unsigned>(*supplement->caravan))+"; payment is not accepted Mill stock");
+                    for(const auto& order:world_->salt_spices_meals_state()->orders)if(order.mill_id==body.id&&!order.completed_tick) {
+                        const auto& courier=world_->courier(order.courier_id);
+                        add(std::string("Caravan phase: ")+(order.boundary_tick?"loaded at boundary; returning":"outbound empty; not yet loaded")+" | actual Spices cargo "+std::to_string(courier.cargo)+(courier.route_pending?" | route interrupted":""));
+                    }
+                } else add("Order: prepay 12 Funds for 2 finite Spices; only physical return credits Mill stock");
+                add("All physical supplement cargo involving this Mill: "+std::to_string(supplement->physical_cargo)+"; separate from accepted stock");
+            }
+        }
+        if(body.kind==simulation::Object::Warehouse||body.kind==simulation::Object::OriginalFoodShop66) {
+            if(body.kind==simulation::Object::Warehouse) {for(const auto& route:world_->advanced_food_logistics_state()->warehouses)if(route.warehouse_id==body.id) {
+                constexpr std::array names{"Automatic","Markets","Houses","Relay"};
+                add("Future Food route from Warehouse #"+std::to_string(static_cast<unsigned>(body.id))+": "+names[static_cast<std::size_t>(route.route)]+(route.route==simulation::WarehouseFoodRouteMode::Relay?" -> Warehouse #"+std::to_string(static_cast<unsigned>(route.relay_target)):""));
+            }} else for(const auto& route:world_->advanced_food_logistics_state()->shops)if(route.shop_id==body.id) {
+                const auto& shops=world_->food_processing_state()->shops;
+                const auto shop=std::find_if(shops.begin(),shops.end(),[&](const auto& row){return row.shop_id==body.id;});
+                add("Permanent parent Market #"+std::to_string(static_cast<unsigned>(shop->market_id)));
+                add(std::string("Future meals from Shop #")+std::to_string(static_cast<unsigned>(body.id))+": "+(route.route==simulation::ShopMealRouteMode::DirectHouse?"direct occupied House":"bound parent Market #"+std::to_string(static_cast<unsigned>(shop->market_id))));
+            }
+            for(const auto& trip:food.trips)if(trip.source==body.id) {
+                std::string cargo;for(std::size_t kind=0;kind<trip.loaded.size();++kind)if(const auto value=trip.loaded[kind]-trip.delivered[kind]-trip.returned[kind];value>0) {
+                    if(!cargo.empty())cargo+=", ";cargo+=std::string(agriculture_food_name(kind,true))+" "+std::to_string(value);
+                }
+                add("Existing trip target #"+std::to_string(static_cast<unsigned>(trip.target))+" | carried "+(cargo.empty()?"none":cargo)+"; future route changes preserve this trip and its return reservation");
+            }
+        }
+        if(body.kind==simulation::Object::OriginalMill53&&production_actions_&&production_actions_->id==body.id)for(const auto& row:production_actions_->rows)
+            if(row.second.action>ProductionAction::Grade5)doc.rows.push_back({row.first,{},row.second});
         if(calendar) {
             const auto& p=calendar->position;
             const auto section_ticks=std::uint64_t{original::scheduler_phase_count}*original::scheduler_steps_per_month;
@@ -8374,7 +8620,7 @@ void SandboxView::prepare_production_inspection(bool force) {
             for(std::size_t kind=0;kind<stock.amounts.size();++kind)add(std::string(goods_names[kind])+" stock "+std::to_string(stock.amounts[kind]));
         for(const auto& stock:world_->original_production_state()->industry.auxiliary)if(stock.building_id==source)
             for(std::size_t kind=0;kind<stock.amounts.size();++kind)add(std::string(aux_names[kind])+" stock "+std::to_string(stock.amounts[kind]));
-        if(body.kind==simulation::Object::OriginalSaltMine37) {const auto status=world_->supplement_status(body.id);add("Salt stock "+std::to_string(status.held[0])+" | incoming "+std::to_string(status.incoming[0]));add("Mining progress "+std::to_string(status.mining_progress)+"/80 | produced "+std::to_string(status.mined));if(!status.blocker.empty())add("Salt: "+status.blocker);}
+        if(body.kind==simulation::Object::OriginalSaltMine37) {add("Salt stock "+std::to_string(supplement->held[0])+" | incoming "+std::to_string(supplement->incoming[0]));add("Mining progress "+std::to_string(supplement->mining_progress)+"/80 | produced "+std::to_string(supplement->mined));if(!supplement->blocker.empty())add("Salt: "+supplement->blocker);}
         for(const auto& courier:world_->couriers())if(courier.owner==source) {
             add("Courier #"+std::to_string(static_cast<unsigned>(courier.id))+" "+courier_inspection_name(courier.id));
             add(std::string(simulation::delivery_phase_name(courier.phase))+" | cargo "+std::to_string(displayed_courier_cargo(*world_,courier))+" | reserved "+std::to_string(displayed_courier_reservation(*world_,courier)));
@@ -11191,7 +11437,7 @@ bool SandboxView::draw_hud() {
         for (std::size_t i=0;i<details.size();++i) {
             const auto row=panel.detail_row_rect(i);
             if (row.h<=0) continue;
-            if (!SDL_SetRenderDrawColor(renderer_,advanced_food_logistics()&&!debug_open_&&details[i].starts_with("Field #")?100:205,225,238,255) ||
+            if (!SDL_SetRenderDrawColor(renderer_,advanced_food_logistics()&&!debug_open_&&(details[i].starts_with("Field #")||details[i].starts_with("[ ")||details[i].starts_with("[Choose"))?100:205,225,238,255) ||
                 !draw_text(layout_.panel.x+10*layout_.scale,row.y,details[i],
                            layout_.panel.w-20*layout_.scale)) return false;
         }

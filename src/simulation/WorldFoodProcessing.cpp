@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/FoodShopPlacementGeometry.h"
 #include "simulation/original/OriginalRulesModel.h"
 #include <algorithm>
 #include <limits>
@@ -395,7 +396,7 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
         const auto& shop=state.shops[i];const auto& b=find(buildings,shop.shop_id,body_key);const auto& market=find(buildings,shop.market_id,body_key);
         if((i&&!(state.shops[i-1].shop_id<shop.shop_id))||b.kind!=Object::OriginalFoodShop66||(!b.placed&&!agriculture_closed(reconfiguration,b.id))||market.kind!=Object::Market||!market.placed||
            !(market.id<b.id)||market.placed_tick>b.placed_tick||b.placed_tick>tick||
-           footprint_distance(b.cell,{2,2},market.cell,{1,1})!=1)
+           !food_shop_cardinal_adjacent(b.cell,market.cell))
             invalid("FoodShop requires its exact earlier paid cardinal-adjacent parent Market");
         for(std::size_t p=0;p<i;++p)if(state.shops[p].market_id==shop.market_id&&
             !shop_closed_before(buildings,state.shops[p].shop_id,b,reconfiguration))
@@ -422,7 +423,7 @@ void validate_processing(const FoodProcessingState& state,const ProcessedFoodSta
         }
         std::optional<BuildingId> admitted_parent;
         for(const auto& candidate:buildings)if(candidate.placed&&candidate.kind==Object::Market&&candidate.id<b.id&&
-            footprint_distance(b.cell,{2,2},candidate.cell,{1,1})==1){
+            food_shop_cardinal_adjacent(b.cell,candidate.cell)){
             bool bound=false;for(std::size_t p=0;p<i;++p)bound|=state.shops[p].market_id==candidate.id&&
                 !shop_closed_before(buildings,state.shops[p].shop_id,b,reconfiguration);
             if(bound)continue;
@@ -546,14 +547,17 @@ void World::validate_food_processing_model() const{
 std::optional<BuildingId> World::food_shop_parent(Cell cell) const{
     if(!food_processing_enabled()||!food_processing_)return {};
     std::optional<BuildingId> result;
-    for(const auto& b:buildings_)if(b.placed&&b.kind==Object::Market&&footprint_distance(cell,{2,2},b.cell,{1,1})==1){
-        if(std::any_of(food_processing_->shops.begin(),food_processing_->shops.end(),[&](const auto& shop){
-            return shop.market_id==b.id&&(!complete_agriculture_reconfiguration_enabled()||
-                building(shop.shop_id).placed||!agriculture_closed(&*agriculture_reconfiguration_,shop.shop_id));
-        }))continue;
+    for(const auto& b:buildings_)if(b.placed&&b.kind==Object::Market&&food_shop_cardinal_adjacent(cell,b.cell)){
+        if(food_shop_market_bound(b.id))continue;
         if(result)return {};result=b.id;
     }
     return result;
+}
+bool World::food_shop_market_bound(BuildingId market) const{
+    return food_processing_&&std::any_of(food_processing_->shops.begin(),food_processing_->shops.end(),[&](const auto& shop){
+        return shop.market_id==market&&(!complete_agriculture_reconfiguration_enabled()||
+            building(shop.shop_id).placed||!agriculture_closed(&*agriculture_reconfiguration_,shop.shop_id));
+    });
 }
 int World::food_processing_output_reservation(BuildingId id) const{
     if(!food_processing_)return 0;

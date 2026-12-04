@@ -1,5 +1,6 @@
 #include "simulation/World.h"
 #include "simulation/AgriculturePlacementGeometry.h"
+#include "simulation/FoodShopPlacementGeometry.h"
 #include "simulation/original/FishingRules.h"
 #include "simulation/OriginalIndustryGoodsContext.h"
 #include "simulation/original/OriginalScheduler.h"
@@ -1644,6 +1645,53 @@ ShorePlacementInspection World::inspect_shore_placement(Command command) const {
     return result;
 }
 
+ProcessingPlacementInspection World::inspect_processing_placement(Command command,std::optional<BuildingId> focused_market) const {
+    ProcessingPlacementInspection result;
+    const bool salt=command.type==CommandType::PlaceOriginalSaltMine;
+    const bool mill=command.type==CommandType::PlaceOriginalMill;
+    const bool shop=command.type==CommandType::PlaceOriginalFoodShop;
+    result.supported=(salt&&salt_spices_meals_enabled()&&salt_spices_meals_)||
+        ((mill||shop)&&food_processing_enabled()&&food_processing_);
+    if(!result.supported) {result.validation=validate(command);result.explanation=result.validation.reason;return result;}
+    result.cost=construction_cost(command.type);result.funds=treasury_;
+    const auto counts=original_production_purchase_counts();result.lifetime_bodies=counts.first;result.lifetime_channels=counts.second;
+    result.body_limit=Rules::original_production_building_limit;result.channel_limit=Rules::original_production_courier_limit;
+    const auto kind=salt?Object::OriginalSaltMine37:mill?Object::OriginalMill53:Object::OriginalFoodShop66;
+    result.lifetime_purchases=static_cast<std::size_t>(std::count_if(buildings_.begin(),buildings_.end(),[&](const auto& b){return b.kind==kind;}));
+    result.purchase_limit=salt?salt_mine_limit:mill?food_processing_mill_limit:food_processing_shop_limit;
+    if(salt)result.salt_deposit=salt_mine_deposit;
+    if(shop) {
+        result.chosen_parent=food_shop_parent(command.cell);
+        for(const auto& b:buildings_)if(b.placed&&b.kind==Object::Market) {
+            if(result.market_count==result.markets.size())throw std::logic_error("Processing inspection exceeds the existing four-Market limit");
+            result.markets[result.market_count++]={b.id,b.cell,food_shop_cardinal_adjacent(command.cell,b.cell),food_shop_market_bound(b.id)};
+            if(focused_market==b.id)result.focused_market=b.id;
+        }
+        if(!result.focused_market)result.focused_market=result.chosen_parent;
+        if(!result.focused_market)for(std::size_t n=0;n<result.market_count;++n)if(result.markets[n].adjacent) {
+            result.focused_market=result.markets[n].id;break;
+        }
+        if(result.focused_market)for(const auto cell:food_shop_adjacent_origins(building(*result.focused_market).cell))
+            if(cell.x>=0&&cell.y>=0&&cell.x<=width_-2&&cell.y<=height_-2)
+                result.adjacent_positions[result.adjacent_count++]=cell;
+    }
+    result.validation=validate_impl(command,true,&result);
+    if(result.explanation.empty())result.explanation=result.validation.reason;
+    if(shop&&result.validation.reason=="FoodShop requires one unbound cardinal-adjacent paid Market") {
+        std::size_t adjacent=0,available=0;
+        for(std::size_t n=0;n<result.market_count;++n)if(result.markets[n].adjacent) {++adjacent;available+=!result.markets[n].bound;}
+        if(!adjacent)result.explanation="FoodShop has no cardinal-adjacent paid Market; choose a marked neutral position beside a paid Market";
+        else if(!available)result.explanation="Every cardinal-adjacent paid Market is already bound to a FoodShop";
+        else result.explanation="FoodShop has multiple unbound cardinal-adjacent paid Markets; choose an unambiguous position";
+    }
+    std::ostringstream explanation;explanation<<result.explanation<<"; lifetime purchases "<<result.lifetime_purchases<<'/'<<result.purchase_limit
+        <<"; paid bodies "<<result.lifetime_bodies<<'/'<<result.body_limit
+        <<"; movement channels "<<result.lifetime_channels<<'/'<<result.channel_limit
+        <<"; cost "<<result.cost<<", Funds "<<result.funds;
+    if(salt)explanation<<"; finite Salt deposit "<<result.salt_deposit<<" portions per paid Mine (separate from the two-Mine purchase quota)";
+    result.explanation=explanation.str();return result;
+}
+
 AgriculturePlacementInspection World::inspect_agriculture_placement(Command command) const {
     AgriculturePlacementInspection result;
     result.validation=validate(command);
@@ -1747,9 +1795,9 @@ AgriculturePlacementInspection World::inspect_agriculture_placement(Command comm
     result.explanation=explanation.str();return result;
 }
 
-CommandResult World::validate_impl(Command command,bool check_irrigation_crossings) const {
+CommandResult World::validate_impl(Command command,bool check_irrigation_crossings,ProcessingPlacementInspection* inspection) const {
     if(command.type==CommandType::SetWarehouseFoodRoute||command.type==CommandType::SetShopMealRoute)return validate_food_routing_command(command);
-    if(command.type==CommandType::PlaceOriginalSaltMine||command.type==CommandType::ConfigureSupplementImport||command.type==CommandType::ImportSpices)return validate_supplement_command(command);
+    if(command.type==CommandType::PlaceOriginalSaltMine||command.type==CommandType::ConfigureSupplementImport||command.type==CommandType::ImportSpices)return validate_supplement_command(command,inspection);
     if(command.type==CommandType::SetMillRecipe) {
         const auto row=food_processing_ ? std::find_if(food_processing_->mills.begin(),food_processing_->mills.end(),[&](const auto& m){return m.mill_id==command.building_id;}):std::vector<MillProcessing>::const_iterator{};
         if(!food_processing_enabled() || !food_processing_ || row==food_processing_->mills.end() || command.recipe_grade<1 || command.recipe_grade>(salt_spices_meals_enabled()?5:4))
@@ -1762,8 +1810,10 @@ CommandResult World::validate_impl(Command command,bool check_irrigation_crossin
     if(command.type==CommandType::PlaceOriginalMill || command.type==CommandType::PlaceOriginalFoodShop) {
         if(!food_processing_enabled())return {false,false,"Mill/FoodShop construction requires explicit Rule34",command_sequence_,ticks_};
         const auto kind=*placed_object(command.type);
-        if(std::count_if(buildings_.begin(),buildings_.end(),[&](const auto& b){return b.kind==kind;})>=2)
+        if(std::count_if(buildings_.begin(),buildings_.end(),[&](const auto& b){return b.kind==kind;})>=2) {
+            if(inspection)inspection->explanation=kind==Object::OriginalMill53?"Mill lifetime purchase quota reached (2/2)":"FoodShop lifetime purchase quota reached (2/2)";
             return {false,false,"Paid Mill/FoodShop limit reached",command_sequence_,ticks_};
+        }
         if(kind==Object::OriginalFoodShop66 && !food_shop_parent(command.cell))
             return {false,false,"FoodShop requires one unbound cardinal-adjacent paid Market",command_sequence_,ticks_};
     }

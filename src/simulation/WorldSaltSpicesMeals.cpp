@@ -56,7 +56,7 @@ World World::restore_salt_spices_meals(const WorldSnapshot& s,std::shared_ptr<co
     auto w=restore_irrigation_generation(kSaltSpicesMealsRuleVersion,s,std::move(p),std::move(m),std::move(t),std::move(b));w.validate_salt_spices_meals_state();w.validate_food_processing_model();w.validate_fishing_context();w.validate_hunting_context();return w;
 }
 bool World::supplement_courier(CourierRole role)const{return role==CourierRole::SaltMineCourier||role==CourierRole::SupplementCaravan;}
-CommandResult World::validate_supplement_command(Command c)const{
+CommandResult World::validate_supplement_command(Command c,ProcessingPlacementInspection* inspection)const{
     const auto no=[&](const char* why){return CommandResult{false,false,why,command_sequence_,ticks_};};
     if(!salt_spices_meals_enabled()||!salt_spices_meals_)return no("Salt/Spices require explicit Rule40");
     if(command_sequence_>=UINT64_MAX-1||ticks_>UINT64_MAX-20)return no("Supplement command clock exhausted");
@@ -71,7 +71,15 @@ CommandResult World::validate_supplement_command(Command c)const{
             }
             const auto channels=couriers_.size()+(fishing_?fishing_->quays.size():0)+(hunting_?hunting_->tents.size()+3*hunting_->habitats.size():0)+grower_navigation_tracks_.size();
             const auto cost=construction_cost(c.type);
-            if(s.mines.size()>=salt_mine_limit||buildings_.size()>=Rules::original_production_building_limit||channels>=Rules::original_production_courier_limit||next_building_id_==UINT32_MAX||next_courier_id_==UINT32_MAX||road_revision_==UINT64_MAX||cost<=0||std::uint64_t(cost)>UINT64_MAX-construction_spent_total_)return no("Salt Mine lifetime building/channel or finance bound exhausted");
+            const auto exhausted=[&](bool reached,const char* why){if(reached&&inspection)inspection->explanation=why;return reached;};
+            if(exhausted(s.mines.size()>=salt_mine_limit,"Salt Mine lifetime purchase quota reached (2/2)")||
+               exhausted(buildings_.size()>=Rules::original_production_building_limit,"Salt Mine paid body capacity reached (82/82)")||
+               exhausted(channels>=Rules::original_production_courier_limit,"Salt Mine movement channel capacity reached (58/58)")||
+               exhausted(next_building_id_==UINT32_MAX,"Salt Mine building identity counter exhausted")||
+               exhausted(next_courier_id_==UINT32_MAX,"Salt Mine courier identity counter exhausted")||
+               exhausted(road_revision_==UINT64_MAX,"Salt Mine road revision counter exhausted")||
+               exhausted(cost<=0,"Salt Mine lacks a positive prepared construction price")||
+               exhausted(std::uint64_t(cost)>UINT64_MAX-construction_spent_total_,"Salt Mine construction spending counter exhausted"))return no("Salt Mine lifetime building/channel or finance bound exhausted");
             if(treasury_<cost)return no("Insufficient Funds for paid Salt Mine");
         }else{
             const auto& mill=building(c.building_id);

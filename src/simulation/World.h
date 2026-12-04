@@ -650,6 +650,28 @@ struct ShorePlacementInspection {
     std::size_t lifetime_bodies=0,body_limit=0,lifetime_channels=0,channel_limit=0;
     std::int64_t cost=0,funds=0;
 };
+struct ProcessingPlacementMarket {
+    BuildingId id{};
+    Cell cell{};
+    bool adjacent=false,bound=false;
+};
+// Complete ordinary validation plus bounded read-only construction facts.
+// Focus and adjacent positions are neutral presentation geometry; they never
+// select, override or reserve the existing automatic paid Shop binding.
+struct ProcessingPlacementInspection {
+    bool supported=false;
+    CommandResult validation{};
+    std::string explanation;
+    std::optional<BuildingId> chosen_parent,focused_market;
+    std::array<ProcessingPlacementMarket,4> markets{};
+    std::size_t market_count=0;
+    std::array<Cell,8> adjacent_positions{};
+    std::size_t adjacent_count=0;
+    std::size_t lifetime_purchases=0,purchase_limit=0;
+    std::size_t lifetime_bodies=0,body_limit=0,lifetime_channels=0,channel_limit=0;
+    std::int64_t cost=0,funds=0;
+    int salt_deposit=0;
+};
 struct RoadBatchValidation {
     bool accepted=false;
     std::string reason;
@@ -1376,6 +1398,9 @@ public:
     // Pump/Quay only; unsupported commands retain ordinary validation without
     // publishing shore facts. No inspected cell becomes saved authority.
     ShorePlacementInspection inspect_shore_placement(Command command) const;
+    // Salt Mine/Mill/Shop only. Unsupported commands retain ordinary validation;
+    // callers must gate this domain, especially navigation-bearing commands.
+    ProcessingPlacementInspection inspect_processing_placement(Command command,std::optional<BuildingId> focused_market={}) const;
     CommandResult execute(Command command);
     RoadBatchValidation validate_road_batch(std::span<const Cell> cells) const;
     CommandResult execute_road_batch(std::span<const Cell> cells);
@@ -1426,7 +1451,7 @@ private:
           std::shared_ptr<const LandTradeBoundaryFacts> trade_boundary=nullptr);
     void update_health();
     void update_fire();
-    CommandResult validate_impl(Command command,bool check_irrigation_crossings) const;
+    CommandResult validate_impl(Command command,bool check_irrigation_crossings,ProcessingPlacementInspection* inspection=nullptr) const;
     std::pair<std::size_t,std::size_t> original_production_purchase_counts() const;
     CommandResult execute_impl(Command command,bool refresh_after,bool influence_prepared=false,bool irrigation_prepared=false);
     CommandResult validate_original_influence_command(Command command) const;
@@ -1562,7 +1587,7 @@ private:
     bool physical_food_grower_stationary(const CourierState&) const;
     void advance_salt_spices_meals();
     void validate_salt_spices_meals_state() const;
-    CommandResult validate_supplement_command(Command) const;
+    CommandResult validate_supplement_command(Command,ProcessingPlacementInspection* inspection=nullptr) const;
     CommandResult execute_supplement_command(Command);
     bool supplement_courier(CourierRole) const;
     CourierDispatchDecision supplement_dispatch_status(const CourierState&) const;
@@ -1575,6 +1600,7 @@ private:
     void validate_food_warehouses_state() const;
     void validate_food_processing_model() const;
     std::optional<BuildingId> food_shop_parent(Cell) const;
+    bool food_shop_market_bound(BuildingId) const;
     int food_processing_output_reservation(BuildingId) const;
     std::vector<AgricultureField>& mutable_agriculture_fields() {
         if(processed_food_)return processed_food_->fields;

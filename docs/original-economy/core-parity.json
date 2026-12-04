@@ -3657,6 +3657,7 @@
       "src/simulation/CompleteAgricultureReconfigurationContract.h": "42547dcb8498f9ec8b23b9ca4d0c5d7a5ec18b770aac16f2893f5e800a3a8581",
       "src/simulation/FishingState.h": "8d816ccfa10f64afab000107452ed2062be834c2abfc416e10f943b46df0496a",
       "src/simulation/FoodProcessingState.h": "a687fee283517dc3add4bd128e7b443fecedac149d51376745d8c8f67a660b11",
+      "src/simulation/FoodShopPlacementGeometry.h": "790b1ef67ad5ab1f9570e6d380fffcc6ecde98454e6a154a91d6c61411f4dc77",
       "src/simulation/FoodWarehousesState.h": "1d3f08ab8a2630dd54e09217e60897bd97ee3a567a732475c953857e6b769538",
       "src/simulation/GrowerLifecycleState.h": "ebf5719aee521dc0a63fc6b3eb7e23e3e190d4978e7c7a2d7ebb636011d5a8c0",
       "src/simulation/GrowerNavigationState.h": "48dec584838ec82cf3043f56fc5966c2e7ec4a4f775d20929cf79ba985d5b767",
@@ -3691,13 +3692,13 @@
       "src/simulation/SeasonalAgricultureState.h": "318350c5c596b5e62f5b190cc2dce691b6d15011833de485e2446ff22ddb8fb9",
       "src/simulation/ShorePlacementDiagnostics.h": "ac135f868015e1e51f75f4cb4dd332152e045207441bfb41a2f97687761d536a",
       "src/simulation/SourceCellRamp.h": "f3e394396925b3830957e3b7b674a06c3a956464d161c4e2a93008e79b1ec4d1",
-      "src/simulation/World.cpp": "c6d455ab0a90058a9e29c06cd9cd412e643c20275c16d8ab87c25cccb49127c6",
-      "src/simulation/World.h": "315b154a4678beedf3b1b051629de8c3bda410975c3426fd3c4911098db09a8e",
+      "src/simulation/World.cpp": "bd537e7528fd4069ed3038c11f49044054f62d5d0dfb45a310ef455c63665d35",
+      "src/simulation/World.h": "b221afbb7f1d79cd80ea61633a3341ae2417aea74b8441bcd648776d83bc138a",
       "src/simulation/WorldAdvancedFoodLogistics.cpp": "588ce5984fb460401451b2a9043cdc4a43237b3892fa0b1b5bc305b88370becd",
       "src/simulation/WorldAgricultureReconfiguration.cpp": "4edaa8b913942f3ea8faf4a02ccbdb79c8e42846cf51716e7766cfd78ba1dd8d",
       "src/simulation/WorldFire.cpp": "95e12a2f9bce2e230440723c935e1c3aef8044a17de18fb31d17264e2cde93ef",
       "src/simulation/WorldFishing.cpp": "66e1f7edbfab689e3482c32efdd6f3845939273c96260bf9e17500a3ef423d93",
-      "src/simulation/WorldFoodProcessing.cpp": "6abccd7299f64faa229181fbae5cdb8f25d981560df11bac9036f61a44614e28",
+      "src/simulation/WorldFoodProcessing.cpp": "918bc15ce269372b21ebd742ae531199b504a46e8c02baf946a59b52ef7f5af9",
       "src/simulation/WorldFoodWarehouses.cpp": "ec5e7b923ba62f9a933bb944c513152dbf4f66f6ec630b3626c407e09d125b61",
       "src/simulation/WorldGrowerLifecycle.cpp": "4bf355afa1ad4b3ec0a7d48a34959fd09b85756b8bbe2201b5071dd39e495909",
       "src/simulation/WorldGrowerNavigation.cpp": "185d794666fa82f2825ed4600e385b39c35ecf143dd564676ef5e278bc41997e",
@@ -3715,7 +3716,7 @@
       "src/simulation/WorldOriginalProduction.cpp": "69d3d0e66a07321b4e1b47f2ff2ad387005dcc51f94cf2b726f73353fadefd9f",
       "src/simulation/WorldPhysicalFoodGrowers.cpp": "ae493a12c1da9e57fcea2dc9d58e988be132b37b3f550a155830ee25e2f98913",
       "src/simulation/WorldPlantations.cpp": "b20e11f3f6f22a18b320f1e9c81cd0b46af9f6f7938c3118f7e0d370e98429a2",
-      "src/simulation/WorldSaltSpicesMeals.cpp": "e37f342b50c8570c5a88cd97c5fcbbc5f5a062d000508cd330e4ea668e466414",
+      "src/simulation/WorldSaltSpicesMeals.cpp": "e8cf781af8cb06986ea6d8838379e995441070aa286c04e018d732bee5760540",
       "src/simulation/WorldSeasonalAgriculture.cpp": "ff6fc7401fb4408ce6d67d390c105dba25b086c994cd75588af842cd845fd3f5",
       "src/simulation/WorldSeasonalHemp.cpp": "17beca522b4d63bf1e63045b77a178671520c769c180866c80c47afec0aae8f5",
       "src/simulation/original/CropGrowerRules.cpp": "cf129c9f5068a0f270d32493f1afea238023bb3116dbc3757bc29ec0a4b76c6c",
@@ -3759,7 +3760,7 @@
       "src/simulation/original/ServiceRules.h": "4152e969bb95d5ba28f2400beef4032f8a3026ca225aed364deb0f7da805d944",
       "tools/original-rules-parity/HousingViewProbe.cpp": "d3efec7c21c7b361f96aa245c0a4929e48f3bebd0b51e02bed6be838ddc69d80",
       "tools/original-rules-parity/RuleProbe.cpp": "70f8e715f7be03d6c2ae4ec04afc5b69f13e90b05ba82174066ac208e8c8caa2",
-      "tools/original_rules_parity.py": "67ca2c404d1984e1f47a515848ad0309750049a82c765ba6ffbf86751b5c44c9"
+      "tools/original_rules_parity.py": "45ed3ce84e45cb0d0a346f330131ee609391476d02febd95b97f76783ce238f1"
     }
   },
   "fork": {

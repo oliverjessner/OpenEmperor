@@ -333,6 +333,7 @@ void paid_controls(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer)
         "Render/inspector rebuilt publication status, route cache or World authority");
     view->shutdown();
 }
+void loaded_shop_route_mouse(t::Fixture&,SDL_Window*,SDL_Renderer*,sim::World,const t::Scene&);
 void earned_grade5_inspection(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
     auto view=empty(source,window,renderer);auto earned=view->world();
     const auto city=t::earn_grade5(earned);
@@ -349,6 +350,7 @@ void earned_grade5_inspection(t::Fixture& source,SDL_Window* window,SDL_Renderer
     view->save_now();view->tick_once();view->load_now();
     check(view->world().snapshot()==before,"Earned Grade5/Market-route F5/F9 changed sole Food or recipe history");
     view->shutdown();
+    loaded_shop_route_mouse(source,window,renderer,std::move(earned),city);
 }
 
 std::string lower(std::string text) {
@@ -900,6 +902,219 @@ void shore_controls_and_real_pump_guidance(t::Fixture& graphics_source,SDL_Windo
         "Supplying Pump did not explain its real connected-water operation");
     view->shutdown();
 }
+using ProductionAction=oe::SandboxView::ProductionAction;
+oe::SandboxView::ProductionControl production_control(const oe::SandboxView& view,ProductionAction action,
+        std::optional<sim::BuildingId> target={}) {
+    const auto controls=view.production_controls();const auto found=std::find_if(controls.begin(),controls.end(),[&](const auto& c){return c.action==action&&c.target==target;});
+    check(found!=controls.end(),"Selected paid owner's prepared Inspector action is absent");return *found;
+}
+oe::sandbox_ui::Rect production_rect(oe::SandboxView& view,SDL_Renderer* renderer,ProductionAction action,
+        std::optional<sim::BuildingId> target={}) {
+    const auto panel=view.layout().panel;float x=0,y=0;
+    check(SDL_RenderCoordinatesToWindow(renderer,float(panel.x+12),float(panel.y+50),&x,&y),"Convert real production Inspector scroll position");
+    SDL_Event top{};top.type=SDL_EVENT_MOUSE_WHEEL;top.wheel.y=1000;top.wheel.mouse_x=x;top.wheel.mouse_y=y;event(view,top);view.update(0);
+    for(unsigned n=0;n<80;++n){check(view.render(),"Render actual production action row");
+        const auto rect=view.production_action_rect(action,target);if(rect.h>0&&rect.w>0){
+            check(rect.x>=panel.x&&rect.y>=panel.y&&rect.x+rect.w<=panel.x+panel.w&&rect.y+rect.h<=panel.y+panel.h,
+                "Visible production action escapes its real Inspector aperture");return rect;}
+        scroll_inspector(view,renderer);
+    }
+    throw std::runtime_error("Prepared production action never became a complete visible mouse row");
+}
+void production_click(oe::SandboxView& view,SDL_Renderer* renderer,ProductionAction action,
+        std::optional<sim::BuildingId> target={}) {
+    (void)production_control(view,action,target);const auto r=production_rect(view,renderer,action,target);
+    click(view,renderer,{r.x+r.w*.5,r.y+r.h*.5});
+}
+void mouse_food_tool(oe::SandboxView& view,SDL_Renderer* renderer,oe::sandbox_ui::Action action) {
+    tool_group(view,renderer,action==oe::sandbox_ui::Action::OriginalSaltMine?oe::sandbox_ui::ToolGroup::Materials:oe::sandbox_ui::ToolGroup::FoodLogistics);
+    for(std::size_t n=0;n<view.layout().tool_pages;++n){
+        if(std::any_of(view.layout().buttons.begin(),view.layout().buttons.end(),[&](const auto& b){return b.action==action;})){toolbar(view,renderer,action);return;}
+        if(n+1<view.layout().tool_pages)toolbar(view,renderer,oe::sandbox_ui::Action::ToolPageNext);
+    }
+    throw std::runtime_error("Normal production pages lost their tool");
+}
+void mouse_recipes_and_owner_routes(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    constexpr std::array grades{ProductionAction::Grade1,ProductionAction::Grade2,ProductionAction::Grade3,ProductionAction::Grade4,ProductionAction::Grade5};
+    for(const auto size:std::array<std::array<int,2>,3>{{{900,600},{1680,960},{1920,1080}}}){
+        check(SDL_SetWindowSize(window,size[0],size[1]),"Resize real recipe Inspector window");auto view=empty(source,window,renderer);
+        auto paid=view->world();const auto city=t::build(paid);restore_earned(view,source,window,renderer,paid);
+        select(*view,renderer,city.mill);toolbar(*view,renderer,oe::sandbox_ui::Action::Speed4);toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);
+        check(!view->paused()&&view->simulation_speed()==4,"Choose running4x clock before mouse-only recipe navigation");
+        for(std::size_t n=0;n<grades.size();++n){const auto before=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+            auto expected=view->world();check(expected.execute(sim::set_mill_recipe(city.mill,static_cast<std::uint8_t>(n+1))).accepted,"Ordinary paid Mill refused selected grade");
+            check(production_control(*view,grades[n]).enabled,"Paid Rule41 Mill grade control is disabled");production_click(*view,renderer,grades[n]);
+            check(view->world().snapshot()==expected.snapshot()&&view->world().processed_food_state()->stocks==before.processed_food->stocks&&
+                view->world().snapshot().couriers==before.couriers&&view->world().ticks()==before.ticks&&view->world().route_refresh_count()==routes&&
+                !view->paused()&&view->simulation_speed()==4,"Recipe mouse row created Food/work, changed routes/clock, or selected another grade");
+            std::vector<oe::sandbox_ui::Rect> visible;
+            for(const auto& control:view->production_controls()){const auto r=view->production_action_rect(control.action,control.target);if(r.h<=0)continue;
+                for(const auto& other:visible)check(!(r.x<other.x+other.w&&r.x+r.w>other.x&&r.y<other.y+other.h&&r.y+r.h>other.y),"Production mouse rows overlap at actual window density");visible.push_back(r);}
+        }
+        const auto stale=production_rect(*view,renderer,ProductionAction::Grade1);const auto before_resize=view->world().snapshot();
+        float old_x=0,old_y=0;check(SDL_RenderCoordinatesToWindow(renderer,float(stale.x+stale.w*.5),float(stale.y+stale.h*.5),&old_x,&old_y),"Capture actual recipe action pointer");
+        placement_pointer(*view,renderer,{stale.x+stale.w*.5,stale.y+stale.h*.5},SDL_EVENT_MOUSE_BUTTON_DOWN);
+        check(SDL_SetWindowSize(window,size[0]+16,size[1]+16)&&view->render(),"Discover real resize with an Inspector recipe press held");
+        SDL_Event old_release{};old_release.type=SDL_EVENT_MOUSE_BUTTON_UP;old_release.button.button=SDL_BUTTON_LEFT;
+        old_release.button.x=old_x;old_release.button.y=old_y;event(*view,old_release);view->update(0);
+        check(view->world().snapshot()==before_resize&&!view->paused()&&view->simulation_speed()==4,
+            "Old Inspector pointer release after resize executed a recipe or changed chosen clock");
+        check(SDL_SetWindowSize(window,size[0],size[1])&&view->render(),"Restore actual recipe test aperture");
+        toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);select(*view,renderer,city.warehouse1);auto expected=view->world();
+        check(expected.execute(sim::set_warehouse_food_route(city.warehouse1,sim::WarehouseFoodRouteMode::Relay,city.warehouse2)).accepted,"Ordinary acyclic Warehouse policy refused");
+        production_click(*view,renderer,ProductionAction::WarehouseRelay,city.warehouse2);
+        check(view->world().snapshot()==expected.snapshot(),"Targeted Warehouse mouse action selected another paid relay");
+        select(*view,renderer,city.warehouse2);const auto before_cycle=view->world().snapshot();
+        const auto cycle=production_control(*view,ProductionAction::WarehouseRelay,city.warehouse1);
+        check(!cycle.enabled&&cycle.reason.find("cycle")!=std::string::npos,"Cyclic targeted Warehouse row did not retain the real refusal");
+        production_click(*view,renderer,ProductionAction::WarehouseRelay,city.warehouse1);
+        check(view->world().snapshot()==before_cycle,"Disabled cyclic Warehouse mouse row changed authority");
+        toolbar(*view,renderer,oe::sandbox_ui::Action::Pause);
+        const auto stable=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+        oe::performance::reset();oe::performance::set_enabled(true);
+        for(unsigned n=0;n<3;++n){(void)view->production_controls();(void)view->production_action_rect(ProductionAction::WarehouseMarkets);(void)view->inspection_lines();}
+        oe::performance::set_enabled(false);for(unsigned n=0;n<static_cast<unsigned>(oe::performance::Counter::Count);++n)
+            check(!oe::performance::counter(static_cast<oe::performance::Counter>(n)),"Prepared production controls performed World or navigation work");
+        check(view->world().snapshot()==stable&&view->world().route_refresh_count()==routes&&!view->paused()&&view->simulation_speed()==4,
+            "Read-only production layout/getters changed paid state or running speed");view->shutdown();
+    }
+}
+void mouse_shop_binding_and_precise_mine_quota(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    check(SDL_SetWindowSize(window,1440,1000),"Resize real processing placement window");auto view=empty(source,window,renderer);
+    auto paid=view->world();const auto market=t::purchase(paid,sim::CommandType::PlaceMarket,{97,110});restore_earned(view,source,window,renderer,paid);
+    select(*view,renderer,market);mouse_food_tool(*view,renderer,oe::sandbox_ui::Action::OriginalFoodShop);
+    constexpr std::array<sim::Cell,8> adjacent{{{95,109},{95,110},{98,109},{98,110},{96,108},{97,108},{96,111},{97,111}}};
+    const auto before=view->world().snapshot();const auto routes=view->world().route_refresh_count();
+    for(const auto cell:adjacent){(void)placement_cell(*view,renderer,cell);const auto* info=view->processing_placement_inspection();
+        const sim::Command command{sim::CommandType::PlaceOriginalFoodShop,cell};const auto actual=view->world().validate(command);
+        check(info&&info->supported&&info->chosen_parent==market&&info->focused_market==market&&info->adjacent_count==8&&
+            info->validation.accepted==actual.accepted&&info->validation.reason==actual.reason,"Shop hover changed actual automatic parent or full validation");
+        for(const auto position:adjacent)check(std::find(info->adjacent_positions.begin(),info->adjacent_positions.begin()+info->adjacent_count,position)!=info->adjacent_positions.begin()+info->adjacent_count,
+            "Shop preview omitted an actual2x2 cardinal origin around its paid1x1 Market");
+    }
+    check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes,"Shop origins/parent hover reserved or purchased gameplay");
+    auto point=placement_cell(*view,renderer,adjacent.front());placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_BUTTON_DOWN);
+    mouse_food_tool(*view,renderer,oe::sandbox_ui::Action::OriginalMill);mouse_food_tool(*view,renderer,oe::sandbox_ui::Action::OriginalFoodShop);
+    placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_BUTTON_UP);view->update(0);
+    check(view->world().snapshot()==before&&!view->input_diagnostic_state().map_pressed,"Changed processing tool reused a stale Shop press");
+    point=placement_cell(*view,renderer,adjacent.front());placement_pointer(*view,renderer,point,SDL_EVENT_MOUSE_BUTTON_DOWN);
+    float old_x=0,old_y=0;check(SDL_RenderCoordinatesToWindow(renderer,float(point.x),float(point.y),&old_x,&old_y)&&SDL_SetWindowSize(window,1360,940),"Resize armed real Shop gesture");
+    check(view->render()&&!view->input_diagnostic_state().map_pressed,"Render-discovered resize retained armed Shop parent");
+    SDL_Event release{};release.type=SDL_EVENT_MOUSE_BUTTON_UP;release.button.button=SDL_BUTTON_LEFT;release.button.x=old_x;release.button.y=old_y;event(*view,release);view->update(0);
+    check(view->world().snapshot()==before&&view->world().route_refresh_count()==routes,"Old resized Shop release changed funds, IDs or binding");
+    point=placement_cell(*view,renderer,adjacent.front());auto expected=view->world();check(expected.execute({sim::CommandType::PlaceOriginalFoodShop,adjacent.front()}).accepted,"Independent paid Shop command refused");
+    click(*view,renderer,point);check(view->world().snapshot()==expected.snapshot()&&view->world().food_processing_state()->shops.front().market_id==market,
+        "Normal mouse Shop purchase did not retain its displayed actual Market");
+    const auto bound=view->world().snapshot();(void)placement_cell(*view,renderer,adjacent.back());const auto* blocked=view->processing_placement_inspection();
+    check(blocked&&!blocked->validation.accepted&&!blocked->chosen_parent&&blocked->explanation.find("already bound")!=std::string::npos,
+        "Bound Market preview silently changed parents or hid its exact binding refusal");
+    click(*view,renderer,view->camera().world_to_screen(oe::maps::terrain_ground({unsigned(adjacent.back().x),unsigned(adjacent.back().y)},1)));
+    check(view->world().snapshot()==bound,"Bound Shop refusal changed purchases, funds or immutable Market binding");view->shutdown();
+    view=empty(source,window,renderer);mouse_food_tool(*view,renderer,oe::sandbox_ui::Action::OriginalSaltMine);
+    for(const sim::Cell cell:std::array<sim::Cell,2>{{{115,110},{115,113}}}){point=placement_cell(*view,renderer,cell);auto purchase=view->world();
+        check(purchase.execute({sim::CommandType::PlaceOriginalSaltMine,cell}).accepted,"Ordinary source-qualified Mine purchase refused");
+        click(*view,renderer,point);check(view->world().snapshot()==purchase.snapshot(),"Normal mouse Mine purchase lost its exact paid geometry/cost/IDs");}
+    const sim::Cell third{115,116};point=placement_cell(*view,renderer,third);
+    const auto* mine=view->processing_placement_inspection();const auto unchanged=view->world().snapshot();
+    check(mine&&!mine->validation.accepted&&mine->lifetime_purchases==2&&mine->purchase_limit==2&&mine->salt_deposit==16&&mine->funds>mine->cost&&
+        mine->explanation.find("Salt Mine lifetime purchase quota reached (2/2)")!=std::string::npos,"Third Mine hid actual lifetime quota behind Funds or finite deposit");
+    click(*view,renderer,point);check(view->world().snapshot()==unchanged,"Third Mine mouse refusal changed authority");view->shutdown();
+}
+void loaded_shop_route_mouse(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer,sim::World earned,const t::Scene& city) {
+    const auto actor=t::channel(earned,city.shop,sim::CourierRole::OriginalMealsToHouse);
+    t::until(earned,[&]{return std::any_of(earned.processed_food_state()->trips.begin(),earned.processed_food_state()->trips.end(),[&](const auto& trip){
+        return trip.source==city.shop&&trip.target==city.market&&trip.phase==sim::OriginalGoodsTransferPhase::Loaded&&
+            trip.loaded[11]>trip.delivered[11]+trip.returned[11]&&earned.courier(actor).edge_progress>0;});},"Mouse route test never earned a genuinely begun loaded Shop→Market trip");
+    auto view=empty(source,window,renderer);restore_earned(view,source,window,renderer,earned);select(*view,renderer,city.shop);
+    const auto before=view->world().snapshot();const auto trip=t::trip(view->world(),actor);
+    const auto dispatches=view->world().advanced_food_logistics_state()->dispatches;const auto routes=view->world().route_refresh_count();auto expected=view->world();
+    check(expected.execute(sim::set_shop_meal_route(city.shop,sim::ShopMealRouteMode::DirectHouse)).accepted,"Ordinary future Shop policy refused");
+    production_click(*view,renderer,ProductionAction::ShopDirectHouse);
+    check(view->world().snapshot()==expected.snapshot()&&view->world().snapshot().couriers==before.couriers&&t::trip(view->world(),actor)==trip&&
+        view->world().advanced_food_logistics_state()->dispatches==dispatches&&view->world().route_refresh_count()==routes,
+        "Future Shop mouse policy rewrote actual loaded cargo, destination, begun edge or return reservation");
+    const auto text=document(*view);
+    check(text.find("Future meals from Shop #"+std::to_string(static_cast<unsigned>(city.shop))+": direct occupied House")!=std::string::npos&&
+        text.find("Permanent parent Market #"+std::to_string(static_cast<unsigned>(city.market)))!=std::string::npos&&
+        text.find("Existing trip target #"+std::to_string(static_cast<unsigned>(city.market))+" | carried Dinners grade5 "+
+            std::to_string(trip.loaded[11]-trip.delivered[11]-trip.returned[11]))!=std::string::npos,
+        "Loaded Shop Inspector failed to distinguish future direct route from permanent parent identity");
+    const auto saved=view->world().snapshot();view->save_now();view->tick_once();view->load_now();
+    check(view->world().snapshot()==saved,"Loaded Shop future-route F5/F9 changed physical trip or selected future policy");
+    auto continued=view->world();const auto received=t::stock(continued,city.market).received[11];
+    t::until(continued,[&]{return t::trip(continued,actor).phase==sim::OriginalGoodsTransferPhase::Completed;},"Old loaded Shop trip did not reach its original paid Market");
+    check(t::trip(continued,actor).target==city.market&&t::stock(continued,city.market).received[11]==received+static_cast<std::uint64_t>(trip.loaded[11]),
+        "New future policy redirected or double-credited the old actual Shop delivery");
+    t::until(continued,[&]{const auto& next=t::trip(continued,actor);return next.transfer.sequence>trip.transfer.sequence&&
+        next.phase==sim::OriginalGoodsTransferPhase::Loaded&&sim::original_house_kind(continued.building(next.target).kind);},
+        "Mouse-selected future Shop policy never applied to a genuine later House trip");t::valid(continued);view->shutdown();
+}
+void mouse_gateway_prepayment_and_physical_arrival(t::Fixture& source,SDL_Window* window,SDL_Renderer* renderer) {
+    check(SDL_SetWindowSize(window,1440,1000),"Resize real supplement Inspector window");auto view=empty(source,window,renderer);auto paid=view->world();
+    constexpr std::array<std::size_t,3> crops{0,1,3};const auto city=t::p::build(paid,crops);
+    const auto mine=t::purchase(paid,sim::CommandType::PlaceOriginalSaltMine,{115,110});
+    const auto gateway=t::purchase(paid,sim::CommandType::PlaceWarehouse,{113,1});
+    const auto interior=t::purchase(paid,sim::CommandType::PlaceWarehouse,{128,116});
+    for(int y=3;y<=105;++y)t::f::buy(paid,{sim::CommandType::PlaceRoad,{114,y}});
+    for(int x=95;x<114;++x)t::f::buy(paid,{sim::CommandType::PlaceRoad,{x,105}});
+    for(int y=106;y<109;++y)t::f::buy(paid,{sim::CommandType::PlaceRoad,{95,y}});
+    for(int x=133;x<=138;++x)t::f::buy(paid,{sim::CommandType::PlaceRoad,{x,109}});
+    const auto other_mill=t::purchase(paid,sim::CommandType::PlaceOriginalMill,{137,110});
+    check(paid.salt_spices_meals_state()->bindings.empty()&&paid.ticks()==0&&!paid.total_population(),"Gateway fixture granted a license, people or clock");
+    restore_earned(view,source,window,renderer,paid);select(*view,renderer,city.mill);
+    const auto untouched=view->world().snapshot();production_click(*view,renderer,ProductionAction::ChooseGateway);
+    select(*view,renderer,other_mill);select(*view,renderer,gateway);
+    for(const auto& control:view->production_controls())check(control.action!=ProductionAction::BindGateway||control.target!=city.mill,
+        "Changing the selected Mill retained a stale pending gateway owner");
+    check(view->world().snapshot()==untouched,"Choosing a gateway context created a license or changed World authority");
+    select(*view,renderer,city.mill);production_click(*view,renderer,ProductionAction::ChooseGateway);select(*view,renderer,interior);
+    const auto invalid=production_control(*view,ProductionAction::BindGateway,city.mill);
+    const auto actual=view->world().validate(sim::configure_supplement_import(city.mill,interior));
+    check(!invalid.enabled&&!actual.accepted&&invalid.reason==actual.reason,"Interior Warehouse row hid its actual source-boundary refusal");
+    production_click(*view,renderer,ProductionAction::BindGateway,city.mill);
+    check(view->world().snapshot()==untouched,"Disabled interior gateway click spent license Funds or changed binding");
+    select(*view,renderer,gateway);auto expected=view->world();
+    check(expected.execute(sim::configure_supplement_import(city.mill,gateway)).accepted,"Actual paid boundary gateway was refused");
+    production_click(*view,renderer,ProductionAction::BindGateway,city.mill);
+    check(view->world().snapshot()==expected.snapshot()&&view->world().treasury()==untouched.treasury-40&&
+        view->world().supplement_status(city.mill).gateway==gateway,"Gateway mouse confirmation bound another Mill/Warehouse or skipped40 Funds");
+    select(*view,renderer,city.mill);const auto unstaffed=view->world().snapshot();
+    check(!production_control(*view,ProductionAction::ImportSpices).enabled,"Unstaffed Mill allowed a prepaid physical order");
+    production_click(*view,renderer,ProductionAction::ImportSpices);
+    check(view->world().snapshot()==unstaffed,"Disabled unstaffed Spices click created payment, stock or a trip");
+    auto earned=view->world();t::until(earned,[&]{return earned.validate(sim::import_spices(city.mill)).accepted;},"Paid immigration never enabled actual source/gateway import");
+    restore_earned(view,source,window,renderer,earned);select(*view,renderer,city.mill);const auto before_order=view->world().snapshot();expected=view->world();
+    check(expected.execute(sim::import_spices(city.mill)).accepted,"Actual staffed import refused");production_click(*view,renderer,ProductionAction::ImportSpices);
+    check(view->world().snapshot()==expected.snapshot()&&view->world().treasury()==before_order.treasury-12&&
+        t::supplements(view->world(),city.mill).amounts[1]==0&&view->world().salt_spices_meals_state()->orders.size()==1,
+        "Spices mouse order skipped one-time prepayment or credited stock before actual return");
+    const auto ordered=view->world().snapshot();check(!production_control(*view,ProductionAction::ImportSpices).enabled,"Live Caravan allowed a duplicate order");
+    production_click(*view,renderer,ProductionAction::ImportSpices);check(view->world().snapshot()==ordered,"Disabled live-Caravan click charged twice or discarded its reservation");
+    select(*view,renderer,other_mill);const auto global=view->world().supplement_status(other_mill);
+    check(global.external_spices_remaining==14&&global.import_funds_spent==12&&!global.gateway&&
+        !production_control(*view,ProductionAction::ImportSpices).enabled,"Switching Mill reset global finite Spices offer or borrowed another owner's gateway");
+    check(document(*view).find("Citywide Spices offer remaining: 14 portions / 7 orders; citywide prepayments 12 Funds")!=std::string::npos,
+        "Second Mill Inspector relabelled the shared finite Spices offer as a fresh private allowance");
+    const auto observed=view->world().snapshot();select(*view,renderer,city.mill);
+    check(view->world().snapshot()==observed,"Inspecting a second Mill changed paid order or global finite supply");
+    earned=view->world();t::until(earned,[&]{return earned.salt_spices_meals_state()->orders.front().boundary_tick.has_value();},"Actual prepaid Caravan never loaded at real boundary arrival");
+    check(!earned.salt_spices_meals_state()->orders.front().completed_tick&&t::supplements(earned,city.mill).amounts[1]==0&&
+        earned.supplement_status(city.mill).physical_cargo>=2,"Boundary load was presented as accepted Mill stock");
+    restore_earned(view,source,window,renderer,earned);select(*view,renderer,city.mill);const auto loaded=view->world().snapshot();view->save_now();view->tick_once();view->load_now();
+    check(view->world().snapshot()==loaded,"Loaded actual Caravan Inspector F5/F9 changed cargo, order, reservation or payment");
+    t::until(earned,[&]{return earned.salt_spices_meals_state()->orders.front().completed_tick.has_value();},"Loaded Caravan never physically returned to its paid Mill");
+    check(t::supplements(earned,city.mill).first_received[1]&&t::supplements(earned,city.mill).received[1]==2&&
+        t::supplements(earned,city.mill).amounts[1]==2&&earned.supplement_status(city.mill).gateway==gateway,
+        "Actual Spices return did not credit exactly its own paid Mill receipt");
+    t::until(earned,[&]{return t::supplements(earned,city.mill).first_received[0].has_value();},"Paid staffed Mine never physically delivered Salt to the licensed Mill");
+    check(t::supplements(earned,city.mill).first_received[0]->source==mine,"Salt receipt borrowed a different origin");
+    restore_earned(view,source,window,renderer,earned);select(*view,renderer,city.mill);
+    const auto final=view->world().snapshot();for(const auto& control:view->production_controls())
+        check(control.action!=ProductionAction::BindGateway,"Permanent paid gateway binding exposed reassignment");
+    check(document(*view).find("Permanent gateway Warehouse #"+std::to_string(static_cast<unsigned>(gateway)))!=std::string::npos&&
+        !view->world().validate(sim::configure_supplement_import(city.mill,interior)).accepted&&view->world().snapshot()==final,
+        "Permanent binding inspection lost its owner or changed license, order or received supplements");t::valid(earned);view->shutdown();
+}
 } // namespace
 int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     check(SDL_SetHint(SDL_HINT_VIDEO_DRIVER,"dummy")&&SDL_Init(SDL_INIT_VIDEO),"Initialize ordinary dummy SDL");
@@ -914,6 +1129,9 @@ int main(){SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;try{
     placement_families_and_gesture_boundaries(source,window,renderer);
     real_grower_claim_revalidates_held_placement(source,window,renderer);
     shore_controls_and_real_pump_guidance(source,window,renderer);
+    mouse_recipes_and_owner_routes(source,window,renderer);
+    mouse_shop_binding_and_precise_mine_quota(source,window,renderer);
+    mouse_gateway_prepayment_and_physical_arrival(source,window,renderer);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
     std::cout<<"Rule41 menu57, paid routing controls, full-width inspectors, pure frames and exact saves passed\n";return 0;
 }catch(const std::exception& e){oe::performance::set_enabled(false);std::cerr<<e.what()<<'\n';
