@@ -38,14 +38,23 @@ CommandResult World::validate_original_hemp_command(Command command) const {
         const auto record=std::find_if(original_production_->hemp_farms.begin(),original_production_->hemp_farms.end(),
             [&](const auto& f){return f.farm_id==command.building_id;});
         if (record==original_production_->hemp_farms.end()) return reject("Hemp Field requires an explicitly selected paid Farm");
-        if (record->field_id) return reject("Hemp Farm already owns its paid Field");
+        if(!hemp_reconfiguration_enabled()&&record->field_id)return reject("Hemp Farm already owns its paid Field");
         const auto& farm=building(record->farm_id);
+        if(hemp_reconfiguration_enabled()) {
+            if(!farm.placed||agriculture_draining(farm.id))return reject("Hemp Field requires its live paid Farm outside Drain");
+            if(std::count_if(buildings_.begin(),buildings_.end(),[](const auto& b){return b.kind==Object::OriginalHempField;})>=2)
+                return reject("Two lifetime Hemp Field purchases are already retained; removal never releases this quota");
+            if(record->field_id&&(!agriculture_retired(*record->field_id)||building(*record->field_id).placed))
+                return reject("Hemp Farm already owns its active paid Field; Drain and remove it before replacement");
+        }
         if (!adjacent(farm.cell,command.cell)) return reject("Hemp Field must directly adjoin its selected Farm");
     } else return reject("Unknown Hemp command");
     result.accepted=true;result.changed=true;result.reason="Hemp construction facts ready";return result;
 }
 
 void World::validate_original_hemp_snapshot(const WorldSnapshot& s) {
+    const bool epochs=simulation::hemp_reconfiguration_enabled(s.profile,s.rule_version);
+    if(epochs)validate_hemp_reconfiguration_snapshot(s);
     const auto& farms=s.original_production->hemp_farms;
     if (farms.size()>2) invalid("Hemp Farm bound exceeded");
     std::size_t actual_farms=0,actual_fields=0;std::array<BuildingId,2> fields{};std::size_t count=0;
@@ -71,6 +80,7 @@ void World::validate_original_hemp_snapshot(const WorldSnapshot& s) {
                 static_cast<std::uint64_t>(trip.delivered)>record.harvested-static_cast<std::uint64_t>(held))
                 invalid("Hemp Farm latest transfer exceeds its own historical harvest origin");
         }
+        if(epochs)continue; // Exact per-Field epochs validate retained work and latest binding.
         if (!record.field_id) {
             if (record.harvested || farm->progress) invalid("Hemp has no possible origin before its paid Field");
             continue;
@@ -89,7 +99,7 @@ void World::validate_original_hemp_snapshot(const WorldSnapshot& s) {
             invalid("Hemp harvest and progress exceed productive clock opportunities after paid Field placement");
         if (!simulation::seasonal_agriculture_enabled(s.profile,s.rule_version) && held==8 && farm->progress) invalid("full Hemp source must retain no partial crop progress");
     }
-    if (count!=actual_fields) invalid("orphan or multiply owned Hemp Field");
+    if (!epochs&&count!=actual_fields) invalid("orphan or multiply owned Hemp Field");
 }
 
 void World::advance_original_hemp() {

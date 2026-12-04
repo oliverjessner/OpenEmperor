@@ -1,4 +1,5 @@
 #include "simulation/World.h"
+#include "simulation/HempReconfigurationContext.h"
 #include "simulation/OriginalIndustryGoodsContext.h"
 #include <algorithm>
 #include <cstdlib>
@@ -16,7 +17,8 @@ const auto farm_key=[](const auto& v){return v.farm_id;};
 const auto id_key=[](const auto& v){return v.id;};
 template<class Bodies,class Couriers>
 void validate_hemp(const SeasonalAgricultureState& s,const OriginalProductionState& p,const OriginalGoodsState& goods,
-    const Bodies& bodies,const Couriers& couriers,std::uint64_t tick,const IrrigationProductivityState* irrigation=nullptr){
+    const Bodies& bodies,const Couriers& couriers,std::uint64_t tick,const IrrigationProductivityState* irrigation=nullptr,
+    const HempReconfigurationState* epochs=nullptr,const AgricultureReconfigurationState* retirement=nullptr,std::uint64_t sequence=0){
     if(!s.next_hemp_grower_id||s.hemp_farms.size()!=p.hemp_farms.size()||s.hemp_farms.size()>2||
        std::count_if(couriers.begin(),couriers.end(),[](const auto& c){return c.role==CourierRole::OriginalSeasonalHempGrower;})!=static_cast<std::ptrdiff_t>(s.hemp_farms.size()))
         invalid("Seasonal Hemp requires one exact paid worker channel per source");
@@ -26,9 +28,11 @@ void validate_hemp(const SeasonalAgricultureState& s,const OriginalProductionSta
     for(std::size_t i=0;i<s.hemp_farms.size();++i){
         const auto& f=s.hemp_farms[i];const auto& base=p.hemp_farms[i];const auto& b=row(bodies,f.farm_id,id_key);const auto& c=row(couriers,f.courier_id,id_key);
         const bool live=f.latest_trip&&!f.latest_trip->returned_tick;const auto carried=f.latest_trip?seasonal_hemp_cargo(*f.latest_trip):0;
+        const auto source_through=epochs?agriculture_retirement_tick(retirement,b.id,tick):tick;
+        if(source_through<b.placed_tick)invalid("Hemp source removal precedes placement");
         if(f.farm_id!=base.farm_id||b.kind!=Object::OriginalHempFarm||c.owner!=b.id||c.role!=CourierRole::OriginalSeasonalHempGrower||
-           c.good!=Good::Goods||!c.enabled||c.cargo||c.reserved||f.spawned>tick-b.placed_tick||f.retired>f.spawned||
-           f.spawned-f.retired!=static_cast<unsigned>(live)||f.retired>(tick-b.placed_tick)/10||
+           c.good!=Good::Goods||!c.enabled||c.cargo||c.reserved||f.spawned>source_through-b.placed_tick||f.retired>f.spawned||
+           f.spawned-f.retired!=static_cast<unsigned>(live)||f.retired>(source_through-b.placed_tick)/10||
            base.harvested>f.picked||f.picked-base.harvested!=static_cast<unsigned>(carried)||f.picked>f.spawned||base.harvested>f.retired)
             invalid("Seasonal Hemp source/channel/lifetime/cargo equation invalid");
         if(f.spawned>UINT64_MAX-total)invalid("Seasonal Hemp highwater overflow");total+=f.spawned;
@@ -38,13 +42,17 @@ void validate_hemp(const SeasonalAgricultureState& s,const OriginalProductionSta
             continue;
         }
         const auto& field=row(bodies,*base.field_id,id_key);
-        if(b.progress<0||b.progress>80||f.wasted_work>irrigation_earned_work(f.productive_ticks,irrigation,field.id)||f.picked>(irrigation_earned_work(f.productive_ticks,irrigation,field.id)-f.wasted_work)/80||
-           irrigation_earned_work(f.productive_ticks,irrigation,field.id)-f.wasted_work-f.picked*80!=static_cast<unsigned>(b.progress)||f.expired_ready>f.wasted_work/80||
-           f.grown<f.picked||f.grown-f.picked<f.expired_ready||f.grown-f.picked-f.expired_ready!=static_cast<unsigned>(b.progress==80)||
-           f.ready_tick.has_value()!=(b.progress==80)||f.productive_ticks>seasonal_work_opportunities(original::ModelBuilding::HempField,field.placed_tick,tick)||
+        const auto totals=hemp_epoch_totals(f,base.harvested);
+        const auto view=epochs?resolve_hemp_field_epoch(*epochs,b.id,field.id,totals,retirement,tick,sequence):HempFieldEpochView{};
+        const auto local=epochs?view.counters:totals;const auto through=epochs?view.through_tick:tick;
+        if(epochs&&view.closed&&(b.progress||f.ready_tick))invalid("Closed Hemp binding regained live crop readiness");
+        if(b.progress<0||b.progress>80||local.wasted_work>irrigation_earned_work(local.productive_ticks,irrigation,field.id)||local.picked>(irrigation_earned_work(local.productive_ticks,irrigation,field.id)-local.wasted_work)/80||
+           irrigation_earned_work(local.productive_ticks,irrigation,field.id)-local.wasted_work-local.picked*80!=static_cast<unsigned>(b.progress)||local.expired_ready>local.wasted_work/80||
+           local.grown<local.picked||local.grown-local.picked<local.expired_ready||local.grown-local.picked-local.expired_ready!=static_cast<unsigned>(b.progress==80)||
+           f.ready_tick.has_value()!=(b.progress==80)||local.productive_ticks>seasonal_work_opportunities(original::ModelBuilding::HempField,field.placed_tick,through)||
            (!seasonal_growing(original::ModelBuilding::HempField,tick)&&b.progress>0&&b.progress<80))
             invalid("Seasonal Hemp work/readiness/expiry equation invalid");
-        if(f.ready_tick&&(*f.ready_tick<=field.placed_tick||f.productive_ticks>seasonal_work_opportunities(original::ModelBuilding::HempField,field.placed_tick,*f.ready_tick)||
+        if(f.ready_tick&&(*f.ready_tick<=field.placed_tick||local.productive_ticks>seasonal_work_opportunities(original::ModelBuilding::HempField,field.placed_tick,*f.ready_tick)||
            !seasonal_harvest_allowed(original::ModelBuilding::HempField,tick,*f.ready_tick)))
             invalid("Hemp readiness is outside its paid live seasonal cycle");
         int held=0;for(const auto& a:goods.stocks)if(a.building_id==f.farm_id)held=a.amounts[0];
@@ -57,17 +65,19 @@ void validate_hemp(const SeasonalAgricultureState& s,const OriginalProductionSta
             continue;
         }
         const auto& t=*f.latest_trip;
-        const auto gap=static_cast<std::uint64_t>(std::max({std::int64_t{0},std::int64_t(b.cell.x)-field.cell.x,std::int64_t(field.cell.x)-b.cell.x-1})+
-            std::max({std::int64_t{0},std::int64_t(b.cell.y)-field.cell.y,std::int64_t(field.cell.y)-b.cell.y-1}))*5;
-        if(!f.spawned||!t.grower_id.value||t.grower_id.value>=s.next_hemp_grower_id||t.grower_id.value<f.spawned||t.field_id!=field.id||
-           t.dispatched_tick<=std::max(field.placed_tick,b.placed_tick)||t.dispatched_tick>tick||t.ready_tick<=field.placed_tick||
-           t.ready_tick>t.dispatched_tick||seasonal_work_opportunities(original::ModelBuilding::HempField,field.placed_tick,t.ready_tick)<(irrigation?64U:80U)||
+        const auto& trip_field=epochs?row(bodies,t.field_id,id_key):field;
+        const auto trip_through=epochs?std::min(source_through,resolve_hemp_field_epoch(*epochs,b.id,t.field_id,totals,retirement,tick,sequence).through_tick):tick;
+        const auto gap=static_cast<std::uint64_t>(std::max({std::int64_t{0},std::int64_t(b.cell.x)-trip_field.cell.x,std::int64_t(trip_field.cell.x)-b.cell.x-1})+
+            std::max({std::int64_t{0},std::int64_t(b.cell.y)-trip_field.cell.y,std::int64_t(trip_field.cell.y)-b.cell.y-1}))*5;
+        if(!f.spawned||!t.grower_id.value||t.grower_id.value>=s.next_hemp_grower_id||t.grower_id.value<f.spawned||t.field_id!=trip_field.id||
+           t.dispatched_tick<=std::max(trip_field.placed_tick,b.placed_tick)||t.dispatched_tick>trip_through||t.ready_tick<=trip_field.placed_tick||
+           t.ready_tick>t.dispatched_tick||seasonal_work_opportunities(original::ModelBuilding::HempField,trip_field.placed_tick,t.ready_tick)<(irrigation?64U:80U)||
            !seasonal_harvest_allowed(original::ModelBuilding::HempField,t.dispatched_tick,t.ready_tick)||
-           c.target!=field.id||c.last_dispatched_target!=field.id||t.delivered>1||!gap)
+           c.target!=trip_field.id||c.last_dispatched_target!=trip_field.id||t.delivered>1||!gap)
             invalid("Seasonal Hemp assignment or ready-cycle identity invalid");
         maximum=std::max(maximum,t.grower_id.value);
         observations.push_back({t.grower_id.value,b.id,t.dispatched_tick,t.ready_tick,t.picked_tick.value_or(0),t.returned_tick.value_or(0)});
-        if(t.picked_tick&&(*t.picked_tick>tick||*t.picked_tick<t.dispatched_tick||*t.picked_tick-t.dispatched_tick+1<gap||
+        if(t.picked_tick&&(*t.picked_tick>trip_through||*t.picked_tick<t.dispatched_tick||*t.picked_tick-t.dispatched_tick+1<gap||
            !seasonal_harvest_allowed(original::ModelBuilding::HempField,*t.picked_tick,t.ready_tick)))
             invalid("Hemp pickup skipped real movement or its live harvest window");
         if(live&&!t.picked_tick&&seasonal_harvest_allowed(original::ModelBuilding::HempField,tick,t.ready_tick)&&f.ready_tick!=t.ready_tick)
@@ -76,24 +86,28 @@ void validate_hemp(const SeasonalAgricultureState& s,const OriginalProductionSta
                 (c.phase!=CourierPhase::ToWarehouse&&c.phase!=CourierPhase::Returning)||
                 (t.picked_tick&&c.phase!=CourierPhase::Returning))invalid("Live Hemp cargo lost shared physical movement");
             const auto here=c.path.at(c.path_vertex);
-            const auto walked=t.picked_tick?static_cast<std::uint64_t>(std::abs(std::int64_t(here.x)-field.cell.x)+std::abs(std::int64_t(here.y)-field.cell.y))*5:
+            const auto walked=t.picked_tick?static_cast<std::uint64_t>(std::abs(std::int64_t(here.x)-trip_field.cell.x)+std::abs(std::int64_t(here.y)-trip_field.cell.y))*5:
                 static_cast<std::uint64_t>(std::max({std::int64_t{0},std::int64_t(b.cell.x)-here.x,std::int64_t(here.x)-b.cell.x-1})+
                     std::max({std::int64_t{0},std::int64_t(b.cell.y)-here.y,std::int64_t(here.y)-b.cell.y-1}))*5;
             const auto began=t.picked_tick.value_or(t.dispatched_tick);
             if(tick-began+1<walked+static_cast<std::uint64_t>(c.edge_progress))invalid("Hemp position exceeds actual elapsed land movement");
         }else if(c.phase!=CourierPhase::IdleAtWorkshop||!c.path.empty()||c.path_vertex||c.edge_progress||c.route_pending||c.route_checked_revision||
-            *t.returned_tick<=t.dispatched_tick||*t.returned_tick-t.dispatched_tick+1<10||*t.returned_tick>tick||
+            *t.returned_tick<=t.dispatched_tick||*t.returned_tick-t.dispatched_tick+1<10||*t.returned_tick>trip_through||
             t.delivered!=static_cast<unsigned>(t.picked_tick.has_value())||
             (t.picked_tick&&(*t.returned_tick<=*t.picked_tick||*t.returned_tick-*t.picked_tick+1<gap)))
             invalid("Hemp retirement lacks actual source return");
         if(f.last_receipt.has_value()!=(base.harvested>0))invalid("Hemp return count lost its actual receipt");
         if(f.last_receipt){const auto& r=*f.last_receipt;
+            const auto& receipt_field=epochs?row(bodies,r.field_id,id_key):field;
+            const auto receipt_through=epochs?std::min(source_through,resolve_hemp_field_epoch(*epochs,b.id,r.field_id,totals,retirement,tick,sequence).through_tick):tick;
+            const auto receipt_gap=static_cast<std::uint64_t>(std::max({std::int64_t{0},std::int64_t(b.cell.x)-receipt_field.cell.x,std::int64_t(receipt_field.cell.x)-b.cell.x-1})+
+                std::max({std::int64_t{0},std::int64_t(b.cell.y)-receipt_field.cell.y,std::int64_t(receipt_field.cell.y)-b.cell.y-1}))*5;
             observations.push_back({r.grower_id.value,b.id,r.dispatched_tick,r.ready_tick,r.picked_tick,r.returned_tick});
-            if(!r.grower_id.value||r.grower_id.value>=s.next_hemp_grower_id||r.grower_id.value>t.grower_id.value||r.courier_id!=c.id||r.field_id!=field.id||
-               r.ready_tick<=field.placed_tick||seasonal_work_opportunities(original::ModelBuilding::HempField,field.placed_tick,r.ready_tick)<(irrigation?64U:80U)||
-               r.dispatched_tick<=field.placed_tick||r.dispatched_tick<r.ready_tick||
-               r.picked_tick<r.dispatched_tick||r.picked_tick-r.dispatched_tick+1<gap||r.returned_tick<=r.picked_tick||
-               r.returned_tick-r.picked_tick+1<gap||r.returned_tick>tick||!seasonal_harvest_allowed(original::ModelBuilding::HempField,r.picked_tick,r.ready_tick))
+            if(!r.grower_id.value||r.grower_id.value>=s.next_hemp_grower_id||r.grower_id.value>t.grower_id.value||r.courier_id!=c.id||r.field_id!=receipt_field.id||
+               r.ready_tick<=receipt_field.placed_tick||seasonal_work_opportunities(original::ModelBuilding::HempField,receipt_field.placed_tick,r.ready_tick)<(irrigation?64U:80U)||
+               r.dispatched_tick<=receipt_field.placed_tick||r.dispatched_tick<r.ready_tick||
+               r.picked_tick<r.dispatched_tick||r.picked_tick-r.dispatched_tick+1<receipt_gap||r.returned_tick<=r.picked_tick||
+               r.returned_tick-r.picked_tick+1<receipt_gap||r.returned_tick>receipt_through||!seasonal_harvest_allowed(original::ModelBuilding::HempField,r.picked_tick,r.ready_tick))
                 invalid("Hemp receipt lacks exact actual seasonal pickup/return");
             if(r.grower_id==t.grower_id&&(t.ready_tick!=r.ready_tick||t.dispatched_tick!=r.dispatched_tick||t.picked_tick!=r.picked_tick||t.returned_tick!=r.returned_tick||!t.delivered))
                 invalid("Hemp receipt contradicts its retained lifetime");
@@ -109,8 +123,8 @@ void validate_hemp(const SeasonalAgricultureState& s,const OriginalProductionSta
     if(total==UINT64_MAX||s.next_hemp_grower_id!=total+1||maximum!=total)invalid("Seasonal Hemp monotone lifetime highwater invalid");
 }
 }
-void World::validate_seasonal_hemp_snapshot(const WorldSnapshot& s){validate_hemp(*s.seasonal_agriculture,*s.original_production,*s.original_goods,s.buildings,s.couriers,s.ticks,s.irrigation_productivity?&*s.irrigation_productivity:nullptr);}
-void World::validate_seasonal_hemp_state()const{validate_hemp(*seasonal_agriculture_,*original_production_,*original_goods_,buildings_,couriers_,ticks_,irrigation_productivity_?&*irrigation_productivity_:nullptr);}
+void World::validate_seasonal_hemp_snapshot(const WorldSnapshot& s){validate_hemp(*s.seasonal_agriculture,*s.original_production,*s.original_goods,s.buildings,s.couriers,s.ticks,s.irrigation_productivity?&*s.irrigation_productivity:nullptr,s.hemp_reconfiguration?&*s.hemp_reconfiguration:nullptr,s.agriculture_reconfiguration?&*s.agriculture_reconfiguration:nullptr,s.command_sequence);}
+void World::validate_seasonal_hemp_state()const{validate_hemp(*seasonal_agriculture_,*original_production_,*original_goods_,buildings_,couriers_,ticks_,irrigation_productivity_?&*irrigation_productivity_:nullptr,hemp_reconfiguration_?&*hemp_reconfiguration_:nullptr,agriculture_reconfiguration_?&*agriculture_reconfiguration_:nullptr,command_sequence_);validate_hemp_reconfiguration_state();}
 int World::seasonal_hemp_grower_cargo(CourierId id)const{
     if(!seasonal_agriculture_enabled())return 0;const auto& c=courier(id);if(c.role!=CourierRole::OriginalSeasonalHempGrower)return 0;
     const auto& f=row(seasonal_agriculture_->hemp_farms,c.owner,farm_key);return f.latest_trip?seasonal_hemp_cargo(*f.latest_trip):0;
@@ -136,6 +150,8 @@ std::optional<std::vector<Cell>> World::seasonal_hemp_route(Cell start,BuildingI
 void World::advance_seasonal_hemp(){
     for(auto& f:seasonal_agriculture_->hemp_farms){
         auto& source=mutable_building(f.farm_id);const auto& owned=row(original_production_->hemp_farms,source.id,farm_key);
+        if(hemp_reconfiguration_enabled()&&(!source.placed||!owned.field_id||!building(*owned.field_id).placed||
+            ((agriculture_draining(source.id)||agriculture_draining(*owned.field_id))&&!source.progress)))continue;
         if(!owned.field_id||source.progress==80||!seasonal_growing(original::ModelBuilding::HempField,ticks_)||
            !source.operating_enabled||building_on_fire(source.id)||!building(*owned.field_id).operating_enabled||building_on_fire(*owned.field_id)||
            !building_staffed_for_tick(source.id)||building_entrances(source.id).empty())continue;
@@ -148,6 +164,7 @@ CourierDispatchDecision World::seasonal_hemp_dispatch_status(const CourierState&
     if(!seasonal_agriculture_enabled()||!c.enabled)return {CourierDispatchStatus::Disabled,{}};
     if(c.phase!=CourierPhase::IdleAtWorkshop)return {c.route_pending?CourierDispatchStatus::NoRoad:CourierDispatchStatus::AlreadyMoving,c.target};
     const auto& b=building(c.owner);const auto& f=row(seasonal_agriculture_->hemp_farms,b.id,farm_key);const auto& owned=row(original_production_->hemp_farms,b.id,farm_key);
+    if(hemp_reconfiguration_enabled()&&(!b.placed||!owned.field_id||!building(*owned.field_id).placed))return {CourierDispatchStatus::NoTarget,{}};
     if(!b.operating_enabled)return {CourierDispatchStatus::OperationPaused,{}};
     if(building_on_fire(b.id))return {CourierDispatchStatus::OnFire,{}};
     if(!building_staffed_for_tick(b.id))return {CourierDispatchStatus::Unstaffed,{}};

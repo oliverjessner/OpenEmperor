@@ -232,13 +232,15 @@ class HousingNamespaceControls(unittest.TestCase):
         self.assertEqual(set(reviewed), {
             "World.h", "AgriculturePlacementGeometry.h", "ShorePlacementDiagnostics.h", "FoodShopPlacementGeometry.h", "OriginalTerrainFacts.h", "OriginalHousingDiagnosis.h",
             "OriginalSafeDemolitionState.h", "SourceCellRamp.h", "AuthoredLandTrade.h",
-            "OriginalCultureState.h", "AgricultureState.h", "MultiFieldAgricultureState.h", "PhysicalFoodGrowersState.h", "SeasonalAgricultureState.h", "IrrigationProductivityState.h", "FoodProcessingState.h", "SaltSpicesMealsState.h", "AdvancedFoodLogisticsState.h", "FoodWarehousesState.h", "AgricultureReconfigurationState.h", "PlantationsState.h",
+            "OriginalCultureState.h", "AgricultureState.h", "MultiFieldAgricultureState.h", "PhysicalFoodGrowersState.h", "SeasonalAgricultureState.h", "IrrigationProductivityState.h", "FoodProcessingState.h", "SaltSpicesMealsState.h", "AdvancedFoodLogisticsState.h", "HempReconfigurationState.h", "FoodWarehousesState.h", "AgricultureReconfigurationState.h", "PlantationsState.h",
             "IrrigationState.h", "FishingState.h", "HuntingState.h", "AgricultureCalendar.h", "GrowerNavigationState.h",
             "GrowerLifecycleState.h", "GrowerSourceFacts.h", "HarvestContextAdmission.h"})
         fingerprints = parity.current_source_hashes()
         for name in reviewed:
             self.assertIn("src/simulation/" + name, fingerprints)
         self.assertIn("src/simulation/WorldFishing.cpp", fingerprints)
+        self.assertIn("src/simulation/WorldHempReconfiguration.cpp", fingerprints)
+        self.assertIn("src/simulation/HempReconfigurationContext.h", fingerprints)
 
     def test_unreviewed_missing_or_symlinked_world_api_headers_are_rejected(self):
         for name in parity.REVIEWED_HOUSING_WORLD_API_GIT_BLOBS:

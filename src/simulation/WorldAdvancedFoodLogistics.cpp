@@ -43,7 +43,7 @@ World World::create_advanced_food_logistics(std::shared_ptr<const MapPermissions
     w.validate_food_processing_model();w.initialize_fishing_sites();w.initialize_hunting_habitats();w.validate_fishing_context();w.validate_hunting_context();return w;
 }
 World World::restore_advanced_food_logistics(const WorldSnapshot& s,std::shared_ptr<const MapPermissions> p,std::shared_ptr<const original::OriginalRulesModel> m,std::shared_ptr<const OriginalTerrainFacts> t,std::shared_ptr<const LandTradeBoundaryFacts> b){
-    if(!simulation::advanced_food_logistics_enabled(s.profile,s.rule_version)||!p||!m||!t||!b)invalid("Advanced Food restore requires exact Rule41 and source context");
+    if(s.profile!=RulesProfile::CityV16||s.rule_version!=kAdvancedFoodLogisticsRuleVersion||!p||!m||!t||!b)invalid("Advanced Food restore requires exact Rule41 and source context");
     validate_advanced_food_logistics_snapshot(s);
     auto w=restore_irrigation_generation(kAdvancedFoodLogisticsRuleVersion,s,std::move(p),std::move(m),std::move(t),std::move(b));
     w.validate_salt_spices_meals_state();w.validate_food_processing_model();w.validate_fishing_context();w.validate_hunting_context();w.validate_advanced_food_logistics_state();return w;

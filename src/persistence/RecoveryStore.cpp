@@ -3,6 +3,7 @@
 #include "platform/AtomicReplace.h"
 #include "simulation/IrrigatedHarvestContract.h"
 #include "simulation/QualityAwareFoodDispatchContract.h"
+#include "simulation/HempReconfigurationState.h"
 
 #include <nlohmann/json.hpp>
 
@@ -276,7 +277,7 @@ void validate_policy_readback(const SaveDocument& saved,const SaveDocument& sour
         return;
     }
     if (simulation::original_production_enabled(source.world.profile,source.world.rule_version)) {
-        require(saved.source_schema_version==(simulation::advanced_food_logistics_enabled(source.world.profile,source.world.rule_version) ? 57U:simulation::salt_spices_meals_enabled(source.world.profile,source.world.rule_version) ? 56U:simulation::complete_agriculture_reconfiguration_enabled(source.world.profile,source.world.rule_version) ? 55U:
+        require(saved.source_schema_version==(simulation::hemp_reconfiguration_enabled(source.world.profile,source.world.rule_version) ? 58U:simulation::advanced_food_logistics_enabled(source.world.profile,source.world.rule_version) ? 57U:simulation::salt_spices_meals_enabled(source.world.profile,source.world.rule_version) ? 56U:simulation::complete_agriculture_reconfiguration_enabled(source.world.profile,source.world.rule_version) ? 55U:
                 simulation::quality_aware_food_dispatch_enabled(source.world.profile,source.world.rule_version) ? 54U:
                 simulation::irrigated_harvest_enabled(source.world.profile,source.world.rule_version) ? 53U:
                 simulation::agriculture_reconfiguration_enabled(source.world.profile,source.world.rule_version) ? 52U:
@@ -367,7 +368,7 @@ bool validate_recovery_access(const SaveDocument& document,RecoveryAccess access
             simulation::original_production_enabled(document.world.profile,document.world.rule_version),
             "schema23 development saves are unavailable in normal recovery histories");
     require((document.source_schema_version==0 || document.source_schema_version==
-                (simulation::advanced_food_logistics_enabled(document.world.profile,document.world.rule_version) ? 57U:simulation::salt_spices_meals_enabled(document.world.profile,document.world.rule_version) ? 56U:simulation::complete_agriculture_reconfiguration_enabled(document.world.profile,document.world.rule_version) ? 55U:
+                (simulation::hemp_reconfiguration_enabled(document.world.profile,document.world.rule_version) ? 58U:simulation::advanced_food_logistics_enabled(document.world.profile,document.world.rule_version) ? 57U:simulation::salt_spices_meals_enabled(document.world.profile,document.world.rule_version) ? 56U:simulation::complete_agriculture_reconfiguration_enabled(document.world.profile,document.world.rule_version) ? 55U:
                  simulation::quality_aware_food_dispatch_enabled(document.world.profile,document.world.rule_version) ? 54U:
                  simulation::irrigated_harvest_enabled(document.world.profile,document.world.rule_version) ? 53U:
                  simulation::agriculture_reconfiguration_enabled(document.world.profile,document.world.rule_version) ? 52U:

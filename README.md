@@ -143,6 +143,21 @@ The [technical checks](docs/testing.md#advanced-food-logistics-agri-mac17)
 separate paid logistics evidence, real Funds/staffing limitations and outstanding
 human acceptance; the complete Agriculture status matrix is in the contract.
 
+**6 Hemp reconfiguration (42)** or `--hemp-reconfiguration` selects the
+separate **Rule42/policy3/schema58** successor. It inherits the Food, processing,
+logistics and presentation controls above. Select a Hemp Field, choose **Drain**,
+let earned growth/pickup and the real Grower return settle, then confirm
+**Demolish**. Drain/remove live children before their Hemp Farm; retained source
+stock must leave through normal Goods deliveries before source removal. The
+removal footer distinguishes unsupported types from temporary obligations;
+wheel over its details and click **Inspect blocker** to select and centre an
+actual visiting or returning courier. An empty Fire Inspector remains a service
+visit until its physical return. Existing **9** and **7** still select39 and41.
+There is no migration, refund, stock discard or recycled identity. Two lifetime
+Hemp Farm and two lifetime Field purchases, eight reconfiguration rows and the
+82-body/58-channel bounds remain. See the
+[Hemp reconfiguration contract](docs/original-economy/agriculture.md#hemp-reconfiguration-rule42).
+
 In Rule41 the build toolbar has four groups and ten tools per page. **< tools /
 tools >** changes page. Group changes keep the map, Inspector and bottom
 **Select / Pause / Step / 1× / 2× / 4× / Save / Load** row in place; Help remains

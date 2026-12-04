@@ -146,7 +146,7 @@ struct Options {
     int width=1440,height=1000;
     bool baseline=false;
 };
-constexpr const char* usage="openemperor-agriculture-visual-view-acceptance --data ABS --resources ABS --input EXACT52_OR57_SAVE --output FRESH_.local/agri-mac12/SUBDIR --domain Building|Courier|Boat|Hunter|Animal --id ACTUAL_ID [--state LABEL] [--renderer software|metal] [--frames 3000] [--width 1440] [--height 1000] [--baseline 1 (Rule41 Tent/Salt/Mill/Shop captures only)]";
+constexpr const char* usage="openemperor-agriculture-visual-view-acceptance --data ABS --resources ABS --input EXACT52_OR57_OR58_SAVE --output FRESH_.local/agri-mac12/SUBDIR --domain Building|Courier|Boat|Hunter|Animal --id ACTUAL_ID [--state LABEL] [--renderer software|metal] [--frames 3000] [--width 1440] [--height 1000] [--baseline 1 (Rule41 Tent/Salt/Mill/Shop captures only)]";
 Options options(int argc,char** argv) {
     std::map<std::string,std::string> args;
     for(int i=1;i<argc;i+=2){require(i+1<argc,usage);const std::string key=argv[i];require(std::set<std::string>{"--data","--resources","--input","--output","--domain","--id","--state","--renderer","--frames","--width","--height","--baseline"}.contains(key),usage);require(args.emplace(key,argv[i+1]).second,"Duplicate argument");}
@@ -194,7 +194,13 @@ void verify_display(const sim::World& world,const Diagnostic& d) {
             const auto progress=world.agriculture_field_progress(id);
             require(progress>=0&&d.progress==static_cast<unsigned>(progress),"Field artwork used another source or clock");
         }
-        for(const auto& f:world.original_production_state()->hemp_farms)if(f.field_id==id)require(d.progress==static_cast<unsigned>(world.building(f.farm_id).progress),"Hemp artwork used another source or clock");
+        if(world.hemp_reconfiguration_enabled()&&world.building(id).kind==sim::Object::OriginalHempField) {
+            const auto epoch=world.hemp_field_epoch_view(id);
+            require(epoch&&!epoch->closed&&d.source==epoch->farm_id&&d.progress==epoch->progress,
+                "Hemp artwork used another Field epoch, source or work horizon");
+        } else {
+            for(const auto& f:world.original_production_state()->hemp_farms)if(f.field_id==id)require(d.progress==static_cast<unsigned>(world.building(f.farm_id).progress),"Hemp artwork used another source or clock");
+        }
         for(const auto& f:world.plantations_state()->plants)if(f.plant_id==id)require(d.progress==f.growth,"Plant artwork used another plant or clock");
     } else if(d.domain==Domain::Courier) {
         const auto id=static_cast<sim::CourierId>(d.id);const auto& actor=world.courier(id);const auto actual=world.courier_position(id);require(actual.has_value(),"Drawn courier has no physical position");position(*actual);path(actor.path,actor.path_vertex,actor.edge_progress);
@@ -317,11 +323,14 @@ int main(int argc,char** argv) {
         if(argc==2&&std::string_view(argv[1])=="--help"){std::cout<<usage<<'\n';return 0;}
         const auto o=options(argc,argv);InputGuard input(o.input);const auto document=save::read_save(o.input);
         const bool legacy=document.source_schema_version==52&&document.world.rule_version==36;
+        const bool hemp=document.source_schema_version==58&&document.world.rule_version==42&&document.world.profile==sim::RulesProfile::CityV16&&
+            document.map_permissions_policy_version==3&&document.world.hemp_reconfiguration&&document.world.advanced_food_logistics&&
+            document.world.salt_spices_meals&&document.world.food_processing&&document.world.food_warehouses;
         const bool latest=document.source_schema_version==57&&document.world.rule_version==41&&document.world.profile==sim::RulesProfile::CityV16&&
             document.map_permissions_policy_version==3&&document.world.advanced_food_logistics&&
             document.world.salt_spices_meals&&document.world.food_processing&&document.world.food_warehouses;
-        require((legacy||latest)&&document.world.agriculture_reconfiguration&&document.world.processed_food&&document.world.original_economy&&document.world.original_economy->model_source,
-            "Only exact Rule36/schema52 or Rule41/schema57 lineage checkpoints are accepted");
+        require((legacy||latest||hemp)&&document.world.agriculture_reconfiguration&&document.world.processed_food&&document.world.original_economy&&document.world.original_economy->model_source,
+            "Only exact Rule36/schema52, Rule41/schema57 or Rule42/schema58 lineage checkpoints are accepted");
         Json paid_subject=nullptr;
         if(o.baseline) {
             require(latest&&o.domain==Domain::Building&&o.id<=std::numeric_limits<std::uint32_t>::max(),"Baseline is only for four paid Rule41 buildings");
@@ -342,10 +351,11 @@ int main(int argc,char** argv) {
         require(SDL_CreateWindowAndRenderer("AGRI-MAC12 actual paid agriculture visuals",o.width,o.height,watch_native?SDL_WINDOW_RESIZABLE:SDL_WINDOW_HIDDEN,&window,&renderer),SDL_GetError());
         require(SDL_GetRendererName(renderer)&&std::string(SDL_GetRendererName(renderer))==o.renderer,"Requested renderer was not selected");user_takeover();
         auto session=oe::maps::load_stored_map_session(o.data,document.map_relative,oe::maps::FootprintPolicy::EdgeByte4x4Preview,oe::maps::StoredGraphicsProfile::Slot8,oe::maps::GreatWallPresentationMode::Automatic,{},true);const auto border=session.plan.border;
-        view=latest?oe::SandboxView::create_advanced_food_logistics(std::move(session),document.world.original_economy->model_source->difficulty,false):
+        view=hemp?oe::SandboxView::create_hemp_reconfiguration(std::move(session),document.world.original_economy->model_source->difficulty,false):
+            latest?oe::SandboxView::create_advanced_food_logistics(std::move(session),document.world.original_economy->model_source->difficulty,false):
             oe::SandboxView::create_agriculture_reconfiguration(std::move(session),document.world.original_economy->model_source->difficulty,false);
         const auto visuals=oe::detect_and_select_visual_profiles(o.data,o.resources);Json admission=nullptr;std::vector<InputGuard> metadata;
-        if(latest) {
+        if(latest||hemp) {
             require(visuals.compatibility.compatible()&&visuals.compatibility.original_building_compatible()&&
                 visuals.building_source==oe::VisualProfileSource::Builtin&&visuals.original_building_source==oe::VisualProfileSource::Builtin&&
                 !visuals.building.empty()&&!visuals.original_building.empty(),"Rule41 captures require an admitted built-in external Original asset pack");
@@ -368,7 +378,7 @@ int main(int argc,char** argv) {
             const auto d=baseline_diagnostic(*view,o.id);if(!d)return nullptr;verify_display(view->world(),*d);return describe(*d);};
         require(view->render(),SDL_GetError());const auto first_pose=pose();const auto manual=output/"saves/manual.save.json";view->configure_save(o.data,document.map_relative,manual);
         const auto saved=view->save_generation();key(*view,SDLK_F5);require(view->save_generation()==saved+1&&save::read_save(manual).world==document.world,"Normal F5 changed paid authority");
-        if(latest)require(bytes(manual,input.maximum)==input.literal,"Rule41 F5 canonical bytes differ from the protected checkpoint");
+        if(latest||hemp)require(bytes(manual,input.maximum)==input.literal,"Rule41 F5 canonical bytes differ from the protected checkpoint");
         key(*view,SDLK_PERIOD);const auto step=view->world().snapshot();require(step.ticks==document.world.ticks+1,"Single Step advanced another clock");key(*view,SDLK_F9);require(view->world().snapshot()==document.world,"F9 changed exact paid checkpoint");
         require(view->render(),SDL_GetError());require(pose()==first_pose,"Cold F9 changed saved actor/field display state or diagnostic availability");key(*view,SDLK_PERIOD);require(view->world().snapshot()==step,"Post-F9 continuation diverged");key(*view,SDLK_F9);
         Json captures=Json::array();for(unsigned zoom=0;zoom<3;++zoom) {
@@ -396,8 +406,9 @@ int main(int argc,char** argv) {
         input.unchanged();source.unchanged();for(const auto& file:metadata)file.unchanged();require(view->world().snapshot()==document.world,"Drawing/picking/inspection changed the paid World");
         Json report={{"format","openemperor-agriculture-visual-view-v1"},{"status",o.baseline?"BASELINE_ONLY":"PASS"},{"rule",document.world.rule_version},{"schema",document.source_schema_version},{"tier",watch_native?"NATIVE_METAL_SCRIPTED_SDL":"HIDDEN_SOFTWARE_SCRIPTED_SDL"},{"renderer",o.renderer},{"video_driver",SDL_GetCurrentVideoDriver()},
             {"input",o.input.string()},{"requested_state",o.state},{"domain",domain_name(o.domain)},{"id",o.id},{"tick",document.world.ticks},{"input_preserved",true},{"private_f5_f9_exact",true},{"step_reload_replay_exact",true},{"cold_f9_pose_exact",first_pose.is_null()?Json(nullptr):Json(true)},{"pure_frames",o.frames},{"captures",captures},{"native_os_input","NOT_RUN"},{"human_acceptance","NOT_RUN"},{"original_runtime_parity","NOT_CLAIMED"}};
-        if(latest){report["asset_admission"]=admission;report["compatibility_metadata_preserved"]=true;report["canonical_f5_bytes_exact"]=true;
-            report["contract"]=sim::advanced_food_logistics_contract;report["policy"]=document.map_permissions_policy_version;}
+        if(latest||hemp){report["asset_admission"]=admission;report["compatibility_metadata_preserved"]=true;report["canonical_f5_bytes_exact"]=true;
+            report["contract"]=hemp?sim::hemp_reconfiguration_contract:sim::advanced_food_logistics_contract;report["policy"]=document.map_permissions_policy_version;
+            if(hemp){report["revision"]=sim::hemp_reconfiguration_revision;report["advanced_food_logistics_contract"]=sim::advanced_food_logistics_contract;}}
         if(o.baseline){report["baseline_only"]=true;report["claim_scope"]="Before-image capture only; missing diagnostics, unselected subjects and unqualified art are not visual acceptance";}
         write_json(output/"report.json",report);
         view->shutdown();view.reset();SDL_DestroyRenderer(renderer);renderer=nullptr;SDL_DestroyWindow(window);window=nullptr;SDL_Quit();std::cout<<(o.baseline?"BASELINE_ONLY":"PASS")<<" actual paid agriculture view: "<<output/"report.json"<<'\n';return 0;

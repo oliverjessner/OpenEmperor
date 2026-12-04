@@ -1135,6 +1135,16 @@ std::unique_ptr<SandboxView> SandboxView::create_quality_aware_food_dispatch(
     result->original_requested_difficulty_=difficulty;result->original_paid_starter_=paid_starter;return result;
 }
 
+std::unique_ptr<SandboxView> SandboxView::create_hemp_reconfiguration(
+        maps::StoredMapSession session,std::optional<original::Difficulty> difficulty,bool paid_starter) {
+    if (difficulty && static_cast<std::size_t>(*difficulty)>=original::difficulty_count)
+        throw std::invalid_argument("Invalid Hemp reconfiguration difficulty");
+    if (session.input_sha256.empty()) throw std::invalid_argument("Rule42 requires a source-bound map session");
+    auto result=std::unique_ptr<SandboxView>(new SandboxView(std::move(session),false,
+        simulation::RulesProfile::CityV16,simulation::kHempReconfigurationRuleVersion,true));
+    result->original_requested_difficulty_=difficulty;result->original_paid_starter_=paid_starter;return result;
+}
+
 std::unique_ptr<SandboxView> SandboxView::create_advanced_food_logistics(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty,bool paid_starter) {
     if (difficulty && static_cast<std::size_t>(*difficulty)>=original::difficulty_count)
@@ -1406,7 +1416,8 @@ void SandboxView::load_now() {
         throw std::runtime_error("Saved original difficulty differs from this running session");
     auto replacement=world_->authored_land_trade_enabled() ?
         persistence::restore_authored_land_trade(document,data_root_,buildable_mask_) : world_->source_cell_ramps_supported() ?
-        persistence::restore_authored_source_cell_ramps(document,data_root_,buildable_mask_) : advanced_food_logistics() ?
+        persistence::restore_authored_source_cell_ramps(document,data_root_,buildable_mask_) : hemp_reconfiguration() ?
+        persistence::restore_hemp_reconfiguration(document,data_root_,buildable_mask_) : advanced_food_logistics() ?
         persistence::restore_advanced_food_logistics(document,data_root_,buildable_mask_) : salt_spices_meals() ?
         persistence::restore_salt_spices_meals(document,data_root_,buildable_mask_) : complete_agriculture_reconfiguration() ?
         persistence::restore_complete_agriculture_reconfiguration(document,data_root_,buildable_mask_) : quality_aware_food_dispatch() ?
@@ -1563,7 +1574,9 @@ void SandboxView::initialize(SDL_Window* window,SDL_Renderer* renderer) {
             persistence::restore_authored_land_trade(*initial_save_,data_root_,buildable_mask_,std::move(permissions)) :
             simulation::source_cell_ramps_enabled(rules_,active_version) ?
             persistence::restore_authored_source_cell_ramps(*initial_save_,data_root_,buildable_mask_,
-                std::move(permissions)) : advanced_food_logistics() ?
+                std::move(permissions)) : hemp_reconfiguration() ?
+            persistence::restore_hemp_reconfiguration(*initial_save_,data_root_,buildable_mask_,
+                std::move(permissions),nullptr,std::move(terrain),std::move(supplement_boundary)) : advanced_food_logistics() ?
             persistence::restore_advanced_food_logistics(*initial_save_,data_root_,buildable_mask_,
                 std::move(permissions),nullptr,std::move(terrain),std::move(supplement_boundary)) : salt_spices_meals() ?
             persistence::restore_salt_spices_meals(*initial_save_,data_root_,buildable_mask_,
@@ -1643,6 +1656,11 @@ void SandboxView::initialize(SDL_Window* window,SDL_Renderer* renderer) {
             persistence::prepare_land_trade_boundary_facts(data_root_,map_relative_)));
         clock_.pause_and_reset();
         last_message_="Authored finite trade: buy two Warehouses; select city Warehouse; G bind / I import / E export.";
+    } else if (hemp_reconfiguration()) {
+        world_=std::make_unique<simulation::World>(simulation::World::create_hemp_reconfiguration(
+            std::move(permissions),persistence::prepare_advanced_food_logistics_rules_model(data_root_,
+                original_requested_difficulty_.value_or(original::Difficulty::Normal)),std::move(terrain),std::move(supplement_boundary)));
+        last_message_="Hemp reconfiguration: Drain the field, settle real work and returns, remove children before their empty Farm.";
     } else if (advanced_food_logistics()) {
         world_=std::make_unique<simulation::World>(simulation::World::create_advanced_food_logistics(
             std::move(permissions),persistence::prepare_advanced_food_logistics_rules_model(data_root_,
@@ -1845,7 +1863,8 @@ void SandboxView::update_window_title() {
     if (world_->map_permissions()) title+=" | rule "+std::to_string(world_->rule_version())+
         " | map policy "+std::to_string(world_->map_permissions()->policy_version());
     if (rules_==simulation::RulesProfile::CityV16 && world_->rule_version()==4) title+=" | save schema 20";
-    if(advanced_food_logistics())title+=" | save schema 57 | Advanced Food logistics (AUTHORED)";
+    if(hemp_reconfiguration())title+=" | save schema 58 | Hemp reconfiguration (AUTHORED)";
+    else if(advanced_food_logistics())title+=" | save schema 57 | Advanced Food logistics (AUTHORED)";
     else if(salt_spices_meals())title+=" | save schema 56 | Salt, Spices and grade5 meals (AUTHORED)";
     else if(complete_agriculture_reconfiguration())title+=" | save schema 55 | Complete agriculture reconfiguration (AUTHORED)";
     else if(quality_aware_food_dispatch())title+=" | save schema 54 | Quality-aware Food (AUTHORED)";
@@ -2994,6 +3013,7 @@ void SandboxView::prepare_original_field_order(bool force) {
     prepare_hunting_visuals(force);
     prepare_agriculture_inspection(force);
     prepare_agriculture_visuals(force);
+    prepare_demolition_inspections();
     prepare_production_inspection(force);
     prepare_tool_context(force);
     if (!force && world_ && original_field_order_revision_==world_->road_revision()) return;
@@ -4418,6 +4438,17 @@ bool SandboxView::action_enabled(sandbox_ui::Action action) const {
         const bool field=action==sandbox_ui::Action::OriginalHempField;
         const auto kind=field ? simulation::Object::OriginalHempField:simulation::Object::OriginalHempFarm;
         const auto command=field ? simulation::CommandType::PlaceOriginalHempField:simulation::CommandType::PlaceOriginalHempFarm;
+        if(hemp_reconfiguration()) {
+            if(world_->treasury()<world_->construction_cost(command))return false;
+            if(!field)return hemp_field_purchase_facts_&&world_->original_production_state()->hemp_farms.size()<2&&
+                world_->buildings().size()<simulation::Rules::original_production_building_limit&&
+                hemp_field_purchase_facts_->channel_limit>=2&&hemp_field_purchase_facts_->lifetime_channels<=hemp_field_purchase_facts_->channel_limit-2;
+            if(!hemp_field_purchase_facts_)return false;
+            const auto& facts=*hemp_field_purchase_facts_;const auto selected=placement_parents_[2];
+            if(!selected||facts.lifetime_children>=facts.global_children_limit||facts.lifetime_bodies>=facts.body_limit)return false;
+            for(std::size_t n=0;n<facts.parent_count;++n)if(facts.parents[n].id==*selected)return facts.parents[n].active&&facts.parents[n].has_capacity;
+            return false;
+        }
         if (count_kind(kind)>=2 || world_->treasury()<world_->construction_cost(command)) return false;
         if (field) {
             const auto selected=advanced_food_logistics()?placement_parents_[2]:selected_building();
@@ -4573,7 +4604,20 @@ std::string SandboxView::action_disabled_reason(sandbox_ui::Action action) const
     if(action==A::RotateIrrigationPump)return "Choose the Pump tool before rotating it";
     if(action==A::Bridge||action==A::Ramp)return "This saved contract does not enable that terrain-link tool";
     if(action==A::Reset)return "Reset is unavailable in this contract; pan or zoom to navigate";
-    if(action==A::OriginalHempField) {
+    if(hemp_reconfiguration()&&action==A::OriginalHempFarm&&hemp_field_purchase_facts_&&
+        (hemp_field_purchase_facts_->channel_limit<2||hemp_field_purchase_facts_->lifetime_channels>hemp_field_purchase_facts_->channel_limit-2))
+        return "Hemp Farm requires two free lifetime movement channels; shared "+std::to_string(hemp_field_purchase_facts_->lifetime_channels)+"/"+std::to_string(hemp_field_purchase_facts_->channel_limit);
+    if(hemp_reconfiguration()&&action==A::OriginalHempField) {
+        if(!hemp_field_purchase_facts_)return "Hemp placement facts are awaiting World publication";
+        const auto& facts=*hemp_field_purchase_facts_;
+        if(facts.lifetime_children>=facts.global_children_limit)return "Lifetime Hemp Field quota reached (2/2); removal does not reset purchases";
+        if(!placement_parents_[2])return "Select an existing paid Hemp Farm before choosing Hemp Field";
+        for(std::size_t n=0;n<facts.parent_count;++n)if(facts.parents[n].id==*placement_parents_[2]) {
+            const auto& parent=facts.parents[n];
+            if(!parent.active)return "Selected Hemp Farm is closed or draining";
+            if(!parent.has_capacity)return "Selected Hemp Farm retains an active Field or has exhausted lifetime capacity";
+        }
+    } else if(action==A::OriginalHempField) {
         if(std::count_if(world_->buildings().begin(),world_->buildings().end(),[](const auto& b){return b.placed&&b.kind==simulation::Object::OriginalHempField;})>=2)
             return "Hemp Field quota reached (2/2); no additional active field is supported";
         const auto id=advanced_food_logistics()?placement_parents_[2]:selected_building();
@@ -4867,7 +4911,7 @@ void SandboxView::cancel_gesture() {
     pressed_agriculture_placement_.reset();pressed_placement_parent_action_.reset();
     pressed_land_trade_action_.reset();
     pressed_operation_action_.reset();
-    pressed_demolition_=false;
+    pressed_demolition_=false;pressed_demolition_focus_.reset();
     pressed_original_house_section_.reset();
     pressed_original_house_overlay_=false;
     original_house_panel_pressed_=false;
@@ -5883,6 +5927,9 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
         if(const auto action=land_trade_action_at(pointer_->x,pointer_->y)) {
             pressed_land_trade_action_=action;ui_pressed_=true;return;
         }
+        for(const auto& control:demolition_focus_controls())if(control.rect.contains(pointer_->x,pointer_->y)) {
+            pressed_demolition_focus_=control;ui_pressed_=true;return;
+        }
         if (!income_open_ && layout_.panel_open && !land_trade_selected() && world_->demolition_supported() && selected_building() &&
             (!original_house_inspector_active() || (input_focused_ && !walker_diagnostic_open_)) &&
             demolition_button_rect().contains(pointer_->x,pointer_->y)) {
@@ -5959,6 +6006,12 @@ void SandboxView::handle_event(const SDL_Event& event,bool& running) {
             return;
         }
         if (ui_pressed_) {
+            if(pressed_demolition_focus_) {
+                const auto pressed=*pressed_demolition_focus_;std::optional<DemolitionFocusControl> matching;
+                if(pointer_)for(const auto& current:demolition_focus_controls())if(current.rect.contains(pointer_->x,pointer_->y)&&
+                    current.same_actor(pressed))matching=current;
+                cancel_gesture();if(matching)focus_demolition_obligation(*matching);return;
+            }
             if(pressed_production_action_) {
                 const auto action=*pressed_production_action_;const auto owner=pressed_production_owner_;
                 const auto current=pointer_?production_action_at(pointer_->x,pointer_->y):std::nullopt;
@@ -8011,7 +8064,7 @@ void SandboxView::prepare_agriculture_inspection(bool force) {
         salt_mine_lines_.clear();
         food_warehouse_lines_.clear();
         advanced_food_lines_.clear();
-        agriculture_demolition_status_.clear();
+        agriculture_demolition_status_.clear();demolition_inspections_.clear();demolition_inspection_world_=nullptr;
         agriculture_inspection_tick_=agriculture_inspection_sequence_=UINT64_MAX;
         return;
     }
@@ -8257,7 +8310,7 @@ void SandboxView::prepare_agriculture_inspection(bool force) {
             lines={"Elapsed cycle "+std::to_string(position.year)+" | Outer slot "+std::to_string(position.month),
                 "Subslot "+std::to_string(position.step)+" | Phase "+std::to_string(position.phase)+" (next dispatch)"};
         }
-        if (agriculture_reconfiguration()) {
+        if (agriculture_reconfiguration() && !hemp_reconfiguration()) {
             const auto status=inspection_demolition_status(body.id);
             lines.insert(lines.begin(),status.allowed ? "Reconfiguration: READY for confirmation":status.draining ?
                 "Reconfiguration: DRAINING; physical settlement required":status.drain_supported ?
@@ -8436,6 +8489,8 @@ void SandboxView::prepare_production_inspection(bool force) {
     if(!world_||!advanced_food_logistics()) {production_inspections_.clear();production_courier_names_.clear();return;}
     force=prepare_production_actions(force)||force;
     if(!force&&production_inspection_tick_==world_->ticks()&&production_inspection_sequence_==world_->command_sequence())return;
+    hemp_field_purchase_facts_.reset();
+    if(hemp_reconfiguration())hemp_field_purchase_facts_=world_->inspect_agriculture_placement({simulation::CommandType::PlaceOriginalHempField,{0,0}});
     constexpr std::array types{simulation::CommandType::PlaceOriginalMill,simulation::CommandType::PlaceOriginalFoodShop,simulation::CommandType::PlaceOriginalSaltMine};
     for(std::size_t n=0;n<types.size();++n)processing_purchase_facts_[n]=world_->inspect_processing_placement({types[n],{0,0}});
     production_inspections_.clear();production_courier_names_.clear();
@@ -8499,6 +8554,16 @@ void SandboxView::prepare_production_inspection(bool force) {
             if(body.kind==simulation::Object::OriginalSaltMine37)amount("Salt",supplement->held[0]);
             if(!held.empty())add("Stock: "+held);
         }
+        if(hemp_reconfiguration()&&(body.kind==simulation::Object::OriginalHempFarm||body.kind==simulation::Object::OriginalHempField))
+            for(const auto& epoch:world_->hemp_reconfiguration_state()->epochs)
+                if((body.kind==simulation::Object::OriginalHempFarm&&epoch.farm_id==body.id)||epoch.field_id==body.id) {
+                    const auto view=world_->hemp_field_epoch_view(epoch.field_id);
+                    if(!view)throw std::logic_error("Paid Hemp field lost its prepared epoch inspection");
+                    const auto child=world_->building(epoch.field_id).placed?std::optional{epoch.field_id}:std::nullopt;
+                    add("Field #"+std::to_string(static_cast<unsigned>(epoch.field_id))+(view->closed?" closed":" active")+
+                        " | actual growth work "+std::to_string(view->counters.productive_ticks)+
+                        " | picked "+std::to_string(view->counters.picked)+" | source returns "+std::to_string(view->counters.returned),child);
+                }
         std::string activity=visual?agriculture_visual::phase_name(visual->phase):"Waiting for physical deliveries";
         if(body.kind==simulation::Object::OriginalSaltMine37)activity=supplement->mined>=simulation::salt_mine_deposit?"Finite Salt deposit exhausted":
             "Mining: "+std::to_string(supplement->mining_progress)+"/80 fully staffed ticks; "+supplement->blocker;
@@ -8707,7 +8772,8 @@ std::optional<simulation::BuildingId> SandboxView::field_link_at(double x,double
 void SandboxView::select_inspected_field(simulation::BuildingId id) {
     if(!advanced_food_logistics()||!input_focused_||walker_diagnostic_open_||selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return;
     const auto field=std::find_if(world_->agriculture_fields().begin(),world_->agriculture_fields().end(),[&](const auto& row){return row.field_id==id;});
-    if(field==world_->agriculture_fields().end()||!world_->building(id).placed)return;
+    const bool hemp=hemp_reconfiguration()&&simulation::hemp_field_epoch(&*world_->hemp_reconfiguration_state(),id);
+    if((field==world_->agriculture_fields().end()&&!hemp)||!world_->building(id).placed)return;
     cancel_gesture();clear_visual_selection();selected_=world_->building(id).cell;tool_=5;income_open_=false;
     bind_placement_parent_from_selection();
     panel_scroll_=inspector_hint_scroll_=0;visual_frame_valid_=false;refresh_hover(true);
@@ -8853,10 +8919,124 @@ std::string SandboxView::original_house_overlay_legend() const {
     }
     return {};
 }
+bool SandboxView::DemolitionFocusControl::same_actor(const DemolitionFocusControl& other) const {
+    return subject==other.subject&&courier==other.courier&&owner==other.owner&&retained_target==other.retained_target&&
+        role==other.role&&phase==other.phase&&identity_domain==other.identity_domain&&
+        (identity_domain ? lifetime==other.lifetime:tick==other.tick&&sequence==other.sequence);
+}
+void SandboxView::prepare_demolition_inspections() {
+    if(world_&&demolition_inspection_world_==world_.get()&&demolition_inspection_tick_==world_->ticks()&&
+        demolition_inspection_sequence_==world_->command_sequence())return;
+    demolition_inspections_.clear();demolition_focus_identities_.clear();demolition_inspection_world_=world_.get();
+    demolition_inspection_tick_=world_?world_->ticks():UINT64_MAX;
+    demolition_inspection_sequence_=world_?world_->command_sequence():UINT64_MAX;
+    if(!world_||!hemp_reconfiguration())return;
+    const auto& production=*world_->original_production_state();
+    for(const auto& courier:world_->couriers())if(courier.phase!=simulation::CourierPhase::IdleAtWorkshop) {
+        DemolitionFocusControl identity;identity.courier=courier.id;identity.owner=courier.owner;identity.retained_target=courier.target;
+        identity.role=courier.role;identity.phase=courier.phase;identity.tick=world_->ticks();identity.sequence=world_->command_sequence();
+        const auto use=[&](std::uint8_t domain,std::uint64_t lifetime){identity.identity_domain=domain;identity.lifetime=lifetime;};
+        if(const auto* actor=agriculture_actor_state_.find_courier(courier.id))use(1,actor->lifetime_id);
+        else if(courier.role==simulation::CourierRole::FireInspector&&production.fire_protection) {
+            for(const auto& trip:production.fire_protection->trips)if(trip.courier_id==courier.id)use(2,trip.dispatched_tick);
+            if(courier.phase==simulation::CourierPhase::Returning)
+                for(const auto& arrival:production.fire_protection->arrivals)if(arrival.trip.courier_id==courier.id&&
+                    (!identity.identity_domain||arrival.trip.dispatched_tick>identity.lifetime))use(2,arrival.trip.dispatched_tick);
+        } else {
+            for(const auto& trip:world_->original_goods_state()->reservations)if(trip.transfer.courier_id==courier.id&&
+                (identity.identity_domain!=3||trip.transfer.sequence>identity.lifetime))use(3,trip.transfer.sequence);
+            for(const auto& trip:production.industry.aux_trips)if(trip.transfer.courier_id==courier.id)use(4,trip.transfer.sequence);
+            for(const auto& trip:production.industry.clay_trips)if(trip.transfer.courier_id==courier.id)use(5,trip.transfer.sequence);
+            for(const auto& trip:production.services.trips)if(trip.transfer.courier_id==courier.id)use(6,trip.transfer.sequence);
+            for(const auto& trip:production.water.trips)if(trip.transfer.courier_id==courier.id)use(7,trip.transfer.sequence);
+        }
+        // A genuinely unjournalled channel uses the exact publication boundary;
+        // the normal Agriculture workers and visits above retain their actual
+        // trip identities while moving between pointer press and release.
+        demolition_focus_identities_.push_back(identity);
+    }
+    for(const auto& [id,status]:agriculture_demolition_status_) {
+        if(!world_->building(id).placed)continue;
+        DemolitionInspection doc;doc.id=id;
+        const auto add=[&](std::string text,std::optional<simulation::CourierId> courier={}){doc.rows.push_back({std::move(text),courier});};
+        add(!status.removal_supported ? "Removal unavailable for this building type":status.allowed ?
+            "Ready: confirm paid removal, without refund":status.draining ?
+            "Draining: finish actual work and physical returns":"Removal supported: settle the obligations below");
+        add(status.reason);
+        if(!status.drain_reason.empty())add(status.drain_reason);
+        if(!status.stored_goods_summary.empty())add("Stored: "+status.stored_goods_summary);
+        if(!status.obligations.empty())add("Wheel here for blocker details; choose an Inspect link");
+        for(const auto& obligation:status.obligations) {
+            const auto& courier=world_->courier(obligation.courier_id);
+            add("[Inspect blocker #"+std::to_string(static_cast<unsigned>(courier.id))+"] "+actual_goods_courier_name(*world_,courier),courier.id);
+            add(std::string(obligation.phase==simulation::CourierPhase::Returning?"Returning":"Outward / visiting")+
+                " | owner #"+std::to_string(static_cast<unsigned>(obligation.owner))+" | retained target #"+
+                std::to_string(static_cast<unsigned>(obligation.retained_target)));
+            const auto destination=obligation.phase==simulation::CourierPhase::Returning?obligation.owner:obligation.retained_target;
+            add("Current leg destination #"+std::to_string(static_cast<unsigned>(destination))+
+                " | actual cargo "+std::to_string(displayed_courier_cargo(*world_,courier))+
+                " | reserved "+std::to_string(displayed_courier_reservation(*world_,courier)));
+            if(obligation.role==simulation::CourierRole::FireInspector)
+                add("Fire Inspector service visit: empty cargo is not a completed return");
+            if(obligation.current_claim||obligation.begun_claim)add(std::string("Footprint claim:")+
+                (obligation.current_claim?" current cell":"")+(obligation.begun_claim?" begun edge":""));
+            add(courier.route_pending?"Route interrupted: repair the real road and let the actor return":
+                "Wait for the actual visit / delivery and physical source return");
+        }
+        if(doc.rows.size()>360)throw std::logic_error("Removal inspection exceeds its bounded channel document");
+        demolition_inspections_.push_back(std::move(doc));
+    }
+}
+std::vector<SandboxView::DemolitionFocusControl> SandboxView::demolition_focus_controls() const {
+    std::vector<DemolitionFocusControl> out;
+    if(!hemp_reconfiguration()||!world_||demolition_inspection_world_!=world_.get()||
+        demolition_inspection_tick_!=world_->ticks()||demolition_inspection_sequence_!=world_->command_sequence()||
+        income_open_||!layout_.panel_open||!input_focused_||walker_diagnostic_open_||
+        selected_walker_||selected_hunting_animal_||selected_agriculture_actor_)return out;
+    const auto selected=selected_building();if(!selected)return out;
+    const auto doc=std::find_if(demolition_inspections_.begin(),demolition_inspections_.end(),[&](const auto& row){return row.id==*selected;});
+    if(doc==demolition_inspections_.end())return out;
+    const auto panel=inspector_layout();std::size_t index=0;
+    for(const auto& row:doc->rows) {
+        bool first=true;
+        for(const auto& text:wrap_panel_lines({row.text})) {
+            (void)text;const auto rect=panel.hint_row_rect(index++);
+            if(first&&row.courier&&rect.h>0) {
+                const auto found=std::find_if(demolition_focus_identities_.begin(),demolition_focus_identities_.end(),[&](const auto& value){return value.courier==*row.courier;});
+                if(found!=demolition_focus_identities_.end()){auto control=*found;control.subject=*selected;control.rect=rect;out.push_back(control);}
+            }
+            first=false;
+        }
+    }
+    return out;
+}
+void SandboxView::focus_demolition_obligation(const DemolitionFocusControl& control) {
+    const auto controls=demolition_focus_controls();
+    const auto current=std::find_if(controls.begin(),controls.end(),[&](const auto& row){return row.same_actor(control);});
+    if(current==controls.end())return;
+    const auto& courier=world_->courier(control.courier);const auto position=world_->courier_position(courier.id);
+    if(courier.phase==simulation::CourierPhase::IdleAtWorkshop||!position)return;
+    cancel_gesture();clear_visual_selection();selected_walker_=courier.id;
+    selected_=simulation::Cell{static_cast<int>(std::floor(position->x)),static_cast<int>(std::floor(position->y))};
+    if(const auto* actor=agriculture_actor_state_.find_courier(courier.id)) {
+        selected_agriculture_actor_={{AgricultureVisualDiagnostic::Domain::Courier,actor->id}};
+        selected_agriculture_lifetime_=actor->lifetime_id;
+    }
+    tool_=5;income_open_=false;panel_open_=true;panel_scroll_=inspector_hint_scroll_=original_house_scroll_=0;
+    update_layout(true);camera_.center_on(world_for(*position));camera_.offset.x+=layout_.map.x;camera_.offset.y+=layout_.map.y;
+    visual_frame_valid_=false;refresh_hover(true);
+    last_message_="Inspecting actual blocker #"+std::to_string(static_cast<unsigned>(courier.id))+"; no World action performed";
+}
+
 std::vector<std::string> SandboxView::demolition_hint_lines() const {
     const auto id=selected_building();
     if (!id) return {};
     const auto status=inspection_demolition_status(*id);
+    if(hemp_reconfiguration()) {
+        const auto doc=std::find_if(demolition_inspections_.begin(),demolition_inspections_.end(),[&](const auto& row){return row.id==*id;});
+        std::vector<std::string> rows;if(doc!=demolition_inspections_.end())for(const auto& row:doc->rows)rows.push_back(row.text);
+        return wrap_panel_lines(rows);
+    }
     if (agriculture_reconfiguration()) {
         std::string headline=status.allowed ? "Ready: confirm no-refund removal":status.draining ?
             "Draining: wait for physical settlement":status.drain_supported ? "Drain available: finish earned work and returns":"Blocked: removal refused";
@@ -10882,10 +11062,14 @@ bool SandboxView::draw_demolition_controls() {
     }
     if (panel.hints.h>0) {
         if (!SDL_SetRenderDrawColor(renderer_,245,247,250,255)) return false;
-        const auto hints=demolition_hint_lines();
+        const auto hints=demolition_hint_lines();const auto links=demolition_focus_controls();
         for (std::size_t i=0;i<hints.size();++i) {
             const auto row=panel.hint_row_rect(i);
-            if (row.h>0 && !draw_text(row.x,row.y,hints[i],row.w)) return false;
+            if(row.h>0) {
+                const bool link=std::any_of(links.begin(),links.end(),[&](const auto& control){return control.rect.y==row.y;});
+                if(!SDL_SetRenderDrawColor(renderer_,link?100:245,link?225:247,link?238:250,255)||
+                    !draw_text(row.x,row.y,hints[i],row.w))return false;
+            }
         }
         if (original_house_inspector_active() && panel.hint_scroll_limit>0) {
             const int width=3*layout_.scale;
@@ -11186,7 +11370,8 @@ bool SandboxView::draw_hud() {
         overview=profile+" v"+std::to_string(world_->rule_version());
         if (rules_==simulation::RulesProfile::CityV16 && world_->rule_version()==4)
             overview+=" | Policy 2 | Save 20";
-        if(advanced_food_logistics())overview+=" | Policy3 | Save57 | Advanced Food logistics";
+        if(hemp_reconfiguration())overview+=" | Policy3 | Save58 | Hemp reconfiguration";
+        else if(advanced_food_logistics())overview+=" | Policy3 | Save57 | Advanced Food logistics";
         else if(salt_spices_meals())overview+=" | Policy3 | Save56 | Salt, Spices and grade5 meals";
         else if(complete_agriculture_reconfiguration())overview+=" | Policy3 | Save55 | Complete agriculture reconfiguration";
         else if(quality_aware_food_dispatch())overview+=" | Policy3 | Save54 | Quality-aware Food";
@@ -11981,7 +12166,7 @@ bool SandboxView::draw_walker_diagnostic() {
 }
 void SandboxView::prepare_agriculture_help(bool reset_page) {
     const auto old_page=reset_page ? 0U:agriculture_help_.page_index();
-    agriculture_help_=sandbox_ui::prepare_agriculture_help(layout_.map,layout_.scale,quality_aware_food_dispatch(),complete_agriculture_reconfiguration(),salt_spices_meals(),advanced_food_logistics());
+    agriculture_help_=sandbox_ui::prepare_agriculture_help(layout_.map,layout_.scale,quality_aware_food_dispatch(),complete_agriculture_reconfiguration(),salt_spices_meals(),advanced_food_logistics(),hemp_reconfiguration());
     if (!agriculture_help_.pages().empty())
         (void)agriculture_help_.select_page(std::min(old_page,agriculture_help_.pages().size()-1));
     ++agriculture_help_prepare_count_;

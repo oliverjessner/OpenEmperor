@@ -353,6 +353,15 @@ simulation::World restore_advanced_food_logistics(
     std::shared_ptr<const original::OriginalRulesModel> model=nullptr,
     std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr,
     std::shared_ptr<const simulation::LandTradeBoundaryFacts> boundary=nullptr);
+// Schema58/Rule42 adds immutable bounded Hemp Field epochs to the complete
+// Rule41 source-bound lineage. Historical generations are never migrated.
+simulation::World restore_hemp_reconfiguration(
+    const SaveDocument& document,const std::filesystem::path& data_root,
+    std::vector<std::uint8_t> buildable,
+    std::shared_ptr<const simulation::MapPermissions> permissions=nullptr,
+    std::shared_ptr<const original::OriginalRulesModel> model=nullptr,
+    std::shared_ptr<const simulation::OriginalTerrainFacts> terrain=nullptr,
+    std::shared_ptr<const simulation::LandTradeBoundaryFacts> boundary=nullptr);
 // Schema36 is an explicit authored classic Rule6 successor. It does not
 // inherit Original-economy rules or migrate an existing transport save.
 simulation::World restore_authored_source_cell_ramps(

@@ -14,7 +14,7 @@ struct Topic {
     std::vector<std::string> lines;
 };
 
-std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals,bool advanced_food_logistics) {
+std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals,bool advanced_food_logistics,bool hemp_reconfiguration) {
     std::array<Topic,9> result{{
         {"Controls",{
             "5 Select: visible-pixel inspection; construction picks ground.",
@@ -183,6 +183,19 @@ std::array<Topic,9> topics(bool quality_aware,bool complete_reconfiguration,bool
         result[7].lines.push_back("Inspect current route, actual cargo, reservations and qualified Food shortages.");
         result[7].lines.push_back("A changed route controls future loads; real loaded cargo keeps its commitment.");
     }
+    if(hemp_reconfiguration) {
+        result[8].lines.insert(result[8].lines.begin(),{
+            "Rule42: Hemp Farms and Hemp Fields can also drain and retire.",
+            "Drain each live Hemp Field before its Farm; remove children first.",
+            "Earned growth, ready pickup, loaded Grower returns and Goods delivery settle normally.",
+            "Keep operation, staff and roads usable until retained stock physically leaves.",
+            "Removal type support is separate from fire, work, stock and active visits.",
+            "An empty Fire Inspector is a service visit, including its real return.",
+            "Wheel over removal details; Inspect blocker selects and centres the actual actor.",
+            "A moving actor keeps its trip identity; a settled or new trip invalidates an old link.",
+            "Two lifetime Hemp Farm and two lifetime Field purchases remain; no ID reuse or refund.",
+            "A new Field has its own work/water history; earlier receipts stay with the closed Field."});
+    }
     return result;
 }
 
@@ -219,7 +232,7 @@ std::optional<AgricultureHelpAction> AgricultureHelp::button_at(double x,double 
     return std::nullopt;
 }
 
-AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals,bool advanced_food_logistics) {
+AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quality_aware,bool complete_reconfiguration,bool salt_spices_meals,bool advanced_food_logistics,bool hemp_reconfiguration) {
     AgricultureHelp out;
     out.scale_=std::clamp(scale,1,1024);
     if (!valid_bounds(available_map)) return out;
@@ -244,7 +257,7 @@ AgricultureHelp prepare_agriculture_help(Rect available_map,int scale,bool quali
     out.next_={x+pad+88*unit,button_y,80*unit,28*unit};
     out.close_={x+width-pad-80*unit,button_y,80*unit,28*unit};
     const auto columns=static_cast<std::size_t>(text_width/(10*unit));
-    for (auto& topic:topics(quality_aware,complete_reconfiguration,salt_spices_meals,advanced_food_logistics)) {
+    for (auto& topic:topics(quality_aware,complete_reconfiguration,salt_spices_meals,advanced_food_logistics,hemp_reconfiguration)) {
         auto lines=wrap_text(topic.lines,columns);
         for (std::size_t first=0;first<lines.size();first+=static_cast<std::size_t>(rows)) {
             AgricultureHelpPage page;

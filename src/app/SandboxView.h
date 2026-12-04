@@ -154,6 +154,10 @@ public:
     static std::unique_ptr<SandboxView> create_quality_aware_food_dispatch(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
         bool paid_starter=true);
+    // Explicit Rule42/schema58: safe Hemp source/field retirement.
+    static std::unique_ptr<SandboxView> create_hemp_reconfiguration(
+        maps::StoredMapSession session,
+        std::optional<original::Difficulty> difficulty = std::nullopt,bool paid_starter=true);
     // Explicit Rule41/schema57: physical Food relays and Market meals.
     static std::unique_ptr<SandboxView> create_advanced_food_logistics(
         maps::StoredMapSession session,std::optional<original::Difficulty> difficulty=std::nullopt,
@@ -583,6 +587,19 @@ public:
     std::optional<simulation::Cell> hovered_cell() const { return hovered_; }
     std::vector<std::string> inspection_lines() const;
     std::string courier_inspection_name(simulation::CourierId) const;
+    struct DemolitionFocusControl {
+        simulation::BuildingId subject{};
+        simulation::CourierId courier{};
+        simulation::BuildingId owner{},retained_target{};
+        simulation::CourierRole role=simulation::CourierRole::None;
+        simulation::CourierPhase phase=simulation::CourierPhase::IdleAtWorkshop;
+        std::uint8_t identity_domain=0;
+        std::uint64_t lifetime=0,tick=0,sequence=0;
+        sandbox_ui::Rect rect{};
+        bool same_actor(const DemolitionFocusControl&) const;
+    };
+    // Visible, fully clipped blocker links from the prepared removal document.
+    std::vector<DemolitionFocusControl> demolition_focus_controls() const;
     sandbox_ui::Rect diagnostic_field_link_rect(simulation::BuildingId) const;
     std::uint64_t agriculture_inspection_prepare_count() const { return agriculture_inspection_prepare_count_; }
     using OriginalHouseSection=original_house_ui::Section;
@@ -642,6 +659,8 @@ private:
     void perform_production_action(const ProductionControl&);
     std::optional<simulation::BuildingId> field_link_at(double x,double y) const;
     void select_inspected_field(simulation::BuildingId);
+    void prepare_demolition_inspections();
+    void focus_demolition_obligation(const DemolitionFocusControl&);
     simulation::DemolitionStatus inspection_demolition_status(simulation::BuildingId) const;
     void prepare_fishing_visuals(bool force=false);
     void prepare_hunting_visuals(bool force=false);
@@ -1052,6 +1071,9 @@ private:
     bool irrigated_harvest() const {
         return simulation::irrigated_harvest_enabled(rules_,requested_rule_version_);
     }
+    bool hemp_reconfiguration() const {
+        return simulation::hemp_reconfiguration_enabled(rules_,requested_rule_version_);
+    }
     bool advanced_food_logistics() const {
         return simulation::advanced_food_logistics_enabled(rules_,requested_rule_version_);
     }
@@ -1192,6 +1214,14 @@ private:
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> food_warehouse_lines_;
     std::vector<std::pair<simulation::BuildingId,std::vector<std::string>>> advanced_food_lines_;
     std::vector<std::pair<simulation::BuildingId,simulation::DemolitionStatus>> agriculture_demolition_status_;
+    std::optional<simulation::AgriculturePlacementInspection> hemp_field_purchase_facts_;
+    struct DemolitionInspectionRow {std::string text;std::optional<simulation::CourierId> courier;};
+    struct DemolitionInspection {simulation::BuildingId id{};std::vector<DemolitionInspectionRow> rows;};
+    std::vector<DemolitionInspection> demolition_inspections_;
+    const simulation::World* demolition_inspection_world_=nullptr;
+    std::vector<DemolitionFocusControl> demolition_focus_identities_;
+    std::uint64_t demolition_inspection_tick_=UINT64_MAX,demolition_inspection_sequence_=UINT64_MAX;
+    std::optional<DemolitionFocusControl> pressed_demolition_focus_;
     struct ProductionInspectionRow { std::string text;std::optional<simulation::BuildingId> field;std::optional<ProductionControl> action={}; };
     struct ProductionInspection { simulation::BuildingId id{};std::vector<ProductionInspectionRow> rows; };
     std::vector<ProductionInspection> production_inspections_;

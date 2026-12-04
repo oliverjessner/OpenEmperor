@@ -450,7 +450,7 @@ void policy_boundaries_and_historical_exactness() {
     processing_placement_preserves_cardinal_binding_occupancy_and_lifetime_quotas();
     salt_placement_keeps_quota_deposit_body_channels_and_funds_distinct();
     t::Fixture f;auto w=f.world();const auto city=t::build(w);const auto channels=t::channels(w),bodies=w.buildings().size();
-    check(w.rule_version()==41&&sim::rule_version_supported(w.profile(),41)&&!sim::rule_version_supported(w.profile(),42)&&
+    check(w.rule_version()==41&&sim::rule_version_supported(w.profile(),41)&&sim::rule_version_supported(w.profile(),42)&&!sim::rule_version_supported(w.profile(),43)&&
         sim::current_rule_version(w.profile())==4,"Advanced logistics lost explicit41 or historical defaults");
     t::warehouse_route(w,city.warehouse1,sim::WarehouseFoodRouteMode::Relay,city.warehouse2);
     t::refused(w,sim::set_warehouse_food_route(city.warehouse2,sim::WarehouseFoodRouteMode::Relay,city.warehouse1),"Cyclic Warehouse relay policy was admitted");

@@ -20,6 +20,52 @@ keep their exact contracts; the new gameplay supplies no raw Harvest parity.
 **X Irrigation yields, Rule33/schema49**, separately adds authored water-driven
 productive work; see [AGRI-MAC08](#irrigation-productivity-agri-mac08).
 
+## Hemp reconfiguration (Rule42)
+
+Explicit **Rule42/policy3/schema58**, marker
+`authored-hemp-reconfiguration-v1`, revision1, inherits the complete Rule41
+lineage. Select regular **6 Hemp reconfiguration (42)** or
+`--hemp-reconfiguration`; regular9 remains39 and regular7 remains41. Paid and
+explicit Empty starts retain their normal source/model/difficulty boundaries.
+Exact58 restore and Recovery never migrate or overwrite57 or older saves.
+
+Hemp Fields and their Farms use the existing **Drain** and confirmed
+**Demolish** commands. Drain prevents new growing cycles. Earned partial/ready
+work may still dispatch its settlement Grower, and existing Goods stock may
+start ordinary evacuation trips. Growth, pickup, cargo and delivery settle
+through existing paths or genuine seasonal expiry. Draining a Farm
+requires its live children explicitly draining first; source removal requires
+all lifetime children closed, retained stock physically evacuated and actual
+couriers, reservations, visits, fire and current/begun footprint claims settled.
+Pause is separate and does not evacuate stock. A closed owner/channel stays in
+its lifetime budgets; rebuilds pay model prices and allocate new monotone IDs.
+The two lifetime Farm/two lifetime Field limits and eight-row journal do not grow.
+
+At most two canonical Field epoch rows retain actual binding sequences and
+immutable start/end observations of the existing eight Farm counters. They add
+no inventory, per-tick work, irrigation clock or alternative removal horizon.
+Each Field uses its own earned work, water and local pickup/return ordinal;
+older completed trips/receipts may still name the closed Field after a new paid
+binding. The ordinary journal retains actual closure tick/sequence. No counter,
+receipt, stock, cargo or idle historical target is reset at replacement.
+
+The prepared removal footer leads with **type support**, independently of the
+current fire/stock/work/journal blocker. Real non-idle courier obligations name
+role, source, retained target, current leg, physical cargo and reservation.
+A zero-cargo Fire Inspector is a service visit, including its return; settled
+idle historical target/cursor IDs are not live visits. **Inspect blocker** uses
+normal selection/centering. Its press/release identity includes the actual
+worker/transfer/visit lifetime, so movement is allowed while a retired or new
+trip cannot inherit an old click. Display and focus perform no paid command,
+route search, stock transfer or protection grant. The 07/08 prepared building
+and actor presentation is inherited; Rules1–41 keep their historical paths.
+
+The narrow successor also refuses an earlier Shop's closure on the same paused
+tick as an existing later Shop whose parent proof still depends on that earlier
+binding. An actual later tick permits normal closure; no historical41 save is
+repaired or reinterpreted. Executed tests/native evidence are reported separately
+in [testing](../testing.md); human acceptance remains open until the retest.
+
 ## Advanced Food logistics (AGRI-MAC17)
 
 Explicit **Rule41/policy3/schema57**, marker

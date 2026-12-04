@@ -65,6 +65,16 @@ complete original-game compatibility.
   matching build; the replacement does not establish Original-art parity or
   human/native mouse acceptance.
 
+- **Hemp retirement is a separate generation.** Menu6 / `--hemp-reconfiguration`
+  selects Rule42/schema58. Rule41/schema57 and older generations retain their
+  Hemp Farm/Field refusals. Safe removal requires actual drain, child closure,
+  physical stock evacuation and settled actor/visit/current/begun obligations.
+  A zero-cargo returning Fire Inspector is a live service visit, not material
+  delivery or a completed return. Lifetime Farm/Field purchases,82/58 and the
+  eight-row journal remain finite; retirement refunds nothing and reuses no ID.
+  Source stock with no compatible physical receiver prevents removal. See the
+  [new contract](docs/original-economy/agriculture.md#hemp-reconfiguration-rule42).
+
 - **Historical Agriculture reconfiguration keeps its owner refusals.** Explicit
   Rule36/schema52 and its Rule37/38 successors support only Food-field,
   plantation-plant and Pump retirement. Farmhouses, sheds, Quays, Tents, Mills,
@@ -80,7 +90,9 @@ complete original-game compatibility.
   Shop's closure as preceding the later purchase. Advance an actual World tick
   after the later purchase before draining/removing the earlier Shop. The new
   processing preview preserves historical admission; it does not repair such an
-  already ambiguous saved history or migrate its generation.
+  already ambiguous saved history or migrate its generation. Rule42 narrowly
+  refuses the ambiguous same-tick closure before publication; an actual later
+  tick permits the ordinary closure without changing historical41 admission.
 
 - **Complete owner reconfiguration retains finite lifetime capacity.** Rule39
   keeps eight total pending/closed journal entries, 82 body purchases, 58 channels

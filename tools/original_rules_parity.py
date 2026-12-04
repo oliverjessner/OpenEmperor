@@ -152,9 +152,17 @@ HOUSING_SIMULATION_DEPENDENCIES = ("original-rules-model", "original-desirabilit
 # share the unchanged Shop2x2/Market1x1 cardinal geometry; neutral focus cannot
 # choose a parent. Historical no-sink predicates and probe calls remain exact.
 # Recompare the matching current archives before publishing these source pins.
+# Rule42 appends explicit Hemp create/restore and a default-empty optional
+# two-Field epoch authority. Eight immutable boundary observations refer to
+# existing Farm totals; there is no new inventory or productive counter clock.
+# Derived removal support/obligation DTOs and const epoch views are unsaved.
+# Rules1-41 retain exact predicates/default-empty state and historical probe
+# calls. These additive ABI pins require fresh matching archives/core reports;
+# they establish no new Original Hemp or retirement parity.
 REVIEWED_HOUSING_WORLD_API_GIT_BLOBS = {
     "OriginalCultureState.h": "c577ef5b6111833508a718b967be649597dce55e",
-    "World.h": "84abdb73e4ef2c03f58354dafd6fef8605be3e9e",
+    "World.h": "e3a956978339acffc34ff4be857e2f40a8c1a147",
+    "HempReconfigurationState.h": "6ea35ee94d96ecbab58b359e41ddbff5342eb803",
     "AgriculturePlacementGeometry.h": "6c7f8eb356ed7d605ef459694844dc839d6fc16c",
     "ShorePlacementDiagnostics.h": "e00ecc435b5457fdcc140406c52314cdbb003e70",
     "FoodShopPlacementGeometry.h": "66f0a03cbfd3c7807b1f80d2e6c500ad7bba56c0",
@@ -597,13 +605,14 @@ def current_source_hashes() -> dict[str,str]:
         "WorldSeasonalHemp.cpp", "SeasonalAgricultureRules.cpp", "WorldPlantations.cpp",
         "WorldOriginalHemp.cpp", "WorldIrrigationProductivity.cpp", "WorldFoodProcessing.cpp",
         "WorldFoodWarehouses.cpp", "WorldAgricultureReconfiguration.cpp", "WorldOriginalIndustry.cpp",
-        "WorldSaltSpicesMeals.cpp", "WorldAdvancedFoodLogistics.cpp", "WorldOriginalHousing.cpp", "WorldLandTrade.cpp",
+        "WorldSaltSpicesMeals.cpp", "WorldAdvancedFoodLogistics.cpp", "WorldHempReconfiguration.cpp", "WorldOriginalHousing.cpp", "WorldLandTrade.cpp",
         "WorldOriginalFinance.cpp", "WorldFire.cpp", "WorldOriginalDemolition.cpp")]
     sources.append(ROOT / "src/persistence/OriginalGrowerContext.cpp")
     sources.append(ROOT / "src/simulation/IrrigatedHarvestContract.h")
     sources.append(ROOT / "src/simulation/QualityAwareFoodDispatchContract.h")
     sources.append(ROOT / "src/simulation/CompleteAgricultureReconfigurationContract.h")
     sources.append(ROOT / "src/simulation/SaltSpicesMealsContract.h")
+    sources.append(ROOT / "src/simulation/HempReconfigurationContext.h")
     sources += [ROOT / "src/simulation" / name for name in REVIEWED_HOUSING_WORLD_API_GIT_BLOBS]
     return {str(path.relative_to(ROOT)):sha256(path) for path in sorted(sources)}
 
